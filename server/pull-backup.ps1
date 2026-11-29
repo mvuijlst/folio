@@ -53,9 +53,12 @@ try {
   $json = & ssh @ssh "cat $Remote/last-copy.json"
   if ($LASTEXITCODE -ne 0 -or -not $json) { throw "couldn't read $Remote/last-copy.json on $Server (ssh exit $LASTEXITCODE)" }
   $last = ($json -join "`n") | ConvertFrom-Json
-  $made = [datetime]::Parse($last.made).ToUniversalTime()
+  # A cast, not [datetime]::Parse: PowerShell 7's ConvertFrom-Json has made these strings dates
+  # already, and Parse would turn them back into text and misread them in a dd/MM locale.
+  # The cast reads the ISO string (Windows PowerShell 5.1) or keeps the date (7) either way.
+  $made = ([datetime]$last.made).ToUniversalTime()
   # A night with nothing changed makes no copy, but still says it checked.
-  $checked = if ($last.checked) { [datetime]::Parse($last.checked).ToUniversalTime() } else { $made }
+  $checked = if ($last.checked) { ([datetime]$last.checked).ToUniversalTime() } else { $made }
   $age = (Get-Date).ToUniversalTime() - $checked
   $stale = if ($age.TotalHours -gt 36) { "; WARNING: the server last checked $([int]$age.TotalHours) hours ago, its nightly timer may have stopped (journalctl -u folio-backup.service)" } else { '' }
 
