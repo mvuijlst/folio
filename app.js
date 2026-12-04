@@ -16,7 +16,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 
-const APP_VERSION = '2.48.3'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.48.4'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -5257,6 +5257,8 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
     const copy = whole ? facts.read() : null;
     if (typeof copy === 'string') return fail(copy);
     if (!work.title) return fail(t('A book needs at least a title.'), f.title);
+    // A book is always in some language: the edition shown here must say which.
+    if (copy && !language.value && !(book.boeken && src.language)) return fail(t('Say which language it is in.'), language.el.querySelector('button'));
     if (copy) {
       copy.language = language.value || (book.boeken ? src.language || '' : '');
       // A new cover: the small copy is the cover until the server has kept the larger one.
@@ -5364,6 +5366,7 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
     e.preventDefault();
     const data = facts.read();
     if (typeof data === 'string') { error.textContent = data; error.hidden = false; return; }
+    if (!language.value) { error.textContent = t('Say which language it is in.'); error.hidden = false; language.el.querySelector('button')?.focus(); return; }
     data.language = language.value;
     data.title = fold(title.value) === fold(book.title) ? '' : title.value.replace(/\s+/g, ' ').trim();
     if (cover.choice) Object.assign(data, coverFields(cover.choice));

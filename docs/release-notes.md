@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.48.4 · 2026-12-05
+
+- **Every book has a language.** A book or an edition is no longer saved without one (*Say which
+  language it is in*). `manage.py fill_languages` now fills every edition without one, booklog books
+  included, from the catalogues, the ISBN or, under the book's own title, its original language; an ISBN
+  of another language under an original title is reported as probably another edition's.
+
 ## 2.48.3 · 2026-12-05
 
 - **A quote of several paragraphs keeps its paragraphs.** In a review, paragraphs that start with

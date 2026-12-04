@@ -329,8 +329,9 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   a missing name can be suggested (in a role's form, or for all missing names at once); a
   suggestion is kept only when you save or accept it. Without them everything else works the
   same.
-- **Language, categories and tags.** A book's details say what language its edition is in,
-  which of the booklog's categories it belongs to, and its tags (a comma between them). Its
+- **Language, categories and tags.** A book's details say what language its edition is in
+  (always: a book or edition is not saved without one), which of the booklog's categories it
+  belongs to, and its tags (a comma between them). Its
   page shows them quietly under the other details. For a book in the booklog they are
   published like the rest.
 - **A book without a cover**, or whose cover is the photograph you took of it in the scanner,

@@ -1,12 +1,15 @@
-"""Gives books scanned before the app asked for it the language of their edition.
+"""Gives every edition that has no language one. A book always has a language.
 
     manage.py fill_languages --user NAME [--dry-run] [--pause SECONDS]
 
-For each edition of a book that is only on the shelf (not in the booklog, which says its own
-languages) with an ISBN and no language: Open Library's record of that edition is asked, and
-where it says none, Google Books; where neither does, the ISBN's registration group (where the
-edition was published: 978-90 is Dutch, 978-0 English). What one of them says becomes the
-edition's language. A changed
+For each edition with no language, of any book (one in the booklog too: its post then gets the
+language with the next publish):
+- with an ISBN, Open Library's record of that edition is asked, and where it says none, Google
+  Books; where neither does, the ISBN's registration group (where the edition was published:
+  978-90 is Dutch, 978-0 English);
+- without one, or where all of those are silent, the book's original language, when the edition
+  is under the book's own title (not a translation under another title).
+What one of them says becomes the edition's language. A changed
 book keeps its `modified` (an edit made on a device since still wins) and gets a new `changed`,
 so every device fetches it. Repeatable: what has a language is not asked again, and what no
 catalogue knows is reported.
@@ -75,6 +78,25 @@ def language_of(isbn):
     return (code, 'isbn') if code else ('', '')
 
 
+def fold(text):
+    return ' '.join(''.join(c if c.isalnum() else ' ' for c in str(text or '').lower()).split())
+
+
+def from_original(book, edition):
+    """The book's original language, for an edition under the book's own title, which is then
+    the original's: not for a translation (an edition titled otherwise, or a book whose title is
+    not its original title)."""
+    original = str(book.get('originalLanguage') or '')
+    if len(original) != 2:
+        return ''
+    title = fold(book.get('title'))
+    if edition.get('title') and fold(edition['title']) != title:
+        return ''
+    if book.get('originalTitle') and fold(book['originalTitle']) != title:
+        return ''
+    return original
+
+
 class Command(BaseCommand):
     help = 'Fill in the language of scanned editions that have none, from Open Library or Google Books (repeatable).'
 
@@ -88,28 +110,44 @@ class Command(BaseCommand):
             account = get_user_model().objects.get(username=user)
         except get_user_model().DoesNotExist:
             raise CommandError(f'There is no user "{user}".')
-        found, unknown, books, by_group = {}, [], 0, 0
+        found, unknown, unlike, suspect, books, by_group, by_original, booklog = {}, [], [], [], 0, 0, 0, 0
         for row in Book.shelf(account).order_by('pk'):
             data = row.data
-            if data.get('boeken') or not isinstance(data.get('editions'), list):
+            if not isinstance(data.get('editions'), list):
                 continue
             changed = False
             for edition in data['editions']:
                 isbn = str(edition.get('isbn') or '')
-                if edition.get('language') or not isbn:
+                if edition.get('language'):
                     continue
-                code, source = language_of(isbn)
-                if pause:
-                    time.sleep(pause)
-                by_group += source == 'isbn'
+                code, source = '', ''
+                if isbn:
+                    code, source = language_of(isbn)
+                    if pause:
+                        time.sleep(pause)
+                # An edition under the book's own, original title is in the original's language. Where
+                # its ISBN says otherwise, the ISBN is most likely another edition's (a borrowed one).
+                own = from_original(data, edition)
+                if own and code and code != own:
+                    suspect.append(f'{row.title} ({isbn}): the ISBN says {code}, the title says {own}')
+                    code = ''
                 if not code:
-                    unknown.append(f'{row.title or isbn} ({isbn})')
+                    code = own
+                    source = 'original' if code else ''
+                by_group += source == 'isbn'
+                by_original += source == 'original'
+                if not code:
+                    unknown.append(f'{row.title or isbn} ({isbn or "no ISBN"}{", in the booklog" if data.get("boeken") else ""})')
                     continue
                 edition['language'] = code
                 found[code] = found.get(code, 0) + 1
+                if code != data.get('originalLanguage'):
+                    # Not the original's language: a translation, or a catalogue that is wrong. Say which, to check.
+                    unlike.append(f'{row.title} ({isbn or "no ISBN"}): {code} from {source}, written in {data.get("originalLanguage") or "?"}')
                 changed = True
             if changed:
                 books += 1
+                booklog += bool(data.get('boeken'))
                 if not dry_run:
                     # The record as it is now, in case a device saved it while the lookups ran.
                     fresh = Book.objects.get(pk=row.pk)
@@ -120,7 +158,12 @@ class Command(BaseCommand):
                     fresh.save(update_fields=['data', 'changed'])
         said = ', '.join(f'{n} {code}' for code, n in sorted(found.items(), key=lambda kv: -kv[1])) or 'none'
         self.stdout.write(('Would be: ' if dry_run else 'Done: ') + f'{books} books given a language ({said}); '
-                          f"{by_group} of them only by the ISBN's registration group; "
+                          f"{by_group} editions only by the ISBN's registration group, {by_original} from the book's original language; "
+                          f'{booklog} of the books are in the booklog (their posts get the language with the next publish); '
                           f'{len(unknown)} editions whose language is not known')
+        for line in suspect:
+            self.stdout.write(f'  ISBN of another edition?: {line}')
+        for line in unlike:
+            self.stdout.write(f'  not the original language: {line}')
         for line in unknown:
             self.stdout.write(f'  not known: {line}')

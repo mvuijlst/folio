@@ -295,6 +295,7 @@ export default {
   'Add to shelf': 'Toevoegen',
   'Save': 'Opslaan',
   'A book needs at least a title.': 'Een boek heeft minstens een titel nodig.',
+  'Say which language it is in.': 'Zeg in welke taal het is.',
   'Book removed': 'Boek verwijderd',
   'Undo': 'Ongedaan maken',
 

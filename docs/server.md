@@ -347,7 +347,11 @@ fetches it. Make a database copy first. The file's shape is at the top of each c
   only where the field still holds the old value (else reported), and `"combine"`, pairs of duplicate books to
   make one.
 
-`manage.py fill_languages --user NAME [--dry-run]` gives editions with an ISBN and no language
-theirs: Open Library's record of the edition, else Google Books, else the ISBN's registration
-group (978-90 is Dutch). `manage.py mark_cover_photos` and `manage.py try_covers` are in
+`manage.py fill_languages --user NAME [--dry-run]` gives every edition without a language one,
+booklog books included (their posts get it with the next publish): with an ISBN, Open Library's
+record of the edition, else Google Books, else the ISBN's registration group (978-90 is Dutch);
+without one, the book's original language when the edition is under the book's own title. Where an
+edition under its original title has an ISBN that says another language, the title wins and the
+ISBN is reported as probably another edition's. It lists what came out other than the original
+language, and what it could not tell. `manage.py mark_cover_photos` and `manage.py try_covers` are in
 [using.md](using.md).
