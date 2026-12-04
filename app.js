@@ -16,7 +16,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 
-const APP_VERSION = '2.48.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.48.2'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -1555,6 +1555,7 @@ function closeLayer() { if (layers.length) history.back(); }
  *  (a sheet over the scanner, say) is left in one step back: two steps in a row, the second
  *  asked for while the first is still landing, can end up a page too far. */
 function closeLayersThen(next) {
+  sheet.edited = false;   // asked for by the app (or after askDiscard), not a Back to question
   if (!layers.length) { next(); return; }
   window.addEventListener('popstate', () => setTimeout(next, 0), { once: true });
   history.go(-layers.length);
@@ -1564,6 +1565,15 @@ window.addEventListener('popstate', (e) => {
   // that is closed, the top one first.
   const depth = Math.min(layers.length, e.state?.layer || 0);
   if (layers.length > depth) {
+    // Back over a sheet you have typed in: it stays (the entry is put back) and asks first.
+    const at = sheet.isOpen && sheet.edited ? layers.indexOf(sheet.layer) : -1;
+    if (at >= depth) {
+      while (layers.length > at + 1) layers.pop()();
+      history.pushState({ layer: layers.length }, '');
+      relock();
+      askDiscard(() => closeLayer());
+      return;
+    }
     while (layers.length > depth) layers.pop()();
     relock();
     return;
@@ -1593,10 +1603,13 @@ const sheet = {
     $('sheet').classList.add('open');
     $('backdrop').classList.add('open');
     openLayer(() => this.hide());
+    this.layer = layers[layers.length - 1];
   },
-  close() { if (this.isOpen) closeLayer(); },
+  /** Closes it as the app asks (after Save, say); Cancel, × and Back ask first when something was typed. */
+  close() { this.edited = false; if (this.isOpen) closeLayer(); },
   hide() {
     this.isOpen = false;
+    this.edited = false;
     $('sheet').classList.remove('open');
     $('backdrop').classList.remove('open');
     document.activeElement?.blur?.();
@@ -1612,6 +1625,32 @@ const sheet = {
 const TYPED = 'textarea, input:not([type=checkbox], [type=radio], [type=range], [type=search], [type=file], [type=color])';
 $('sheetBody').addEventListener('input', (e) => { if (e.target.matches?.(TYPED) || e.target.isContentEditable) sheet.edited = true; });
 $('backdrop').addEventListener('click', () => { if (!sheet.edited) sheet.close(); });
+
+// Cancel, the × and Escape (which presses Cancel) ask before throwing away what was typed; so
+// does Back (popstate, below). Save goes through as it is.
+$('sheet').addEventListener('click', (e) => {
+  const button = e.target.closest?.('[data-cancel], [data-close]');
+  if (!button || !sheet.edited || button.closest('.discard-ask')) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  askDiscard(() => button.click());
+}, true);
+
+/** In place of the sheet's buttons: "Throw away what you wrote?" Keep writing (also Escape) or Throw away, which does `proceed`. */
+function askDiscard(proceed) {
+  const body = $('sheetBody');
+  const asking = body.querySelector('.discard-ask');
+  if (asking) { asking.querySelector('button').focus(); return; }
+  const actions = [...body.querySelectorAll('.sheet-actions')].filter((el) => el.offsetParent).pop();
+  const keep = () => { ask.remove(); if (actions) actions.hidden = false; };
+  const ask = h('div', { class: 'sheet-actions discard-ask', role: 'alert' },
+    h('p', { text: t('Throw away what you wrote?') }),
+    h('div', { class: 'btn-row' },
+      h('button', { class: 'btn btn-outline', type: 'button', text: t('Keep writing'), 'data-cancel': true, onclick: keep }),
+      h('button', { class: 'btn btn-outline btn-danger', type: 'button', onclick: () => { keep(); sheet.edited = false; proceed(); } }, icon('trash'), t('Throw away'))));
+  if (actions) { actions.hidden = true; actions.after(ask); } else body.append(ask);
+  ask.querySelector('button').focus();
+}
 
 // Escape is Cancel: in whatever is on top (the cover, large, over a sheet over the scanner) it
 // does what that one's Cancel button does — back to the book from editing it, say. Where there
@@ -1646,7 +1685,7 @@ window.visualViewport?.addEventListener('resize', clearSoon);
 function sheetHead(title, sub, extra) {
   return h('div', { class: 'sheet-head' },
     h('div', null, h('h2', { class: 'sheet-title', text: title }), sub && h('p', { class: 'sheet-sub', text: sub })),
-    extra || h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Close'), onclick: () => sheet.close() }, icon('x')));
+    extra || h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Close'), 'data-close': true, onclick: () => sheet.close() }, icon('x')));
 }
 
 let toastTimer;
@@ -7918,7 +7957,7 @@ function pageHead(title, sub, back) {
   return h('div', { class: 'sheet-head page-nav' },
     (back || settingsDepth > 0) && h('button', { class: 'icon-btn page-back', type: 'button', 'aria-label': t('Back'), title: t('Back'), 'data-cancel': true, onclick: () => (back ? back() : closeLayer()) }, icon('back')),
     h('div', { class: 'page-nav-title' }, h('h2', { class: 'sheet-title', text: title }), sub && h('p', { class: 'sheet-sub', text: sub })),
-    h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Close'), onclick: () => closeLayersThen(() => {}) }, icon('x')));
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Close'), 'data-close': true, onclick: () => closeLayersThen(() => {}) }, icon('x')));
 }
 /** A row of a list that opens something: its name, a line about it, a chevron. */
 const navRow = (label, about, onclick) => h('div', { class: 'list-row nav-row' },

@@ -685,6 +685,7 @@ button.col:hover .col-bar { opacity: .75; }
 .isbn-entry input { flex: 1; min-width: 0; }
 .isbn-x { flex: none; min-height: 0; padding: 0 16px; font-size: 1.05rem; }
 .field-error { color: var(--danger); font-size: .88rem; margin: -6px 0 12px; }
+.discard-ask p { margin: 0 0 10px; font-weight: 600; }
 
 /* ───────────── Bottom sheet ───────────── */
 .backdrop {

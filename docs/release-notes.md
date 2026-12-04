@@ -12,6 +12,12 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.48.2 · 2026-12-04
+
+- **Nothing you typed goes without asking.** Cancel, the ×, Escape and Back on a sheet you have
+  typed in (a review, a book's details) first ask *Throw away what you wrote?*: *Keep writing*
+  (or Escape again) goes back to it as it was, *Throw away* closes it. Save never asks.
+
 ## 2.48.1 · 2026-12-04
 
 - **A tap beside a form no longer throws it away.** Once you have typed in a sheet (a review,

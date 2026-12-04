@@ -361,6 +361,8 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
 - **Reviews.** A book can have any number, each with an optional reading date and an optional
   rating from 0 to 10, written in Markdown (emphasis, links, quotes, lists, images). The rating
   shown in lists is that of the latest review that gives one. Reviews are searched too.
+  Once you have typed in a review (or any other form), a tap beside it leaves it open, and
+  Cancel, ×, Escape or Back first ask *Throw away what you wrote?*; only Save closes it straight away.
 - **Series.** Books that share a series name form a series: *Series* in the navigation lists
   them all, and a series page shows its books in order. Set the series and its number in a
   book's details; a number such as 4.5 sorts between 4 and 5. Under the head of a series page,
