@@ -1,6 +1,7 @@
 # Your year in books: a plan
 
-**Status, 2026-12-05:** planned, nothing built. Michel said "Yes, plan it" to the three mockup
+**Status, 2026-12-05:** release 1 built on branch `year-wrapped` (`wrapped.js`, `tests/wrapped.test.mjs`,
+not in the app yet); Michel is reading what it finds in his years 2021 to 2026. Before that: planned. Michel said "Yes, plan it" to the three mockup
 cards. This plan replaces stage 8 of [shelf-ideas-plan.md](shelf-ideas-plan.md) (the year
 picture, commit 409f667, never on `main`): that picture becomes the last card of the deck.
 

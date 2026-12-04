@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as W from '../wrapped.js';
+
+// A shelf built from short descriptions: one book per entry, each with its reads.
+let n = 0;
+function book({ title = `Book ${++n}`, author = 'A. Writer', series = '', number, tags = [], categories = ['fantasy'], format = 'ebook',
+  pages = 300, duration, date = '2020', added, original = 'en', language = 'en', reads = [] }) {
+  const id = `b${++n}`;
+  return {
+    id, title, author, series, seriesNumber: number, tags, categories, originalLanguage: original, added,
+    editions: [{ id: 'e1', format, pages: format === 'audiobook' ? undefined : pages, duration, date, language }],
+    reviews: reads.map((r, i) => (typeof r === 'string' ? { id: `r${i}`, ed: 'e1', date: r } : { id: `r${i}`, ed: 'e1', ...r })),
+  };
+}
+// Filler: ordinary reads, one a fortnight, so a year has enough in it for the rules to speak.
+const filler = (year, count, extra = {}) => Array.from({ length: count }, (_, i) =>
+  book({ author: `Filler ${year}-${i}`, reads: [{ date: `${year}-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + (i % 2) * 14).padStart(2, '0')}`, rating: 7 }], ...extra }));
+const kinds = (books, year) => W.findings(W.readsOf(books), year).map((c) => c.kind);
+const card = (books, year, kind) => W.findings(W.readsOf(books), year).find((c) => c.kind === kind);
+
+test('readsOf: a read takes the facts of its own edition; audiobooks give minutes and no publication year', () => {
+  const [r] = W.readsOf([book({ title: 'Heard', format: 'audiobook', duration: '11u 36m', date: '2024', reads: [{ date: '2025-01-05', rating: 8 }] })]);
+  assert.equal(r.minutes, 696);
+  assert.equal(r.pages, 0);
+  assert.equal(r.published, null);
+  assert.equal(r.year, 2025);
+  assert.equal(W.minutesOf('3h 5m'), 185);
+});
+
+test('readsOf leaves out trashed books and reads without a full date', () => {
+  const reads = W.readsOf([{ ...book({ reads: ['2025-01-01'] }), trashed: true }, book({ reads: ['2025', '2025-02-03'] })]);
+  assert.deepEqual(reads.map((r) => r.date), ['2025-02-03']);
+});
+
+test('to the day: a series picked up again on the day it was left, years later', () => {
+  const books = [
+    book({ series: 'Malazan', number: 5, reads: ['2015-03-23'] }),
+    book({ series: 'Malazan', number: 1, reads: ['2014-09-22', '2025-03-23'] }),
+    ...filler(2025, 10),
+  ];
+  const c = card(books, 2025, 'toTheDay');
+  assert.equal(c.thread, 'Malazan');
+  assert.equal(c.years, 10);
+  assert.equal(c.off, 0);
+  assert.equal(W.describe(c, 'nl').big, '10 jaar later, op de dag');
+});
+
+test('to the day: a near miss of a week says nothing', () => {
+  const books = [book({ series: 'S', reads: ['2015-03-23'] }), book({ series: 'S', reads: ['2025-03-30'] }), ...filler(2025, 10)];
+  assert.ok(!kinds(books, 2025).includes('toTheDay'));
+});
+
+test('the long wait: a reread after many years', () => {
+  const c = card([book({ title: 'Thief of Time', reads: ['2001-11-17', '2025-02-17'] }), ...filler(2025, 10)], 2025, 'longWait');
+  assert.equal(c.what, 'reread');
+  assert.ok(c.years > 23 && c.years < 24);
+});
+
+test('a binge whose ratings fall all the way is a slide', () => {
+  const ratings = [7, 6, 6, 6, 4, 2];
+  const dates = ['2025-01-26', '2025-01-28', '2025-01-30', '2025-01-31', '2025-02-01', '2025-02-02'];
+  const books = [...ratings.map((rating, i) => book({ series: 'Cast in Time', number: i + 1, reads: [{ date: dates[i], rating }] })), ...filler(2025, 10)];
+  const c = card(books, 2025, 'slide');
+  assert.equal(c.count, 6);
+  assert.deepEqual(c.ratings, ratings);
+});
+
+test('three books finished on one day are no binge (logged together)', () => {
+  const books = [1, 2, 3, 4].map((i) => book({ series: 'Hulk', number: i, categories: ['comic'], reads: ['2022-01-02'] }));
+  assert.ok(!kinds([...books, ...filler(2022, 10)], 2022).some((k) => k === 'binge' || k === 'slide'));
+});
+
+test('bulk days (five or more finished) are left out of rhythm', () => {
+  const reads = W.readsOf(Array.from({ length: 6 }, () => book({ reads: ['2011-08-04'] })));
+  assert.ok(W.bulkDays(reads).has('2011-08-04'));
+});
+
+test('a thread runs through separate books; one series alone is not a thread', () => {
+  const time = ['Thief of Time', 'Somewhere in Time', 'The Ministry of Time', 'Time and Again'].map((title, i) => book({ title, reads: [{ date: `2025-05-0${i + 1}`, rating: 7 }] }));
+  const c = card([...time, ...filler(2025, 12)], 2025, 'thread');
+  assert.equal(c.theme, 'time');
+  assert.equal(c.groups, 4);
+  const one = [1, 2, 3, 4, 5].map((i) => book({ title: `Time Patrol ${i}`, series: 'Time Patrol', reads: [`2025-03-0${i}`] }));
+  assert.ok(!kinds([...one, ...filler(2025, 12)], 2025).includes('thread'));
+});
+
+test('the lowest ratings meet in the year\'s thread', () => {
+  const books = [
+    book({ title: 'Duke', series: 'Cast in Time', reads: [{ date: '2025-02-02', rating: 2 }] }),
+    book({ title: 'Somewhere in Time', reads: [{ date: '2025-05-05', rating: 2 }] }),
+    ...['Thief of Time', 'Time and Again', 'The Ministry of Time'].map((title, i) => book({ title, reads: [{ date: `2025-06-0${i + 1}`, rating: 8 }] })),
+    ...filler(2025, 10),
+  ];
+  const c = card(books, 2025, 'lowest');
+  assert.equal(c.theme, 'time');
+  assert.equal(c.rating, 2);
+});
+
+test('no paper: a streak of years, said only when paper was read before', () => {
+  const years = (y, format) => filler(y, 8, { format });
+  assert.equal(card([...years(2022, 'paper'), ...years(2023, 'ebook'), ...years(2024, 'ebook'), ...years(2025, 'ebook')], 2025, 'noPaper').streak, 3);
+  assert.ok(!kinds([...years(2024, 'ebook'), ...years(2025, 'ebook')], 2025).includes('noPaper'));
+});
+
+test('languages: editions without a language are not a change of language', () => {
+  const usual = [2022, 2023, 2024].flatMap((y) => filler(y, 10, { language: 'en' }));
+  const gappy = [...filler(2025, 6, { language: 'en' }), ...filler(2025, 6, { language: '' })];
+  assert.ok(!kinds([...usual, ...gappy], 2025).includes('languages'));
+  const french = [...filler(2025, 3, { language: 'en' }), ...filler(2025, 9, { language: 'fr' })];
+  assert.equal(card([...usual, ...french], 2025, 'languages').language, 'fr');
+});
+
+test('where the hours went: one series with most of the listening', () => {
+  const heard = [1, 2, 3].map((i) => book({ series: 'Malazan', number: i, format: 'audiobook', duration: '30u', reads: [`2025-0${i + 2}-10`] }));
+  const other = book({ format: 'audiobook', duration: '5u', reads: ['2025-09-01'] });
+  const c = card([...heard, other, ...filler(2025, 8)], 2025, 'hours');
+  assert.equal(c.thread, 'Malazan');
+  assert.equal(Math.round(c.share * 100), 95);
+});
+
+test('a series read out of order, but not two finished on the same day', () => {
+  const later = [book({ series: 'M', number: 6, reads: ['2025-10-09'] }), book({ series: 'M', number: 4, reads: ['2025-11-21'] })];
+  assert.equal(card([...later, ...filler(2025, 10)], 2025, 'outOfOrder').earlyNumber, 6);
+  const sameDay = [book({ series: 'D', number: 20, reads: ['2025-01-09'] }), book({ series: 'D', number: 16, reads: ['2025-01-09'] })];
+  assert.ok(!kinds([...sameDay, ...filler(2025, 10)], 2025).includes('outOfOrder'));
+});
+
+test('waited on the shelf: never from a booklog book (added is its first read) nor a bulk day', () => {
+  const real = book({ title: 'Patient', added: '2015-06-01T10:00:00Z', reads: ['2025-06-01'] });
+  const booklog = book({ title: 'Booklog', added: '2001-11-17T11:00:00Z', reads: ['2001-11-17', '2025-02-17'] });
+  const scanned = Array.from({ length: 25 }, () => book({ added: '2026-11-19T09:00:00Z' }));
+  const c = card([real, booklog, ...scanned, ...filler(2025, 10)], 2025, 'waitedOnShelf');
+  assert.equal(c.title, 'Patient');
+  assert.ok(!card([booklog, ...filler(2025, 10)], 2025, 'waitedOnShelf'));
+});
+
+test('an empty year has no cards, and a thin one no filler', () => {
+  assert.deepEqual(W.findings(W.readsOf(filler(2024, 10)), 2025), []);
+  assert.ok(W.deck(W.findings(W.readsOf(filler(2025, 3)), 2025)).length <= 2);
+});
+
+test('the deck: above the floor, at most seven, never two of one family in a row', () => {
+  const cards = [
+    { kind: 'a', family: 'time', score: 1 }, { kind: 'b', family: 'time', score: 0.9 }, { kind: 'c', family: 'pace', score: 0.8 },
+    { kind: 'd', family: 'time', score: 0.7 }, { kind: 'e', family: 'years', score: 0.6 }, { kind: 'f', family: 'books', score: 0.55 },
+    { kind: 'g', family: 'books', score: 0.52 }, { kind: 'h', family: 'pace', score: 0.51 }, { kind: 'i', family: 'years', score: 0.3 },
+  ];
+  const deck = W.deck(cards);
+  assert.equal(deck.length, 7);
+  assert.ok(!deck.some((c) => c.kind === 'i'));
+  for (let i = 1; i < deck.length; i++) assert.notEqual(deck[i].family, deck[i - 1].family, `${deck[i - 1].kind} then ${deck[i].kind}`);
+});
+
+test('every card the rules can make has words in both languages', () => {
+  const books = [
+    book({ series: 'Malazan', number: 5, reads: ['2015-03-23'] }),
+    book({ title: 'Gardens of the Moon', series: 'Malazan', number: 1, format: 'audiobook', duration: '26u', reads: ['2014-09-22', '2025-03-23'] }),
+    book({ title: 'Thief of Time', reads: ['2001-11-17', '2025-02-17'] }),
+    ...filler(2023, 10, { format: 'paper' }), ...filler(2024, 10), ...filler(2025, 12),
+  ];
+  for (const c of W.findings(W.readsOf(books), 2025)) {
+    for (const lang of ['nl', 'en']) {
+      const d = W.describe(c, lang);
+      assert.ok(d.kicker && d.text && !/undefined|NaN/.test(`${d.big} ${d.text}`), `${c.kind} in ${lang}: ${JSON.stringify(d)}`);
+    }
+  }
+});
