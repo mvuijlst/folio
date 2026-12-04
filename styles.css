@@ -890,7 +890,7 @@ a.link-btn { text-decoration: none; }
 .progress-form .progress-which { flex-basis: 100%; margin: 10px 0 0; }
 .review-head .icon { width: 16px; height: 16px; }
 .prose { font-family: var(--serif); font-size: 1.06rem; line-height: 1.62; overflow-wrap: anywhere; }
-.prose > * + * { margin-top: .85em; }
+.prose > * + *, .prose blockquote > * + * { margin-top: .85em; }
 .prose a { color: var(--accent); text-underline-offset: 3px; }
 .prose blockquote { padding-left: 16px; border-left: 2px solid var(--border); color: var(--muted); font-style: italic; }
 .prose blockquote em { font-style: normal; }

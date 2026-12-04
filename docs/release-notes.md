@@ -12,6 +12,12 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.48.3 · 2026-12-05
+
+- **A quote of several paragraphs keeps its paragraphs.** In a review, paragraphs that start with
+  `>`, with a `>` line between them, made one quote but were shown run together; they now have
+  the same space between them as the review's own paragraphs.
+
 ## 2.48.2 · 2026-12-04
 
 - **Nothing you typed goes without asking.** Cancel, the ×, Escape and Back on a sheet you have
