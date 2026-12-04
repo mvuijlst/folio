@@ -12,6 +12,12 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.48.1 · 2026-12-04
+
+- **A tap beside a form no longer throws it away.** Once you have typed in a sheet (a review,
+  a book's details), tapping or clicking beside it leaves it open; Save, Cancel, Escape and Back
+  close it as before. A sheet you have only looked at, or only ticked boxes in, still closes.
+
 ## 2.48.0 · 2026-11-27
 
 - **Hardcover sync.** `manage.py sync_hardcover` sends the books with a reading status to your

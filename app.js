@@ -16,7 +16,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 
-const APP_VERSION = '2.48.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.48.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -1577,9 +1577,12 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 const sheet = {
   isOpen: false,
   onClose: null,
+  /** Something has been typed into the sheet: a tap beside it no longer closes it (Cancel, Escape and Back still do). */
+  edited: false,
   /** Opens the sheet, or swaps its content if it is already open. */
   open(content, onClose) {
     $('sheet').classList.remove('tinted', 'have-go');   // a book's page puts its colour (tintSheet) and its bookmark back on (openBook)
+    this.edited = false;
     $('sheetBody').replaceChildren(content);
     $('sheetBody').scrollTop = 0;
     this.onClose = onClose || null;
@@ -1603,7 +1606,12 @@ const sheet = {
     cb?.();
   },
 };
-$('backdrop').addEventListener('click', () => sheet.close());
+// A tap beside the sheet closes it, unless you have typed in it: a stray tap must not throw away
+// a review half written. Ticking a box or picking from a list is not typing (the filters apply
+// when they close).
+const TYPED = 'textarea, input:not([type=checkbox], [type=radio], [type=range], [type=search], [type=file], [type=color])';
+$('sheetBody').addEventListener('input', (e) => { if (e.target.matches?.(TYPED) || e.target.isContentEditable) sheet.edited = true; });
+$('backdrop').addEventListener('click', () => { if (!sheet.edited) sheet.close(); });
 
 // Escape is Cancel: in whatever is on top (the cover, large, over a sheet over the scanner) it
 // does what that one's Cancel button does — back to the book from editing it, say. Where there
@@ -6792,6 +6800,7 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: back }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), t('Save'))));
   sheet.open(form);
+  if (draft) sheet.edited = true;   // drawn again (another edition chosen): what was typed is still there
   if (isNew && !draft) text.focus();
 }
 
