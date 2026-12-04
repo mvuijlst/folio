@@ -10,6 +10,11 @@ games and music too. None of that is wanted. What follows are the eight ideas Mi
 his decisions on each, what Folio has today, and what was checked. Build them one release at a
 time, in the order under [Order of work](#order-of-work).
 
+**Status, 2026-12-05:** the work is over. Five ideas are live (backup, Trash, national
+catalogues, the cover queue, series), two were dropped (scanning off a list, a photo of a
+shelf), and the wrap-up picture was built but never deployed. The table below gives where each
+idea ended up; each stage's own *Status* says how.
+
 ## Before you start
 
 - **Take ideas, not code.** Shelf is AGPL-3.0 and Folio is MIT. Do not copy Shelf's source
@@ -40,36 +45,40 @@ time, in the order under [Order of work](#order-of-work).
 
 ## What Michel decided
 
-| Idea | Decision |
+What was decided in the end. Where that differs from his first answer (on 2026-11-20 he said yes
+to all eight), the first answer is given after it.
+
+| Idea | Decision in the end |
 |---|---|
-| Scanning off a list | Yes |
-| A photo of a whole shelf, many books at once | Yes |
-| National catalogues, and saying when a catalogue did not answer | Yes |
-| Series: naming the volumes he lacks | Yes, from **Hardcover**, with a **monthly re-check**. He has an API key |
-| A queue through the copies without a cover, plus Amazon as a cover source | Yes |
-| Trash | Yes. Kept **until he empties it**; nothing goes by itself |
-| Restore from a backup file, and a nightly copy of the server's database | Yes. Nightly copy on the server, 14 kept, **and pulled to his PC** |
-| A picture of a month or a year | Yes |
+| Restore from a backup file, and a nightly copy of the server's database | **Built, live** (2.29.0, 2.30.0). Nightly copy on the server, 14 kept, **none on a night when nothing changed**, pulled daily to his PC (`Z:\Backups\Folio`) |
+| Trash | **Built, live** (2.33.0). Kept **until he empties it**; nothing goes by itself. A copy he no longer has is not deleted but marked *keep / can go / gone* (2.32.0). A read with a page on the booklog is taken off the booklog first, then deleted |
+| National catalogues, and saying when a catalogue did not answer | **Built, live** (2.35.0). The KB (978-90, 978-94) and the BnF (978-2, 979-10); the DNB is not asked (it refused). Their publisher, year, pages and language win; title and writers stay as Open Library and Google Books give them. A scan says which catalogue didn't answer. `fill_from_national` fills what the shelf lacks |
+| Scanning off a list | **Dropped** (built, never shipped). Moving a copy is scanning it onto its new place; *Lent out* in the places' set makes lending a move too. First answer: yes |
+| A queue through the copies without a cover, plus Amazon as a cover source | **Built, live** (2.38.0). *No cover exists* is remembered; every chosen cover is copied to Folio's server, none points at another site |
+| Series: naming the volumes he lacks | **Built, live** (2.39.0), then redone (2.40.0 on): one quiet *Look up* asks **Hardcover and Wikidata** and opens the whole series number by number; what he lacks goes on *To read*; a series can be marked *Finished* or *Done with it*; the others are re-checked on Hardcover **monthly**. His numbers win. First answer: Hardcover only, *Want it* on the strip's dots |
+| A photo of a whole shelf, many books at once | **Dropped** (2026-11-21, before anything was built): *"I won't be doing the entire shelf scan."* First answer: yes |
+| A picture of a month or a year | **Built, not deployed.** One year only, design B (the best-rated large, the rest small), on branch `series-lookup` (commit 409f667); never merged into `main`, and the version number it had, 2.42.0, went to other work. First answer: yes, a month or a year |
 | A wishlist | **No list of its own.** *To read* is the wishlist: a book he wants is on *To read* and on no list of where a copy is |
 | A look-only "do I have this?" scan | No |
 | Checking a place by scanning it (Shelf's audits) | No |
 | When, where and for how much a copy was bought | No |
-| Importing Goodreads, StoryGraph or LibraryThing exports | No |
+| Importing Goodreads, StoryGraph or LibraryThing exports | No. (Later, apart from this plan, Folio came to *send* his reads to Hardcover every night, 2.48.0.) |
 
 On the booklog and deleting, in his words: *"boeken.tsuk.org holds what I read. Giving a book
 away does not change that. Only deleting from 'to read' should remove the book from
-boeken.tsuk.org."* This changes how deleting works today; see [Trash](#2-trash).
+boeken.tsuk.org."* This changed how deleting works; the three questions it left open were
+answered as under [Trash](#2-trash).
 
 ## Order of work
 
-1. [A real backup](#1-a-real-backup): the full backup file and restore, then the nightly copy.
-2. [Trash](#2-trash).
-3. [National catalogues](#3-national-catalogues).
-4. [Scanning off a list](#4-scanning-off-a-list).
-5. [The cover queue](#5-the-cover-queue).
-6. [Series from Hardcover](#6-series-from-hardcover).
-7. [A photo of a shelf](#7-a-photo-of-a-shelf).
-8. [The wrap-up picture](#8-the-wrap-up-picture).
+1. [A real backup](#1-a-real-backup): the full backup file and restore, then the nightly copy. *Live.*
+2. [Trash](#2-trash). *Live.*
+3. [National catalogues](#3-national-catalogues). *Live.*
+4. [Scanning off a list](#4-scanning-off-a-list). *Dropped.*
+5. [The cover queue](#5-the-cover-queue). *Live.*
+6. [Series from Hardcover](#6-series-from-hardcover). *Live, redone with Wikidata.*
+7. [A photo of a shelf](#7-a-photo-of-a-shelf). *Dropped.*
+8. [The wrap-up picture](#8-the-wrap-up-picture). *Built, not deployed.*
 
 The safety net comes first because 2, 3 and 6 change many records. 4 and 5 are small. 6 and 7
 need the server and should each start with a measurement on his own books. 8 is mostly design.
@@ -388,6 +397,16 @@ measurement: of series with one name the fullest; per number the most-read book 
 book marked a copy dropped real volumes); the 1% readers rule only for widely read series. The
 monthly timer is installed with `setup-series-check.sh` (his go-ahead).
 
+**Status, 2026-11-21:** redone as 2.40.0 and after. The dots on the strip no longer carry the
+lookup: one quiet *Look up* on a series page asks Hardcover (where the server has a token) and
+Wikidata (always, from the device) and opens the whole series number by number, with *To read*
+per volume and *All on To read* in place of *Want it* and *All I lack*. A series can be marked
+*Finished* (no more volumes coming) or *Done with it* (what he lacks is no longer offered); the
+monthly re-check asks Hardcover only for series that are neither. Later releases (2.42–2.44)
+place books of his that have no number, recognise titles with or without what is in brackets,
+and ask *Maybe your …?* about a volume whose title looks like one of his. `docs/using.md` (*Look
+up a series*) describes it as it is.
+
 **Done when:** on a series Hardcover knows, every dot has a name and one tap puts the lacking
 volumes on *To read*; a month later a newly announced volume shows without his asking.
 
@@ -435,6 +454,10 @@ measures this on real covers. At 1024 pixels a shelf of spines is unreadable.
 **Done when:** one photo of a shelf of about thirty books gives a list he can confirm in under
 a minute, with no book added that he did not tick.
 
+**Status, 2026-11-21: dropped**, before anything was built or measured. Michel: *"I won't be
+doing the entire shelf scan."* Photographing one cover (or a few) with the assistant stays as it
+was. Do not build this.
+
 ## 8. The wrap-up picture
 
 **In Shelf:** a picture of one month or one year: how much was finished, the top author when
@@ -463,6 +486,16 @@ saved as a PNG or handed to the phone's share sheet.
   Michel, and build the one he picks. This is the part of the plan where his eye matters most.
 
 **Done when:** *Read*, narrowed to 2025, gives a picture he would put on his site.
+
+**Status, 2026-11-21: built, not deployed.** Three designs were drawn from his 39 reads of
+2025: A, every cover in the order read; B, the best large and the rest small; C, a row per
+month. He chose **B**. It was built as *A picture of this* in Statistics narrowed to **one year**
+(not a month): a 1080 × 1350 picture drawn on the device (`wrapup.js`), the year large, books,
+pages and hours, the writer read most when read more than once, *The best* (rated 9 or 10, else
+8, six at most) large at their own shape, *And the rest* small beneath in the order read, the
+booklog's address at the foot; *Save file* and *Share…*. It is commit 409f667 on branch
+`series-lookup` and was never merged into `main`; the version number it carried, 2.42.0, went to
+other work. To ship it, bring that commit onto `main` with a new version number.
 
 ---
 
