@@ -497,6 +497,10 @@ booklog's address at the foot; *Save file* and *Share…*. It is commit 409f667 
 `series-lookup` and was never merged into `main`; the version number it carried, 2.42.0, went to
 other work. To ship it, bring that commit onto `main` with a new version number.
 
+**2026-12-05:** Michel found the picture "a little light for a year in review" and wants
+something like Spotify's Wrapped. Replaced by [year-wrapped-plan.md](year-wrapped-plan.md), in
+which this picture becomes the last card of a deck.
+
 ---
 
 ## Left out on purpose

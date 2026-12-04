@@ -85,7 +85,8 @@ HTTPS. The sync server is a small Django app in [`server/`](server).
 - Design notes, written before and during the work and kept as a record, not kept up to date:
   [books and their editions](docs/work-edition-plan.md) and
   [its cut-over](docs/cutover-2.0.md), [a public library](docs/public-library-plan.md),
-  [ideas from Shelf](docs/shelf-ideas-plan.md), [the Hardcover sync](docs/hardcover-sync-plan.md)
+  [ideas from Shelf](docs/shelf-ideas-plan.md), [the Hardcover sync](docs/hardcover-sync-plan.md),
+  [your year in books](docs/year-wrapped-plan.md)
 
 ## Credits
 
