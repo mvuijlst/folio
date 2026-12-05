@@ -50,6 +50,35 @@ class SyncTests(TestCase):
         self.assertEqual(self.sync()['changes'], [])  # fresh devices get no tombstones
         self.assertTrue(first['cursor'])
 
+    def test_a_cover_kept_as_a_file_travels_without_its_copy_inside(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from .models import Book
+        pic = 'data:image/jpeg;base64,' + 'A' * 400
+        kept = {'id': 'e1', 'cover': 'covers/own/abc-320.webp', 'thumb': pic}
+        alone = {'id': 'e1', 'thumb': pic}   # a photo the server has no file of yet: it stays
+        book = lambda uid, e: {'id': uid, 'modified': '2026-12-05T10:00:00Z', 'deleted': False,
+                               'book': {'id': uid, 'title': uid, 'added': '2026-12-05', 'v': 2, 'lists': {}, 'editions': [dict(e)],
+                                        'trash': [{'at': '2026', 'edition': dict(e), 'reviews': []}]}}
+        res = self.sync(changes=[book('b1', kept), book('b2', alone)])
+        back = {c['id']: c['book'] for c in res['changes']}
+        self.assertEqual(list(back), ['b1'])   # the device gets b1 back, slimmer; b2 is as it sent it
+        self.assertNotIn('thumb', back['b1']['editions'][0])
+        self.assertNotIn('thumb', back['b1']['trash'][0]['edition'])
+        self.assertEqual(Book.objects.get(uid='b2').data['editions'][0]['thumb'], pic)
+        # Books from before: the command takes theirs out, and leaves `modified` alone.
+        row = Book.objects.get(uid='b1')
+        row.data = {**row.data, 'editions': [dict(kept)]}
+        row.save()
+        out = StringIO()
+        call_command('drop_thumbs', stdout=out)
+        self.assertIn('of 1 books', out.getvalue())
+        row.refresh_from_db()
+        self.assertNotIn('thumb', row.data['editions'][0])
+        self.assertEqual(Book.objects.get(uid='b2').data['editions'][0]['thumb'], pic)
+
     def test_requires_login(self):
         self.client.logout()
         res = self.client.post('/api/sync', '{}', content_type='application/json')

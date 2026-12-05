@@ -265,6 +265,39 @@ def original(book):
         return None
 
 
+def without_thumbs(data):
+    """The book without the small pictures it carries inside (`thumb`, a data: URL) where the
+    server keeps that cover as a file (`cover` "covers/…"): in its editions, in the editions in
+    its Trash, and in a book of the old shape. Without an account a book keeps its `thumb`, as
+    it is all it has. → `data` itself when there was none, else a changed copy."""
+    import copy
+
+    def bare(node):
+        if isinstance(node, dict):
+            if str(node.get('thumb') or '').startswith('data:') and str(node.get('cover') or '').startswith('covers/'):
+                return True
+            return any(bare(v) for v in node.values())
+        if isinstance(node, list):
+            return any(bare(v) for v in node)
+        return False
+
+    def strip(node):
+        if isinstance(node, dict):
+            if str(node.get('thumb') or '').startswith('data:') and str(node.get('cover') or '').startswith('covers/'):
+                del node['thumb']
+            for v in node.values():
+                strip(v)
+        elif isinstance(node, list):
+            for v in node:
+                strip(v)
+
+    if not isinstance(data, dict) or not bare(data):
+        return data
+    data = copy.deepcopy(data)
+    strip(data)
+    return data
+
+
 def places(data):
     """Where a book keeps covers: each of its editions (a book in the old shape: the book itself)."""
     editions = data.get('editions')
@@ -335,6 +368,7 @@ def adopt(user, limit=4):
             if fresh.deleted or i >= len(spots) or spots[i].get('cover') or spots[i].get('thumb') != thumb:
                 continue
             spots[i].update(kept)
+            spots[i].pop('thumb', None)   # kept as a file now: the copy inside the book can go
             save(fresh)
     # A cover kept here from before the server kept large ones too (or one the booklog import
     # made small): its large copy, fetched once more from where it came from.

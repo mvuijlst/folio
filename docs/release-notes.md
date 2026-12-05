@@ -12,6 +12,14 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.7 · 2026-12-05
+
+- **Covers no longer ride inside the books.** A cover of your own was kept twice: as files on the
+  server and as a small picture inside the book, 26 of the shelf's 37 MB. With an account the copy
+  inside goes once the server keeps the cover (`drop_thumbs` did the books from before); syncs,
+  backups and the public library get that much lighter. Without an account nothing changes. See
+  [server.md](server.md#covers-inside-books).
+
 ## 2.49.6 · 2026-12-05
 
 - **Mark as read no longer asks for a review you already wrote.** Michel wrote his review while

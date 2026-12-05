@@ -537,6 +537,10 @@ def merge(model, user, raw_changes, since, now, tombstones_when_fresh=False):
         sent = c['data']
         if row and not c['deleted'] and not row.deleted and model.KEY == 'book':
             c['data'] = kept_from_publishing(row.data, c['data'])
+        if model.KEY == 'book' and not c['deleted']:
+            # A cover the server keeps as a file needs no copy inside the book: the device gets
+            # the book back without it.
+            c['data'] = covers.without_thumbs(c['data'])
         if row:
             if not c['deleted']:
                 setattr(row, model.LABEL, label)   # a tombstone keeps its label for the admin

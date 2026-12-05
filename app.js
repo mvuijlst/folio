@@ -16,7 +16,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 
-const APP_VERSION = '2.49.6'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.49.7'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -4626,6 +4626,7 @@ async function keepCover(target, choice, book) {
     if (!res.ok || !still()) return;   // or the cover was changed again meanwhile
     const kept = await res.json();
     Object.assign(target, { cover: kept.cover, coverFull: kept.coverFull, coverRatio: kept.coverRatio, ...(kept.coverSource && { coverSource: kept.coverSource }) });
+    delete target.thumb;   // the server keeps it as a file now: no copy inside the book (the server drops one too)
     await saveBook(book);
   } catch (err) {
     console.warn('Cover not kept', err);

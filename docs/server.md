@@ -171,7 +171,8 @@ the server was off. Run the setup again after a deploy that changed `folio-backu
 
 `/var/backups/folio` is outside the web root; `db/` and `covers/` can only be read by root. On
 2026-11-20 a copy was 336 MB (the database is 588 MB, much of it inline cover thumbnails), and
-`covers/own` 343 MB. See what happened with `journalctl -u folio-backup.service`.
+`covers/own` 343 MB. Since 2026-12-05 (stale cache gone in 2.49.5, inline thumbnails in 2.49.7)
+the database is about 15 MB plus one cached copy of the public library. See what happened with `journalctl -u folio-backup.service`.
 
 **On the PC.** [`pull-backup.ps1`](../server/pull-backup.ps1) fetches the newest copy over SSH,
 unless it is there already, keeps the newest 14, and adds the covers it doesn't have yet. Every
@@ -333,6 +334,17 @@ lists every book with what each source said and why it may need a look; that fil
 is what `--apply FILE` stores. Nothing is published: the booklog doesn't have these
 fields. Wikidata's query service may be rate-limited; the command then waits as long as it is
 told to and tries again.
+
+## Covers inside books
+
+A cover of your own (a photo, a picture you chose) travels inside its edition as a small picture
+(`thumb`, a data: URL), so it shows at once, offline and without an account. With an account the
+server keeps it as files (`cover`, `coverFull` in covers/own), and the copy inside the book is
+dead weight: a sync leaves it out wherever the cover is a file (`covers.without_thumbs`), and the
+app drops it once the server has kept a cover it uploaded. A photo the server has no file of yet
+keeps it until it has. Offline, a cover then shows only if the browser still has the file
+(nginx lets it keep covers 30 days), as catalogue covers always did. For books from before 2.49.7: `manage.py drop_thumbs [--user NAME]
+[--dry-run]` (repeatable; `modified` stays, so every device fetches the slimmer book).
 
 ## Corrections from a file
 

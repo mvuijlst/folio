@@ -475,5 +475,5 @@ class CoverTests(TestCase):
         answer = self.sync({'id': 'b1', 'title': 'Dune', 'cover': '', 'thumb': thumb})
         book = answer['changes'][0]['book']['editions'][0]
         self.assertRegex(book['cover'], r'^covers/own/[0-9a-f]{16}-320[.]webp$')
-        self.assertEqual(book['thumb'], thumb)       # still there, for when the device is offline
+        self.assertNotIn('thumb', book)               # kept as a file now: no copy inside the book (2.49.7)
         self.assertEqual(self.sync()['changes'][0]['book']['editions'][0]['cover'], book['cover'])
