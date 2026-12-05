@@ -179,4 +179,7 @@ year he did not know, in Dutch, on his phone, and every card saves as a picture.
    9:16?
 4. **Comics.** Some years are mostly comics: 140 of 160 reads in 2011, 186 of 246 in 2012, 73 of
    293 in 2021. Leave them in every figure, or count them apart (*39 boeken en 12 strips*), so a
-   comics year doesn't make every other year look thin?
+   comics year doesn't make every other year look thin? **Answered: apart.** `summary` counts
+   them beside the books; only the rules about time and series (to the day, the long wait, the
+   binge, the silence, where the hours went, what you wrote) see them, and a binge of comics says
+   *strips*.

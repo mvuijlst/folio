@@ -146,7 +146,7 @@ const RULES = {
         const sliding = part.length >= 4 && rated.every((x) => x != null) && rated.every((x, k) => k === 0 || x <= rated[k - 1]) && rated[0] - rated.at(-1) >= 3;
         const score = clamp(0.35 + part.length / 15 + Math.min(1, part.length / span) * 0.25 + (sliding ? 0.25 : 0));
         if (!best || score > best.score || (score === best.score && id.startsWith('s:'))) {
-          best = { kind: sliding ? 'slide' : 'binge', family: 'pace', score, thread: nameOfThread(id), series: id.startsWith('s:'), count: part.length, span, from: part[0].date, to: part.at(-1).date, ratings: rated, books: part.map((r) => r.key) };
+          best = { kind: sliding ? 'slide' : 'binge', family: 'pace', score, thread: nameOfThread(id), series: id.startsWith('s:'), comic: part.every((r) => r.comic), count: part.length, span, from: part[0].date, to: part.at(-1).date, ratings: rated, books: part.map((r) => r.key) };
         }
       }
     }
@@ -352,19 +352,39 @@ const RULES = {
 };
 
 /** The cards a year could have, best first. `reads`: readsOf(all books). */
-export function findings(reads, year) {
+// Comics are counted apart (Michel, 2026-12-05): a year of 140 strips would make every other year
+// look thin, and a share or a sprint of strips says little. Only these rules, about time and
+// series rather than amounts, look at comics as well as books.
+const WITH_COMICS = new Set(['toTheDay', 'longWait', 'binge', 'silence', 'hours', 'wrote']);
+
+/** What a year holds, comics apart: { books, comics, pages, minutes } (pages of the books). */
+export function summary(reads, year) {
+  const done = reads.filter((r) => !r.dnf && r.year === year);
+  const books = new Set(done.filter((r) => !r.comic).map((r) => r.key)).size;
+  return { books, comics: done.length - books, pages: done.filter((r) => !r.comic).reduce((s, r) => s + r.pages, 0), minutes: done.reduce((s, r) => s + r.minutes, 0) };
+}
+
+function contextOf(reads, year, bulk) {
   const all = reads.filter((r) => !r.dnf);
   const done = all.filter((r) => r.year === year);
-  if (!done.length) return [];
   const byYear = new Map();
   for (const r of all) (byYear.get(r.year) || byYear.set(r.year, []).get(r.year)).push(r);
-  const bulk = bulkDays(reads);
   const before = all.filter((r) => r.year < year);
   const others = [...byYear].filter(([y, rs]) => y !== year && rs.length >= 8).map(([, rs]) => rs.filter((r) => !bulk.has(r.date)));
-  const context = { year, all, done, before, byYear, bulk, others };
+  return { year, all, done, before, byYear, bulk, others };
+}
+
+/** The cards a year could have, best first. `reads`: readsOf(all books). */
+export function findings(reads, year) {
+  const bulk = bulkDays(reads);
+  const everything = contextOf(reads, year, bulk);
+  if (!everything.done.length) return [];
+  const books = contextOf(reads.filter((r) => !r.comic), year, bulk);
   const cards = [];
   for (const [name, rule] of Object.entries(RULES)) {
     try {
+      const context = WITH_COMICS.has(name) ? everything : books;
+      if (!context.done.length) continue;
       const card = rule(context);
       if (card) cards.push({ rule: name, ...card });
     } catch (err) {
@@ -413,9 +433,9 @@ export function describe(c, lang = 'nl') {
     case 'longWait': return c.what === 'reread'
       ? { kicker: S('Opnieuw', 'Again'), big: yrs(c.years, lang), text: S(`zaten er tussen je twee keer ${c.title}: ${day(c.then, lang)} en ${day(c.now, lang)}.`, `between your two reads of ${c.title}: ${day(c.then, lang)} and ${day(c.now, lang)}.`) }
       : { kicker: S('Een oude bekende', 'An old friend'), big: yrs(c.years, lang), text: S(`had je niets van ${c.writer} gelezen, tot ${c.title}.`, `since you last read ${c.writer}, until ${c.title}.`) };
-    case 'binge': return { kicker: S('In één ruk', 'In one go'), big: S(`${c.count} boeken in ${c.span} dagen`, `${c.count} books in ${c.span} days`),
+    case 'binge': return { kicker: S('In één ruk', 'In one go'), big: S(`${c.count} ${c.comic ? 'strips' : 'boeken'} in ${c.span} dagen`, `${c.count} ${c.comic ? 'comics' : 'books'} in ${c.span} days`),
       text: S(`${c.series ? `${c.count} delen ${c.thread}` : `${c.count} keer ${c.thread}`}, van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}, het ene na het andere.`, `${c.count} ${c.series ? `of ${c.thread}` : `by ${c.thread}`}, from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}, one after the other.`) };
-    case 'slide': return { kicker: S('Doorzetten', 'Keeping on'), big: S(`${c.count} boeken in ${c.span} dagen`, `${c.count} books in ${c.span} days`),
+    case 'slide': return { kicker: S('Doorzetten', 'Keeping on'), big: S(`${c.count} ${c.comic ? 'strips' : 'boeken'} in ${c.span} dagen`, `${c.count} ${c.comic ? 'comics' : 'books'} in ${c.span} days`),
       text: S(`Je las ${c.thread} van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}. Elk deel vond je minder goed dan het vorige (${c.ratings.join(', ')}). Je las toch door.`,
         `You read ${c.thread} from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}. Each one you liked less than the last (${c.ratings.join(', ')}). You kept going.`) };
     case 'silence': return { kicker: S('Stilte', 'Quiet'), big: S(`${c.days} dagen`, `${c.days} days`),

@@ -127,6 +127,22 @@ test('where the hours went: one series with most of the listening', () => {
   assert.equal(Math.round(c.share * 100), 95);
 });
 
+test('comics are counted apart: a summary of both, and no share or sprint made of strips', () => {
+  const strips = Array.from({ length: 12 }, (_, i) => book({ categories: ['comic'], author: `Strip ${i}`, reads: [`2025-03-${String(1 + i).padStart(2, '0')}`] }));
+  const books = [...strips, ...filler(2025, 14)];
+  assert.deepEqual(W.summary(W.readsOf(books), 2025), { books: 14, comics: 12, pages: 14 * 300, minutes: 0 });
+  // Twelve strips in March would be a sprint of 12 of 26; among the books alone there is none.
+  assert.ok(!kinds(books, 2025).includes('burst'));
+});
+
+test('a binge of comics says strips', () => {
+  const days = ['2021-10-29', '2021-10-30', '2021-10-31', '2021-11-01', '2021-11-01'];
+  const run = days.map((date, i) => book({ series: 'Paper Girls', number: i + 1, categories: ['comic'], reads: [date] }));
+  const c = card([...run, ...filler(2021, 10)], 2021, 'binge');
+  assert.equal(c.comic, true);
+  assert.match(W.describe(c, 'nl').big, /^5 strips in 4 dagen$/);
+});
+
 test('read out of order and waited on the shelf are left out', () => {
   const books = [
     book({ series: 'M', number: 6, reads: ['2025-10-09'] }), book({ series: 'M', number: 4, reads: ['2025-11-21'] }),
