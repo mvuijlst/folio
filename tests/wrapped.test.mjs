@@ -111,6 +111,14 @@ test('languages: editions without a language are not a change of language', () =
   assert.equal(card([...usual, ...french], 2025, 'languages').language, 'fr');
 });
 
+test('kind or strict: only the kindest or the hardest year of all', () => {
+  const year = (y, rating) => filler(y, 10).map((b) => ({ ...b, reviews: b.reviews.map((r) => ({ ...r, rating })) }));
+  const others = [...year(2021, 6), ...year(2022, 7), ...year(2023, 8)];
+  assert.equal(card([...others, ...year(2025, 9)], 2025, 'kinder').way, 'kindest');
+  assert.equal(card([...others, ...year(2025, 5)], 2025, 'kinder').way, 'hardest');
+  assert.ok(!kinds([...others, ...year(2025, 7.5)], 2025).includes('kinder'));   // in between: nothing
+});
+
 test('where the hours went: one series with most of the listening', () => {
   const heard = [1, 2, 3].map((i) => book({ series: 'Malazan', number: i, format: 'audiobook', duration: '30u', reads: [`2025-0${i + 2}-10`] }));
   const other = book({ format: 'audiobook', duration: '5u', reads: ['2025-09-01'] });

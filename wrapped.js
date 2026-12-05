@@ -272,7 +272,7 @@ const RULES = {
     return null;
   },
 
-  /** 13. Kinder or harder than the other years. */
+  /** 13. The kindest or the hardest year of all; anything in between says nothing (Michel, 2026-12-05). */
   kinder({ year, done, byYear }) {
     const avg = (rs) => mean(rs.map((r) => r.rating).filter((x) => x != null));
     const rated = (rs) => rs.filter((r) => r.rating != null).length >= 10;
@@ -284,9 +284,6 @@ const RULES = {
     const lower = years.filter(([, a]) => a <= now);
     if (!higher.length) return { kind: 'kinder', family: 'years', score: 0.6, average: now, way: 'kindest', years: years.length + 1 };
     if (!lower.length) return { kind: 'kinder', family: 'years', score: 0.6, average: now, way: 'hardest', years: years.length + 1 };
-    // Kindest since a year: the latest year that was kinder lies some way back.
-    const since = Math.max(...higher.map(([y]) => y).filter((y) => y < year), -Infinity);
-    if (Number.isFinite(since) && year - since >= 4) return { kind: 'kinder', family: 'years', score: 0.5, average: now, way: 'since', since };
     return null;
   },
 
@@ -464,7 +461,7 @@ export function describe(c, lang = 'nl') {
       : { kicker: S('Geen papier', 'No paper'), big: '0', text: S(`boeken op papier uitgelezen: ${c.ebook} e-books en ${c.audio} luisterboeken.`, `books finished on paper: ${c.ebook} e-books and ${c.audio} audiobooks.`) };
     case 'mostListened': return { kicker: S('Met je oren', 'By ear'), big: pct(c.share), text: S(`van je boeken beluisterde je: meer dan in elk ander jaar.`, `of your books you listened to: more than in any other year.`) };
     case 'kinder': return { kicker: S('Je scores', 'Your ratings'), big: `★ ${c.average.toFixed(1).replace('.', nl ? ',' : '.')}`,
-      text: c.way === 'kindest' ? S('gemiddeld: je mildste jaar.', 'on average: your kindest year.') : c.way === 'hardest' ? S('gemiddeld: je strengste jaar.', 'on average: your hardest year.') : S(`gemiddeld: zo mild was je niet meer sinds ${c.since}.`, `on average: your kindest since ${c.since}.`) };
+      text: c.way === 'kindest' ? S(`gemiddeld: je mildste jaar van de ${c.years}.`, `on average: your kindest of ${c.years} years.`) : S(`gemiddeld: je strengste jaar van de ${c.years}.`, `on average: your hardest of ${c.years} years.`) };
     case 'newVoices': return { kicker: S('Nieuwe namen', 'New names'), big: `${c.count}`, text: c.way === 'most' ? S(`schrijvers las je voor het eerst: nooit was dat aandeel zo groot.`, `writers you read for the first time: a bigger share than ever.`) : S(`nieuwe schrijvers maar: je bleef bij wie je kende.`, `new writers only: you stayed with those you knew.`) };
     case 'languages': return { kicker: S('Taal', 'Language'), big: pct(c.count / c.of), text: S(`van je boeken las je in ${LANGS.nl[c.language] || c.language}; anders is dat ${pct(c.usual)}.`, `of your books were in ${LANGS.en[c.language] || c.language}; usually it is ${pct(c.usual)}.`) };
     case 'ofItsTime': return { kicker: S('Van nu', 'Of now'), big: `${c.count}`, text: S(`boeken verschenen dit jaar zelf${c.best ? `, ook je beste: ${c.best} (★ ${c.bestRating})` : ''}.`, `books came out this very year${c.best ? `, your best among them: ${c.best} (★ ${c.bestRating})` : ''}.`) };
