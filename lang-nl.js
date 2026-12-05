@@ -335,6 +335,10 @@ export default {
   'Share…': 'Delen…',
   'Copy to clipboard': 'Kopiëren naar klembord',
   'Saved {name}': '{name} opgeslagen',
+  // Your year in books (Statistics, narrowed to one year)
+  'Your {year}': 'Jouw {year}',
+  'Save picture': 'Beeld bewaren',
+  'The year couldn’t be shown.': 'Het jaar kon niet getoond worden.',
   'Sharing didn’t work — try saving the file': 'Delen lukte niet — probeer het bestand op te slaan',
   'JSON copied to clipboard': 'JSON gekopieerd naar het klembord',
   'CSV copied to clipboard': 'CSV gekopieerd naar het klembord',

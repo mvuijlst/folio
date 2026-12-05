@@ -531,6 +531,8 @@ button.page-series { padding: 2px 0; font-size: .93rem; text-align: left; }
 .stat h2 { font-family: var(--serif); font-size: 1.25rem; font-weight: 480; letter-spacing: -.01em; line-height: 1.2; }
 .stat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
 .stat-note { color: var(--faint); font-size: .84rem; margin-top: 3px; }
+.stat-year { grid-column: 1 / -1; margin: 0 0 -18px; }
+.stat-year .link-btn { font-weight: 600; }
 .stat > .bars, .stat > .cols, .stat > .scatter { margin-top: 14px; }
 
 .stat-figures { display: flex; flex-wrap: wrap; gap: 14px 36px; padding-bottom: 20px; border-bottom: 1px solid var(--border); }

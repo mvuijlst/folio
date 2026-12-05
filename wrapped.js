@@ -56,6 +56,9 @@ export function readsOf(books) {
         tags: book.tags || [], categories: book.categories || [], comic: (book.categories || []).includes('comic'),
         words: review.text != null ? String(review.text).split(/\s+/).filter(Boolean).length : Number(review.words) || 0,
         added: String(book.added || '').slice(0, 10),
+        // Its cover, for the cards: the read edition's, else the book's (addresses as stored; the app makes them whole).
+        ...(({ cover = '', coverFull = '', thumb = '', coverRatio = null }) => ({ cover, large: coverFull, thumb, ratio: coverRatio }))(
+          [e, mainEdition(book), ...editions].find((x) => x && (x.coverFull || x.cover || x.thumb)) || {}),
       });
     }
   }
@@ -99,7 +102,7 @@ const RULES = {
       const years = first.year - last.year;
       const score = clamp(0.75 + (off === 0 ? 0.2 : 0) + Math.min(years, 20) / 200);
       if (!best || score > best.score || (score === best.score && id.startsWith('s:'))) {
-        best = { kind: 'toTheDay', family: 'time', score, thread: nameOfThread(id), series: id.startsWith('s:'), years, off, left: last.date, back: first.date, leftTitle: last.title, leftNumber: last.number, backTitle: first.title, books: [first.key] };
+        best = { kind: 'toTheDay', family: 'time', score, thread: nameOfThread(id), series: id.startsWith('s:'), years, off, left: last.date, back: first.date, leftTitle: last.title, leftNumber: last.number, backTitle: first.title, books: done.filter((r) => threadsOf(r).includes(id)).map((r) => r.key) };
       }
     }
     return best;
@@ -352,8 +355,8 @@ const RULES = {
 };
 
 /** The cards a year could have, best first. `reads`: readsOf(all books). */
-// Comics are counted apart (Michel, 2026-12-05): a year of 140 strips would make every other year
-// look thin, and a share or a sprint of strips says little. Only these rules, about time and
+// Comics are counted apart (Michel, 2026-12-05): a year of 140 comics would make every other year
+// look thin, and a share or a sprint of comics says little. Only these rules, about time and
 // series rather than amounts, look at comics as well as books.
 const WITH_COMICS = new Set(['toTheDay', 'longWait', 'binge', 'silence', 'hours', 'wrote']);
 
@@ -408,6 +411,41 @@ export function deck(cards, { floor = 0.5, most = 7 } = {}) {
   return out;
 }
 
+/** Which of `rs` are the best: rated 9 or 10, else 8 and up; at most `most`, best first, then in the order read. */
+export function bestOf(rs, most = 6) {
+  for (const floor of [9, 8]) {
+    const best = rs.filter((r) => r.rating != null && r.rating >= floor);
+    if (best.length) return best.map((r, i) => [r, i]).sort(([a, i], [b, j]) => b.rating - a.rating || i - j).slice(0, most).map(([r]) => r);
+  }
+  return [];
+}
+
+/**
+ * The deck for a year, in the order shown: the year opening it, the findings (deck), the best
+ * books, and the whole year as one picture to close. → [{ kind: 'open' | 'finding' | 'best' |
+ * 'close', … }], empty for a year with nothing finished. Reads are named by `key` (readsOf).
+ */
+export function slides(reads, year) {
+  const done = reads.filter((r) => !r.dnf && r.year === year);
+  if (!done.length) return [];
+  const seen = new Set();
+  const once = done.filter((r) => !seen.has(r.book) && seen.add(r.book));
+  const books = once.filter((r) => !r.comic);
+  const [writer, times] = top(tally(books.flatMap((r) => r.writers.slice(0, 1)))) || [];
+  const best = bestOf(books);
+  const s = summary(reads, year);
+  const cards = deck(findings(reads, year));
+  // Where the lowest ratings meet in the year's thread, the thread is told first.
+  const thread = cards.findIndex((c) => c.kind === 'thread'), lowest = cards.findIndex((c) => c.kind === 'lowest');
+  if (thread >= 0 && lowest >= 0 && lowest < thread && cards[lowest].theme === cards[thread].theme) cards.splice(thread + 1, 0, ...cards.splice(lowest, 1));
+  return [
+    { kind: 'open', year, ...s, writer: times > 1 ? writer : null, times: times > 1 ? times : 0, covers: once.map((r) => r.key) },
+    ...cards.map((card) => ({ kind: 'finding', year, card })),
+    best.length && { kind: 'best', year, books: best.map((r) => r.key) },
+    { kind: 'close', year, ...s, best: best.map((r) => r.key), rest: once.filter((r) => !best.includes(r)).map((r) => r.key) },
+  ].filter(Boolean);
+}
+
 /* ───────────────────────── Words ───────────────────────── */
 
 const MONTHS = {
@@ -433,9 +471,9 @@ export function describe(c, lang = 'nl') {
     case 'longWait': return c.what === 'reread'
       ? { kicker: S('Opnieuw', 'Again'), big: yrs(c.years, lang), text: S(`zaten er tussen je twee keer ${c.title}: ${day(c.then, lang)} en ${day(c.now, lang)}.`, `between your two reads of ${c.title}: ${day(c.then, lang)} and ${day(c.now, lang)}.`) }
       : { kicker: S('Een oude bekende', 'An old friend'), big: yrs(c.years, lang), text: S(`had je niets van ${c.writer} gelezen, tot ${c.title}.`, `since you last read ${c.writer}, until ${c.title}.`) };
-    case 'binge': return { kicker: S('In één ruk', 'In one go'), big: S(`${c.count} ${c.comic ? 'strips' : 'boeken'} in ${c.span} dagen`, `${c.count} ${c.comic ? 'comics' : 'books'} in ${c.span} days`),
+    case 'binge': return { kicker: S('In één ruk', 'In one go'), big: S(`${c.count} ${c.comic ? 'comics' : 'boeken'} in ${c.span} dagen`, `${c.count} ${c.comic ? 'comics' : 'books'} in ${c.span} days`),
       text: S(`${c.series ? `${c.count} delen ${c.thread}` : `${c.count} keer ${c.thread}`}, van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}, het ene na het andere.`, `${c.count} ${c.series ? `of ${c.thread}` : `by ${c.thread}`}, from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}, one after the other.`) };
-    case 'slide': return { kicker: S('Doorzetten', 'Keeping on'), big: S(`${c.count} ${c.comic ? 'strips' : 'boeken'} in ${c.span} dagen`, `${c.count} ${c.comic ? 'comics' : 'books'} in ${c.span} days`),
+    case 'slide': return { kicker: S('Doorzetten', 'Keeping on'), big: S(`${c.count} ${c.comic ? 'comics' : 'boeken'} in ${c.span} dagen`, `${c.count} ${c.comic ? 'comics' : 'books'} in ${c.span} days`),
       text: S(`Je las ${c.thread} van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}. Elk deel vond je minder goed dan het vorige (${c.ratings.join(', ')}). Je las toch door.`,
         `You read ${c.thread} from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}. Each one you liked less than the last (${c.ratings.join(', ')}). You kept going.`) };
     case 'silence': return { kicker: S('Stilte', 'Quiet'), big: S(`${c.days} dagen`, `${c.days} days`),
@@ -461,6 +499,15 @@ export function describe(c, lang = 'nl') {
     case 'hours': return { kicker: S('Je oren', 'Your ears'), big: S(`${num(c.minutes / 60, lang)} uur`, `${num(c.minutes / 60, lang)} hours`), text: S(`${c.thread}: ${pct(c.share)} van alles wat je beluisterde.`, `${c.thread}: ${pct(c.share)} of everything you listened to.`) };
     case 'wrote': return { kicker: S('Je schreef', 'You wrote'), big: S(`${num(c.words, lang)} woorden`, `${num(c.words, lang)} words`),
       text: S(`over je boeken${c.rank === 1 ? ', meer dan in elk ander jaar' : ''}. Het meest over ${c.most}.`, `about your books${c.rank === 1 ? ', more than in any other year' : ''}. Most about ${c.most}.`) };
+    // The deck's own slides (slides()): the year, the best, the whole year.
+    case 'open': case 'close': return {
+      kicker: c.kind === 'open' ? S(`Jouw ${c.year}`, `Your ${c.year}`) : S(`Gelezen in ${c.year}`, `Read in ${c.year}`), big: String(c.year),
+      text: [S(`${num(c.books, lang)} ${c.books === 1 ? 'boek' : 'boeken'}`, `${num(c.books, lang)} ${c.books === 1 ? 'book' : 'books'}`),
+        c.comics && `${num(c.comics, lang)} comics`, c.pages > 0 && S(`${num(c.pages, lang)} bladzijden`, `${num(c.pages, lang)} pages`),
+        c.minutes >= 60 && S(`${num(c.minutes / 60, lang)} uur geluisterd`, `${num(c.minutes / 60, lang)} hours listened`)].filter(Boolean).join(' · '),
+      more: c.writer ? S(`Meest gelezen: ${c.writer} (${c.times})`, `Read most: ${c.writer} (${c.times})`) : '' };
+    case 'best': return { kicker: S('Het beste', 'The best'), big: '', text: '' };
+    case 'finding': return describe(c.card, lang);
     default: return { kicker: c.kind, big: '', text: c.error || '' };
   }
 }

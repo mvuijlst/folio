@@ -127,20 +127,48 @@ test('where the hours went: one series with most of the listening', () => {
   assert.equal(Math.round(c.share * 100), 95);
 });
 
-test('comics are counted apart: a summary of both, and no share or sprint made of strips', () => {
-  const strips = Array.from({ length: 12 }, (_, i) => book({ categories: ['comic'], author: `Strip ${i}`, reads: [`2025-03-${String(1 + i).padStart(2, '0')}`] }));
-  const books = [...strips, ...filler(2025, 14)];
+test('comics are counted apart: a summary of both, and no share or sprint made of comics', () => {
+  const comics = Array.from({ length: 12 }, (_, i) => book({ categories: ['comic'], author: `Comic ${i}`, reads: [`2025-03-${String(1 + i).padStart(2, '0')}`] }));
+  const books = [...comics, ...filler(2025, 14)];
   assert.deepEqual(W.summary(W.readsOf(books), 2025), { books: 14, comics: 12, pages: 14 * 300, minutes: 0 });
-  // Twelve strips in March would be a sprint of 12 of 26; among the books alone there is none.
+  // Twelve comics in March would be a sprint of 12 of 26; among the books alone there is none.
   assert.ok(!kinds(books, 2025).includes('burst'));
 });
 
-test('a binge of comics says strips', () => {
+test('a binge of comics says comics, in Dutch too', () => {
   const days = ['2021-10-29', '2021-10-30', '2021-10-31', '2021-11-01', '2021-11-01'];
   const run = days.map((date, i) => book({ series: 'Paper Girls', number: i + 1, categories: ['comic'], reads: [date] }));
   const c = card([...run, ...filler(2021, 10)], 2021, 'binge');
   assert.equal(c.comic, true);
-  assert.match(W.describe(c, 'nl').big, /^5 strips in 4 dagen$/);
+  assert.match(W.describe(c, 'nl').big, /^5 comics in 4 dagen$/);
+});
+
+test('the deck: the year, the findings, the best, the whole year; nothing for an empty year', () => {
+  const best = book({ title: 'The Devils', reads: [{ date: '2025-11-09', rating: 10 }] });
+  const strip = book({ title: 'Paper Girls 1', categories: ['comic'], reads: [{ date: '2025-04-01', rating: 9 }] });
+  const books = [best, strip, ...filler(2025, 12), ...filler(2024, 10)];
+  const s = W.slides(W.readsOf(books), 2025);
+  assert.equal(s[0].kind, 'open');
+  assert.deepEqual([s[0].books, s[0].comics], [13, 1]);
+  assert.equal(s.at(-1).kind, 'close');
+  assert.equal(s.at(-2).kind, 'best');
+  const reads = W.readsOf(books);
+  assert.deepEqual(s.at(-2).books.map((k) => reads.find((r) => r.key === k).title), ['The Devils']);   // a comic is not among the best books
+  assert.equal(s.at(-1).best.length + s.at(-1).rest.length, 14);                                          // the whole year, comics too
+  assert.ok(s.slice(1, -2).every((x) => x.kind === 'finding'));
+  assert.deepEqual(W.slides(reads, 2019), []);
+  for (const slide of s) for (const lang of ['nl', 'en']) assert.ok(!/undefined|NaN/.test(JSON.stringify(W.describe(slide, lang))), `${slide.kind} ${lang}`);
+});
+
+test('the lowest ratings come after the thread they meet in', () => {
+  const books = [
+    book({ title: 'Duke', series: 'Cast in Time', reads: [{ date: '2025-02-02', rating: 2 }] }),
+    book({ title: 'Somewhere in Time', reads: [{ date: '2025-05-05', rating: 2 }] }),
+    ...['Thief of Time', 'Time and Again', 'The Ministry of Time'].map((title, i) => book({ title, reads: [{ date: `2025-06-0${i + 1}`, rating: 8 }] })),
+    ...filler(2025, 10),
+  ];
+  const kindsInOrder = W.slides(W.readsOf(books), 2025).map((x) => x.card?.kind).filter(Boolean);
+  if (kindsInOrder.includes('thread') && kindsInOrder.includes('lowest')) assert.ok(kindsInOrder.indexOf('thread') < kindsInOrder.indexOf('lowest'), kindsInOrder.join());
 });
 
 test('read out of order and waited on the shelf are left out', () => {

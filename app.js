@@ -16,7 +16,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 
-const APP_VERSION = '2.48.5'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.49.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -3603,7 +3603,11 @@ function statsOf(rows, faces, facets) {
   const ratings = tally(rows.map((b) => b.rating).filter((r) => r != null && Number.isFinite(Number(r))).map((r) => Math.round(Number(r))))
     .sort((a, b) => b[0] - a[0]);
 
+  // Narrowed to one year: that year told as a deck of cards (wrapped.js, wrapcards.js), of the whole shelf.
+  const span = has('year') ? yearRange(view.filters.year) : null;
+  const oneYear = span && span[0] === span[1] && finished.length > 0 ? span[0] : null;
   return h('div', { class: 'stats' },
+    oneYear && h('p', { class: 'stat-year' }, h('button', { class: 'link-btn', type: 'button', onclick: () => openYear(oneYear) }, icon('sparkles'), t('Your {year}', { year: oneYear }))),
     statFigures(rows, reads),
     finished.length > 0 && yearChart(finished, facets),
     ageChart(finished),
@@ -3615,6 +3619,44 @@ function statsOf(rows, faces, facets) {
       has('language') ? { onPick: (key) => toggleFilter('language', key), pressed: pressed('language') } : {})),
     ratings.length > 1 && panel(t('Ratings'), null, barList(ratings.map(([key, value]) => ({ key, label: `★ ${key}`, value })),
       has('rating') ? { onPick: (key) => toggleFilter('rating', ratingBucket(key)), pressed: (key) => pressed('rating')(ratingBucket(key)) } : {})));
+}
+
+/**
+ * A year of reading as a deck of cards, full screen (docs/year-wrapped-plan.md): what the year
+ * says that you would not notice, chosen by wrapped.js from all your reads, drawn by wrapcards.js
+ * on this device. Back, Escape or the × close it; each card can be saved or shared.
+ */
+let yearOpen = false;
+async function openYear(year) {
+  if (yearOpen) return;
+  yearOpen = true;
+  try {
+    const [Y, D] = await Promise.all([import('./wrapped.js'), import('./wrapcards.js')]);
+    const reads = Y.readsOf(books);
+    const slides = Y.slides(reads, year);
+    if (!slides.length) { yearOpen = false; return; }
+    const byKey = new Map(reads.map((r) => [r.key, r]));
+    const coverOf = (key) => {
+      const r = byKey.get(key);
+      return r && { title: r.title, rating: r.rating, src: r.cover ? abs(r.cover) : r.thumb, large: r.large ? abs(r.large) : '' };
+    };
+    const foot = VISITING ? '' : booklogHost() || '';
+    const words = (i) => Y.describe(slides[i], lang);
+    const kickerOf = (w) => `${t('Your {year}', { year })} · ${w.kicker}`;
+    const stop = D.openDeck(slides, {
+      draw: (i) => D.drawSlide(slides[i], words(i), coverOf, { foot, kickerOf }),
+      icon,
+      labels: { close: t('Close'), save: t('Save picture'), share: t('Share…'), name: (i) => `folio-${year}-${i + 1}.png`,
+        alt: (i) => [words(i).kicker, words(i).big, words(i).text].filter(Boolean).join('. ') },
+      onSaved: (name) => toast(t('Saved {name}', { name })),
+      onExit: () => closeLayer(),
+    });
+    openLayer(() => { stop(); yearOpen = false; });
+  } catch (err) {
+    yearOpen = false;
+    console.warn('Folio: the year could not be shown', err);
+    toast(t('The year couldn’t be shown.'));
+  }
 }
 
 // A chart is drawn to the width there is: drawn again when that changes.

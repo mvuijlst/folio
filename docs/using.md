@@ -254,6 +254,19 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   go; a span of years is chosen with the filter's slider). A read counts in the year it is dated, of the edition it was of: with a filter
   on copies (format, language) only reads of an edition that passes it count, and with a span
   of years only the reads within it. Reads given up are counted apart and are in no chart.
+- **Your year in books.** Statistics narrowed to one year (the *Year read* filter on a single year)
+  begin with **Your 2025** (*Jouw 2025*): that year as a deck of cards, full screen, of your whole
+  shelf whatever the place. It opens on the year (books, comics apart, pages, hours, the writer
+  read most), then tells what the year says that you might not notice, chosen from all your reads
+  and set against your other years: a series picked up again on the day it was left, years
+  later; the longest wait between two reads; a binge of one series, and whether the ratings slid
+  as you went; a subject running through separate books, and where your lowest ratings meet; no
+  paper; where the listening hours went; your kindest or hardest year of all. Only what is
+  surprising that year gets a card, so a quiet year has fewer. It ends on the best books and the
+  whole year as one picture. Tap the right side or swipe left for the next card, the left side for
+  the one before (arrow keys and Space too); Back, Escape or the × close it. Each card can be
+  saved as a picture or shared; nothing is sent anywhere. Comics are counted apart and only count
+  in the cards about time and series.
 - **Covers keep their own proportions**: a square audiobook cover is square, everywhere.
 - **Tapping a book opens its page**: cover, details, the lists it is on and its reviews.
   *Edit details* leads to the form with its fields and lists. From there, swiping left or

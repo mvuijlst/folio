@@ -43,6 +43,9 @@ has not.
   what the series has and puts the missing volumes on *To read*.
 - **Finding and changing.** Filters (a choice can also be left out), orders, four views (list,
   covers, cards, statistics that follow the filters), and editing many books at once.
+- **Your year in books.** A year as a deck of cards, with what it says that you might not notice
+  (a series picked up again on the day it was left, a binge whose ratings slid), drawn on the
+  device, to keep or share.
 - **Covers.** Taken from the catalogues, photographed and straightened, pasted or shared in;
   a queue goes through the books that have none.
 - **Safe.** Deleting puts a book in the Trash; a backup file of the whole shelf can be saved

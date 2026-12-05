@@ -12,6 +12,15 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.0 · 2026-12-05
+
+- **Your year in books.** Statistics narrowed to one year open **Your 2025** (*Jouw 2025*): the year as
+  a deck of cards, full screen, with what it says that you might not notice, chosen from all your reads
+  and set against your other years (a series picked up again on the day it was left, the long wait,
+  a binge whose ratings slid, a thread through separate books, no paper, where the hours went…), then
+  the best books and the whole year as one picture. Drawn on the device; each card saves or shares as
+  a picture. Comics are counted apart. See [using.md](using.md) and [the plan](year-wrapped-plan.md).
+
 ## 2.48.5 · 2026-12-05
 
 - **A post keeps its cover when its edition changes.** Publishing a change to a read's edition (2.48.4's

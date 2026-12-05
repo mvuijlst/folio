@@ -1,9 +1,11 @@
 # Your year in books: a plan
 
-**Status, 2026-12-05:** release 1 built on branch `year-wrapped` (`wrapped.js`, `tests/wrapped.test.mjs`,
-not in the app yet); Michel is reading what it finds in his years 2021 to 2026. Before that: planned. Michel said "Yes, plan it" to the three mockup
-cards. This plan replaces stage 8 of [shelf-ideas-plan.md](shelf-ideas-plan.md) (the year
-picture, commit 409f667, never on `main`): that picture becomes the last card of the deck.
+**Status, 2026-12-05:** releases 1 and 2 built on branch `year-wrapped` as 2.49.0, not on
+`main` yet: the findings (`wrapped.js`, tuned with Michel on his years 2021 to 2026) and the deck
+in Statistics (`wrapcards.js`), every kind of finding drawn, the last card the whole year as one
+picture redrawn at 9:16 (question 3). Planned on his "Yes, plan it" to the three mockup cards.
+This plan replaces stage 8 of [shelf-ideas-plan.md](shelf-ideas-plan.md) (the year picture,
+commit 409f667, never on `main`): that picture becomes the last card of the deck.
 
 ## What he asked for
 
@@ -178,8 +180,8 @@ year he did not know, in Dutch, on his phone, and every card saves as a picture.
 3. **The close.** The year picture of 409f667 as it is (4:5), set on a 9:16 card, or redrawn at
    9:16?
 4. **Comics.** Some years are mostly comics: 140 of 160 reads in 2011, 186 of 246 in 2012, 73 of
-   293 in 2021. Leave them in every figure, or count them apart (*39 boeken en 12 strips*), so a
+   293 in 2021. Leave them in every figure, or count them apart (*39 boeken en 12 comics*), so a
    comics year doesn't make every other year look thin? **Answered: apart.** `summary` counts
    them beside the books; only the rules about time and series (to the day, the long wait, the
    binge, the silence, where the hours went, what you wrote) see them, and a binge of comics says
-   *strips*.
+   *comics* (Michel: in Dutch too; "strips" are Suske en Wiske and Tintin).
