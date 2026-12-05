@@ -1,5 +1,5 @@
 /*
- * Your year in books, shown (docs/year-wrapped-plan.md): the deck of slides that wrapped.js
+ * Your year in books, shown (docs/plans/year-wrapped-plan.md): the deck of slides that wrapped.js
  * makes, drawn one by one on a canvas at 1080 × 1920 (9:16, a phone's screen) and shown full
  * screen, a tap or a swipe from one to the next. Drawn on the device and kept nowhere; each
  * card can be saved as a picture or shared. Only loaded when asked for, as screensaver.js is.

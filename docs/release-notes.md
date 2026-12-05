@@ -27,7 +27,7 @@ Add an entry here with each release (see [development.md](development.md#releasi
   and set against your other years (a series picked up again on the day it was left, the long wait,
   a binge whose ratings slid, a thread through separate books, no paper, where the hours went…), then
   the best books and the whole year as one picture. Drawn on the device; each card saves or shares as
-  a picture. Comics are counted apart. See [using.md](using.md) and [the plan](year-wrapped-plan.md).
+  a picture. Comics are counted apart. See [using.md](using.md) and [the plan](plans/year-wrapped-plan.md).
 
 ## 2.48.5 · 2026-12-05
 
@@ -415,7 +415,7 @@ Add an entry here with each release (see [development.md](development.md#releasi
   belongs to (*Keep separate* if not). The app and the server upgrade old records the same way,
   tested against shared fixtures; the shelf was converted once with `manage.py to_works`. This
   replaces 1.26's "another version is a book of its own". See
-  [work-edition-plan.md](work-edition-plan.md) and [cutover-2.0.md](cutover-2.0.md).
+  [work-edition-plan.md](plans/work-edition-plan.md) and [cutover-2.0.md](plans/cutover-2.0.md).
 
 ## 1.29.0 · 2026-11-16
 

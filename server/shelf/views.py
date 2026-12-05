@@ -621,7 +621,7 @@ def gone(request):
     """Which of these records were deleted, and when: {"books": {uid: modified}, "lists": …, "terms": …}.
 
     Restoring a backup asks, so a book deleted on purpose on another device is not quietly
-    brought back by a file made before (docs/shelf-ideas-plan.md, stage 1). Only tombstones are
+    brought back by a file made before (docs/plans/shelf-ideas-plan.md, stage 1). Only tombstones are
     answered: a record the server has alive, or never had, is not in the answer."""
     if not request.user.is_authenticated:
         return error('Not signed in', 401)

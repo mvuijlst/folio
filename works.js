@@ -1,4 +1,4 @@
-// Books and their editions (docs/work-edition-plan.md). A book on the shelf is one record: the
+// Books and their editions (docs/plans/work-edition-plan.md). A book on the shelf is one record: the
 // work you know by its title and writers, with the editions of it you have or read inside
 // (`editions`: the paperback, the audiobook, the translation). Reading status is the book's;
 // every other list says where a copy is, and belongs to an edition. A read is of one edition.

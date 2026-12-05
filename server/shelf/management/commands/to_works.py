@@ -1,4 +1,4 @@
-"""Turns a shelf into books with editions (docs/work-edition-plan.md, stage 1).
+"""Turns a shelf into books with editions (docs/plans/work-edition-plan.md, stage 1).
 
     manage.py to_works [--user NAME] [--dry-run]
 

@@ -1,5 +1,5 @@
 """Sends the books with a reading status to the user's library on Hardcover (docs/server.md,
-"Hardcover sync"; docs/hardcover-sync-plan.md).
+"Hardcover sync"; docs/plans/hardcover-sync-plan.md).
 
     manage.py sync_hardcover --user NAME [--dry-run] [--limit N] [--budget N] [--verbose]
 

@@ -1,4 +1,4 @@
-"""Series from Hardcover (docs/shelf-ideas-plan.md, stage 6): the volumes of a series, to name the
+"""Series from Hardcover (docs/plans/shelf-ideas-plan.md, stage 6): the volumes of a series, to name the
 numbers the shelf doesn't have (the app's series strip) and to say when a series gets a new one.
 
 Hardcover is a GraphQL API (api.hardcover.app) asked with a personal token: HARDCOVER_API_TOKEN in

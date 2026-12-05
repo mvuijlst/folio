@@ -1,4 +1,4 @@
-"""Folio → Hardcover, one way (docs/hardcover-sync-plan.md): the books with a reading status go to
+"""Folio → Hardcover, one way (docs/plans/hardcover-sync-plan.md): the books with a reading status go to
 the user's library on Hardcover, with that status, the rating and the dated reads.
 
 Folio is the record. The sync only overwrites what it sends: the status, the rating (when Folio

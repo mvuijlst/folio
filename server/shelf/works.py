@@ -1,4 +1,4 @@
-"""Books and their editions (docs/work-edition-plan.md), as the server sees them.
+"""Books and their editions (docs/plans/work-edition-plan.md), as the server sees them.
 
 A book on the shelf is one record: the work, with the editions of it you have or read inside
 (`editions`). Reading status is the book's, every other list belongs to an edition, and each

@@ -53,7 +53,7 @@ nginx serves the static app from `/home/django/folio-yusupov` and passes `/api/`
 sync server (see [Updating](#updating)); the deploy user `django` may restart only that unit
 (`/etc/sudoers.d/folio-deploy`).
 
-A public library (`/u/<name>`, see [the plan](public-library-plan.md)) is the app's page as
+A public library (`/u/<name>`, see [the plan](plans/public-library-plan.md)) is the app's page as
 Django sends it, with a `<base>` and a request not to be indexed, so nginx passes `/u/` on as
 well. Its data comes from `/api/public/<name>`, open to anyone, which is limited per address.
 `server/setup-public-library.sh` (as root) makes both changes, copying the site's own
@@ -248,7 +248,7 @@ See what it did with `journalctl -u folio-series-check.service`.
 
 `manage.py sync_hardcover --user NAME [--dry-run] [--limit N] [--budget N] [--verbose]` sends the
 books with a reading status to that account's library on Hardcover, with the same token
-(`shelf/hardcover_sync.py`; the reasoning is in [hardcover-sync-plan.md](hardcover-sync-plan.md)).
+(`shelf/hardcover_sync.py`; the reasoning is in [hardcover-sync-plan.md](plans/hardcover-sync-plan.md)).
 It goes one way, and Folio is the record:
 
 - **What goes over.** The status (*To read*, *Reading*, *Read*, *Did not finish* become Want to

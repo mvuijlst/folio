@@ -1,5 +1,5 @@
 // Fills in `after` where a fixture has none, with what works.js makes of `before`. Read the
-// result against section 6.4 of docs/work-edition-plan.md before trusting it: the fixtures
+// result against section 6.4 of docs/plans/work-edition-plan.md before trusting it: the fixtures
 // are the specification both sides are tested against.
 //   node tests/fixtures/works/make-after.mjs
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';

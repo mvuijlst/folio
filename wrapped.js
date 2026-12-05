@@ -1,5 +1,5 @@
 /*
- * Your year in books (docs/year-wrapped-plan.md): what a year of reading says that you would not
+ * Your year in books (docs/plans/year-wrapped-plan.md): what a year of reading says that you would not
  * notice yourself. Pure functions, no DOM: the app imports them, the tests do, and so does the
  * report that shows Michel what each year would get.
  *

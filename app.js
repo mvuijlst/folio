@@ -55,7 +55,7 @@ const fold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLo
 const buzz = (ms = 35) => { try { navigator.vibrate?.(ms); } catch {} };
 const abs = (path) => new URL(path, document.baseURI).href;
 
-// A public library (docs/public-library-plan.md): the app at /u/<name>, showing someone else's
+// A public library (docs/plans/public-library-plan.md): the app at /u/<name>, showing someone else's
 // shelf, read-only. Their books are in `books`, `lists` and `terms` as yours are otherwise, so
 // read-only is enforced where things are kept (DB, touch, sync), not only by hiding buttons: the
 // visitor may have their own shelf in this browser, and must never get a stranger's books in it.
@@ -3622,7 +3622,7 @@ function statsOf(rows, faces, facets) {
 }
 
 /**
- * A year of reading as a deck of cards, full screen (docs/year-wrapped-plan.md): what the year
+ * A year of reading as a deck of cards, full screen (docs/plans/year-wrapped-plan.md): what the year
  * says that you would not notice, chosen by wrapped.js from all your reads, drawn by wrapcards.js
  * on this device. Back, Escape or the × close it; each card can be saved or shared.
  */
@@ -8080,7 +8080,7 @@ function openWordsPage() {
       navRow(t('Roles'), [plural(roleVocab().all.length, 'role'), roles.unknown.length && t('{n} to sort out', { n: plural(roles.unknown.length, 'word') })].filter(Boolean).join(' · '), () => openPage(openRoles, openWordsPage)))));
 }
 
-/* A public library, the owner's side (docs/public-library-plan.md, 3.6). Whether this account
+/* A public library, the owner's side (docs/plans/public-library-plan.md, 3.6). Whether this account
    may share is the admin's to say (the server's `allowed`); turning it on, the name in its
    address and its title are the owner's, kept on the server. Which lists are public is
    `public: true` on each list, which syncs like the rest of it. */

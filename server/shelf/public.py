@@ -1,4 +1,4 @@
-"""What a public library shows of a shelf (docs/public-library-plan.md, 3.1 and 3.3).
+"""What a public library shows of a shelf (docs/plans/public-library-plan.md, 3.1 and 3.3).
 
 The rule: what a private list says stays private. A visitor sees a book when it, or one of its
 editions, is on a public list, and of it only what public lists say. Reviews, ratings and read

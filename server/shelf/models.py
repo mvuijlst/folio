@@ -90,7 +90,7 @@ class Term(Record):
 
 
 class Library(models.Model):
-    """Whether, and as what, a user's shelf can be read by anyone (docs/public-library-plan.md).
+    """Whether, and as what, a user's shelf can be read by anyone (docs/plans/public-library-plan.md).
 
     The admin grants it (`allowed`); the owner turns it on (`enabled`) and chooses the lists
     (`public: true` in a list's own data). The library is at /u/<slug>. Not a synced record:
@@ -121,7 +121,7 @@ class Library(models.Model):
 
 class HardcoverLink(models.Model):
     """Which Hardcover entry a book on the shelf is, and what the sync last sent it
-    (docs/hardcover-sync-plan.md). Kept apart from the book's own `data`, so that the sync
+    (docs/plans/hardcover-sync-plan.md). Kept apart from the book's own `data`, so that the sync
     neither marks a book changed nor sends it to the devices or the booklog.
 
     `uid` is the book's. No `user_book_id` means the book matched nothing on Hardcover (yet).

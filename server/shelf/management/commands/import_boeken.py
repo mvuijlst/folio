@@ -9,7 +9,7 @@ book is only stored when something changed. Everything else about a book is left
 lists its editions are on, editions nobody read, its notes, its cover thumbnail.
 
 A book is one `rereadOf` group of posts, one post per read. Each post is of an edition of the
-book (docs/work-edition-plan.md, 6.3), found in this order:
+book (docs/plans/work-edition-plan.md, 6.3), found in this order:
 
   1. the edition its review already points at;
   2. for the post of a read not done yet (to read, reading), the book's `main` edition;

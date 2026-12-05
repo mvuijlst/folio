@@ -4,7 +4,7 @@ A working document: analysis and a plan. Written against 2.13.0. **Status, 2026-
 public library (sections 1 to 3) is built and live since 2.16.0. The three-pane layout (section
 4) was built in 2.17.0 and 2.18.0 and taken out again in 2.19.0; what stayed is the dialog in the
 middle of the window on a wide screen. Read it as a record of the decisions, not of the app as it
-is: [using.md](using.md#a-public-library) and [server.md](server.md) say how it works now.
+is: [using.md](../using.md#a-public-library) and [server.md](../server.md) say how it works now.
 
 Two things are asked for:
 
@@ -334,7 +334,7 @@ their own, as `works.js` and `terms.js` are; each new one joins `MODULES` and `S
 | 1 | yes (2.14.0) | |
 | 2 | yes (2.15.0) | `openAddressedBook` opens `book=` at start and puts the address back to the list's, so Back closes it. |
 | 3 | yes | `shelf/public.py`, `test_public.py`; `Library` in the admin. Payload not yet measured on the real shelf. |
-| 4 | yes (2.16.0) | nginx needs `location /u/` and the `limit_req` in [server.md](server.md). Visitor mode is in `app.js` (`VISITING`, `visit`) rather than a module of its own: it is mostly conditions on what exists. Not yet checked: `<base>` with the icon sprite on an iPhone. |
+| 4 | yes (2.16.0) | nginx needs `location /u/` and the `limit_req` in [server.md](../server.md). Visitor mode is in `app.js` (`VISITING`, `visit`) rather than a module of its own: it is mostly conditions on what exists. Not yet checked: `<base>` with the icon sprite on an iPhone. |
 | 5 | built, then dropped (2.17.0, rolled back in 2.19.0) | Three panes did not look as hoped. Instead the dialog (stage 1) keeps its top at one height, so going from book to book does not make it jump. The code is in the history (9d2b42d, 21ae4f1) should it come back. |
 | 6 | built, then dropped (2.18.0, rolled back in 2.19.0) | As 5. |
 | 7 | yes (2.16.0) | `keepForMyself` / `takeHandover`, through `localStorage` (`bookscan.handover`, ten minutes). |

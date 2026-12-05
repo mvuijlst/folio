@@ -1,4 +1,4 @@
-// National catalogues (docs/shelf-ideas-plan.md, stage 3): an ISBN's registration group says which
+// National catalogues (docs/plans/shelf-ideas-plan.md, stage 3): an ISBN's registration group says which
 // national bibliography to ask beside Open Library and Google Books: 978-90 and 978-94 the Dutch
 // KB, 978-2 and 979-10 the French BnF. Both answer a browser (CORS), so the device asks them; the
 // server asks them the same way (shelf/national.py). For its own group the national record wins on

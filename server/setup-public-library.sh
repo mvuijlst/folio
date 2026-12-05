@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up nginx for public libraries (docs/public-library-plan.md) and, optionally, lets an
+# Sets up nginx for public libraries (docs/plans/public-library-plan.md) and, optionally, lets an
 # account share its library. Run as root on the server, after a deploy of 2.16.0 or later:
 #
 #   sudo bash setup-public-library.sh                 # nginx only

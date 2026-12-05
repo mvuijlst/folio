@@ -126,7 +126,7 @@ on *To read* or *Reading*), books with the same ISBN become one book (when at mo
 them is in the booklog), and books that only look alike are listed, not merged. A booklog
 book that had nothing waiting to be published stays in step; one that had something waiting
 still has that, and nothing else. While any book is still in the old shape, `sync_boeken` and
-`import_boeken` refuse to run. The steps are in [work-edition-plan.md](work-edition-plan.md),
+`import_boeken` refuse to run. The steps are in [work-edition-plan.md](plans/work-edition-plan.md),
 section 8.
 
 Settings, in `server/.env`: `BOEKEN_REPO_PATH` (a clone of the booklog that only this server

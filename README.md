@@ -85,11 +85,12 @@ HTTPS. The sync server is a small Django app in [`server/`](server).
 - [Working on Folio](docs/development.md): layout of the repository, translations, the icon and
   its colours, releasing
 - [Release notes](docs/release-notes.md): what each version changed, from 1.0 on
-- Design notes, written before and during the work and kept as a record, not kept up to date:
-  [books and their editions](docs/work-edition-plan.md) and
-  [its cut-over](docs/cutover-2.0.md), [a public library](docs/public-library-plan.md),
-  [ideas from Shelf](docs/shelf-ideas-plan.md), [the Hardcover sync](docs/hardcover-sync-plan.md),
-  [your year in books](docs/year-wrapped-plan.md)
+- Design notes in `docs/plans/`, written before and during the work and kept as a record, not
+  kept up to date:
+  [books and their editions](docs/plans/work-edition-plan.md) and
+  [its cut-over](docs/plans/cutover-2.0.md), [a public library](docs/plans/public-library-plan.md),
+  [ideas from Shelf](docs/plans/shelf-ideas-plan.md), [the Hardcover sync](docs/plans/hardcover-sync-plan.md),
+  [your year in books](docs/plans/year-wrapped-plan.md)
 
 ## Credits
 

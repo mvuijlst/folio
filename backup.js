@@ -1,4 +1,4 @@
-// A backup of the shelf (docs/shelf-ideas-plan.md, stage 1): one file holding everything this
+// A backup of the shelf (docs/plans/shelf-ideas-plan.md, stage 1): one file holding everything this
 // device keeps, as it keeps it: every book with its editions, reads and lists, every list, every
 // term. Restoring reads the file back, says what it would change before anything is written, and
 // writes only what was chosen. A restore is a merge, never a wipe: what is on the device and not
