@@ -91,6 +91,19 @@ class PublicLibraryTests(TestCase):
         self.assertEqual(later.status_code, 200)
         self.assertEqual(len(later.json()['books']), 2)
 
+    def test_the_cache_keeps_one_copy_per_library(self):
+        # Each change to the shelf used to leave a whole copy of the library in the cache table.
+        from django.core.cache import cache
+        cache.clear()
+        self.book({'id': 'b1', 'title': 'T', 'lists': {}, 'editions': [edition('e1', lists={'library': {'at': '2026'}})]})
+        self.client.get('/api/public/shelf')
+        self.book({'id': 'b2', 'title': 'U', 'lists': {}, 'editions': [edition('e1', lists={'library': {'at': '2026'}})]})
+        self.assertEqual(len(self.client.get('/api/public/shelf').json()['books']), 2)
+        from django.db import connection
+        with connection.cursor() as c:
+            c.execute("select count(*) from cache where cache_key like '%public-library%'")
+            self.assertEqual(c.fetchone()[0], 1)
+
     # ── Which books ──
 
     def test_only_books_on_a_public_list(self):

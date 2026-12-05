@@ -39,6 +39,10 @@ venv/bin/python manage.py test
 node --test "../tests/*.test.mjs"     # the app's own logic (works, backup, national catalogues, corners…)
 ```
 
+The cache (`createcachetable`) is a table in the same database. It holds small lookups and one
+copy of each public library (`/api/public/<name>`), replaced when the shelf changes. Before 2.49.5
+every version stayed behind: 1.2 GB by 2026-12-05.
+
 Settings are environment variables. Copy [`server/.env.example`](../server/.env.example) to
 `server/.env`, which says what each one is for; Django does not read the file itself, so
 load it into the shell (`set -a; . ./.env; set +a`) before running `manage.py`. The assistant

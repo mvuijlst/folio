@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.5 · 2026-12-05
+
+- **The database is about 40 MB again, not 1.3 GB.** Each change to the shelf left a whole copy of
+  the public library (37 MB) in the server's cache, never removed. It now keeps one copy per
+  library; the old ones were deleted and the database compacted. Backups shrink with it. See
+  [server.md](server.md).
+
 ## 2.49.4 · 2026-12-05
 
 - **A new version no longer throws away what you are typing.** Michel lost a review half written:

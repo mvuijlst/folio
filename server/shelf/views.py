@@ -420,14 +420,18 @@ def public_library(request, slug):
     if tag in [t.strip() for t in request.headers.get('If-None-Match', '').split(',')]:
         response = HttpResponseNotModified()
     else:
-        key = f'public-library:{tag}'
-        content = cache.get(key)
+        # One entry per library, with the version it is of: a newer version takes its place. (Keyed
+        # by version, every change to the shelf left a copy behind that the database cache never
+        # removed: 1.2 GB of them by 2026-12-05.)
+        key = f'public-library:{lib.pk}'
+        kept = cache.get(key)
+        content = kept[1] if isinstance(kept, tuple) and kept[0] == tag else None
         if content is None:
             built = public.library(lib)
             if built is None:
                 return error(NOT_SHARED, 404)
             content = json.dumps(built, ensure_ascii=False, separators=(',', ':'))
-            cache.set(key, content, 60 * 60 * 24)
+            cache.set(key, (tag, content), 60 * 60 * 24)
         response = HttpResponse(content, content_type='application/json')
     response['ETag'] = tag
     response['Cache-Control'] = 'no-cache'
