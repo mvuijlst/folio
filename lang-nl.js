@@ -270,6 +270,8 @@ export default {
   'Review': 'Bespreking',
   'Read on': 'Gelezen op',
   'Rating (0–10)': 'Score (0–10)',
+  'You are still reading it: the review stays with this read, and goes along when you mark the book as read.':
+    'Je leest het nog: de recensie blijft bij deze lezing, en gaat mee wanneer je het boek als uitgelezen markeert.',
   'Markdown works: *italic*, **bold**, > quote, [link](https://…).': 'Markdown werkt: *cursief*, **vet**, > citaat, [link](https://…).',
   'A rating goes from 0 to 10.': 'Een score gaat van 0 tot 10.',
   'Write something, or give a reading date or a rating.': 'Schrijf iets, of geef een leesdatum of een score.',

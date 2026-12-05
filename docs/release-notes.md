@@ -12,6 +12,14 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.1 · 2026-12-05
+
+- **A review begun while reading no longer finishes the book.** Writing a review of a book on
+  *Reading* leaves out the reading date: the review stays with the read in progress, *Mark as read*
+  opens it again to finish it, and the booklog gets it only then. The booklog no longer takes a dated
+  review on a book still on *Reading* as finished (The Fisherman showed up under both *gelezen* and
+  *lezende*). See [booklog.md](booklog.md).
+
 ## 2.49.0 · 2026-12-05
 
 - **Your year in books.** Statistics narrowed to one year open **Your 2025** (*Jouw 2025*): the year as

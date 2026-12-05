@@ -15,8 +15,10 @@ What a change in the app means in the booklog:
 
   a review of a read is edited       its post gets the new text, rating and reading date
   the book moves To read → Reading   the post's status, with progress started
-  a book being read gets a dated     the post is finished: no status, the date of reading,
-    review, or moves to Read           the rating and the text
+  a book being read moves to Read    the post is finished: no status, the date of reading,
+                                       the rating and the text
+  a review written while the book    nothing yet: it is the read in progress, and goes along
+    is still on Reading                when the book is marked as read
   a read book gets another dated     a new post, a reread of the first (rereadOf)
     review, or moves back to Reading
   the page reached changes           pagesRead and a line in progressLog
@@ -228,13 +230,24 @@ def for_booklog(data):
     return flat
 
 
+def unpublished_reads(data):
+    """The reviews with a reading date that aren't on the booklog yet, oldest first. While the book
+    is still on Reading (or To read) the newest of them is the read in progress, a review begun
+    before the book is finished: it stays in the app until the book is marked as read."""
+    reviews = [r for r in data.get('reviews') or [] if isinstance(r, dict)]
+    fresh = sorted((r for r in reviews if not r.get('boeken') and r.get('date')), key=lambda r: r['date'])
+    if fresh and boeken.state_of(data).get('list') in ('to-read', 'reading'):
+        fresh.pop()
+    return fresh
+
+
 def is_pending(data):
     reviews = [r for r in data.get('reviews') or [] if isinstance(r, dict)]
     return bool(changed_keys(data)
                 or data.get('regroup')
                 or data.get('dropReads')
                 or data.get('unpublish')
-                or any(not r.get('boeken') and r.get('date') for r in reviews)
+                or unpublished_reads(data)
                 or any(r.get('boeken') and r.get('sum') and not boeken.in_step(r) for r in reviews))
 
 
@@ -501,10 +514,11 @@ def plan_book(repo, data, group, taken, now):
         kinds.append('edit')
 
     # 2. Reviews written in the app, and the list the book is on.
-    fresh = sorted((r for r in reviews if not r.get('boeken') and r.get('date')), key=lambda r: r['date'])
+    fresh = unpublished_reads(data)   # without a review written while still reading
     target = state.get('list') if 'list' in changed else None
     if status in ('to-read', 'reading'):
-        closing = fresh[-1] if fresh else None
+        # A review closes the read only once the book has left Reading (marked as read).
+        closing = fresh[-1] if fresh and state.get('list') not in ('to-read', 'reading') else None
         if closing or target == 'read':
             front = edit(latest)['front']
             front.update(status=None, pagesRead=None, durationLeft=None)

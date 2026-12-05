@@ -16,7 +16,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 
-const APP_VERSION = '2.49.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.49.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -6354,7 +6354,7 @@ function bookActions(book, again) {
   };
   if (on.reading) {
     return h('div', { class: 'btn-row book-actions' },
-      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openReviewForm(book, null, again, { finish: true }) }, icon('check'), t('Mark as read')),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openReviewForm(book, inProgress(book), again, { finish: true }) }, icon('check'), t('Mark as read')),
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Did not finish'), onclick: () => move('abandoned', t('Marked as not finished')) }));
   }
   if (on['to-read']) {
@@ -6794,6 +6794,9 @@ function editionRow(book, e, again) {
     !VISITING && icon('chevron'));
 }
 
+/** The review written while reading the book (it has no reading date yet), which finishing it completes. */
+const inProgress = (book) => sortedReviews(book).find((r) => !r.date && !r.dnf) || null;
+
 /** Write a review, or change one. `back` shows the book's page again. */
 /** `finish`: this review is of the read just finished; saving it also puts the book on Read. */
 function openReviewForm(book, review, back, { finish = false, draft = null } = {}) {
@@ -6802,7 +6805,11 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
   const text = h('textarea', { name: 'text', rows: 9, class: 'review-text', autocapitalize: 'sentences' });
   text.value = draft ? draft.text : review?.text || '';
   // Reading date and rating are both optional; a book that was just read most likely was read today.
-  const date = h('input', { name: 'date', type: 'date', max: today, value: draft ? draft.date : review ? review.date || '' : (finish || book.lists?.read ? today : '') });
+  // Written while still reading (a new review, or one not yet finished): it has no reading date, and
+  // stays with the read until that is finished, when Mark as read gives it its date (publish.py
+  // holds such a review back from the booklog as well).
+  const midway = !finish && !!book.lists?.reading && !review?.date;
+  const date = h('input', { name: 'date', type: 'date', max: today, value: draft ? draft.date : review?.date || (finish || (!review && book.lists?.read) ? today : '') });
   const rating = h('input', { name: 'rating', type: 'number', min: 0, max: 10, step: 1, inputmode: 'numeric', placeholder: '–', value: draft ? draft.rating : review?.rating ?? '' });
   const error = h('p', { class: 'field-error', hidden: true });
 
@@ -6828,7 +6835,7 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
   async function submit(e) {
     e.preventDefault();
     const stars = rating.value.trim() === '' ? null : Math.round(Number(rating.value));
-    const data = { date: date.value || '', rating: stars, text: text.value.replace(/\r\n?/g, '\n').trim(), ed: current().id };
+    const data = { date: (!midway && date.value) || '', rating: stars, text: text.value.replace(/\r\n?/g, '\n').trim(), ed: current().id };
     const fail = (message, input) => { error.textContent = message; error.hidden = false; input.focus(); };
     if (stars != null && !(stars >= 0 && stars <= 10)) return fail(t('A rating goes from 0 to 10.'), rating);
     const blank = !data.text && !data.date && stars == null;
@@ -6874,13 +6881,14 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
     h('label', { class: 'field' }, h('span', { text: t('Review') }), text),
     h('p', { class: 'sheet-note md-hint', text: t('Markdown works: *italic*, **bold**, > quote, [link](https://…).') }),
     h('div', { class: 'field-row' },
-      h('label', { class: 'field' }, h('span', { text: t('Read on') }), date),
+      !midway && h('label', { class: 'field' }, h('span', { text: t('Read on') }), date),
       h('label', { class: 'field' }, h('span', { text: t('Rating (0–10)') }), rating)),
+    midway && h('p', { class: 'sheet-note', text: t('You are still reading it: the review stays with this read, and goes along when you mark the book as read.') }),
     box,
     error,
     unpublish,
     h('div', { class: 'btn-row sheet-actions' },
-      !isNew && h('button', { class: 'btn btn-quiet btn-danger', type: 'button', 'aria-label': t('Delete review'), onclick: remove }, icon('trash')),
+      !isNew && !finish && h('button', { class: 'btn btn-quiet btn-danger', type: 'button', 'aria-label': t('Delete review'), onclick: remove }, icon('trash')),
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: back }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), t('Save'))));
   sheet.open(form);

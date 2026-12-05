@@ -183,9 +183,23 @@ class PublishTests(BooklogCase):
         self.assertEqual(self.log()[0], 'Voortgang Katabasis (p. 200)')
         self.assertEqual(self.changed_lines('katabasis'), [f'+  - "{today} p200"', '+pagesRead: 200', '+progressLog:', '-pagesRead: 95'])
 
+    def test_a_review_written_while_reading_waits_until_the_book_is_finished(self):
+        # Begun halfway through (even with a date said by mistake): the read stays open on the booklog.
+        for date in ('', '2026-11-10'):
+            self.change('katabasis', lambda data: data.update(reviews=[
+                {'id': 'r1', 'date': date, 'rating': None, 'text': 'So far, so good. ' * 20}]))
+            counts, said = self.publish()
+            self.assertEqual(counts['published'], 0)
+            self.assertNotIn('Uitgelezen: Katabasis', self.log())
+            self.assertIn('status: "reading"\n', self.post('katabasis'))
+            self.assertFalse(publish.is_pending(self.flat('katabasis')))
+
     def test_a_dated_review_finishes_the_book_being_read(self):
-        self.change('katabasis', lambda data: data['reviews'].append(
-            {'id': 'r1', 'date': '2026-11-10', 'rating': 8, 'text': 'Down they went. ' * 20}))
+        def finish(data):
+            del data['lists']['reading']
+            data['lists']['read'] = {'at': '2026-11-10T19:00:00.000Z'}
+            data['reviews'].append({'id': 'r1', 'date': '2026-11-10', 'rating': 8, 'text': 'Down they went. ' * 20})
+        self.change('katabasis', finish)
         self.publish()
         self.assertEqual(self.log()[0], 'Uitgelezen: Katabasis')
         post = self.post('katabasis')
