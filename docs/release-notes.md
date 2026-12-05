@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.48.5 · 2026-12-05
+
+- **A post keeps its cover when its edition changes.** Publishing a change to a read's edition (2.48.4's
+  languages, say) also filed the server's copy of the cover again and pointed the post at that copy,
+  though the cover was the booklog's own and unchanged: 86 posts moved to 43 duplicate pictures. A
+  cover that is the booklog's own picture is now named where it is.
+
 ## 2.48.4 · 2026-12-05
 
 - **Every book has a language.** A book or an edition is no longer saved without one (*Say which

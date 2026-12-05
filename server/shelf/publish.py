@@ -417,7 +417,10 @@ def plan_book(repo, data, group, taken, now):
         if 'people' in review['edition']:
             set_people(post, review['edition']['people'])
         set_format(post, review['edition'].get('format'))
-        cover = edition_picture(review['edition'], post['slug'], post['_day']) or booklog_cover(review['edition'])
+        # A cover that is the booklog's own picture (one never replaced in the app: choosing a cover
+        # there sets coverSource anew) is named where it is. Filing the server's copy of it again
+        # would move the post's cover to a duplicate, as with every edition change (2.48.4's languages).
+        cover = booklog_cover(review['edition']) or edition_picture(review['edition'], post['slug'], post['_day'])
         if cover and cover != post.get('cover'):
             edit(post)['front']['cover'] = cover
         want = str(review['edition'].get('title') or title)
