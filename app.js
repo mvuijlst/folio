@@ -16,7 +16,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 
-const APP_VERSION = '2.49.2'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.49.4'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -1625,7 +1625,11 @@ const sheet = {
     const cb = this.onClose;
     this.onClose = null;
     cb?.();
+    const then = this.whenClosed;   // something held back while you were typing (a new version, initUpdates)
+    this.whenClosed = null;
+    then?.();
   },
+  whenClosed: null,
 };
 // A tap beside the sheet closes it, unless you have typed in it: a stray tap must not throw away
 // a review half written. Ticking a box or picking from a list is not typing (the filters apply
@@ -9613,8 +9617,17 @@ function initUpdates() {
       if (!recent && !layers.length) sessionStorage.setItem('bookscan.reloaded', String(Date.now()));
     } catch {}
     if (!layers.length && !recent) location.reload();
-    else toast(t('A new version is ready'), { action: t('Reload'), onAction: () => location.reload(), ms: 12000 });
+    else offer();
   });
+  // Never over what you are typing: the offer waits until the sheet is closed, and a Reload
+  // pressed once you have started typing asks first (askDiscard), as Cancel does.
+  function offer() {
+    if (sheet.edited) { sheet.whenClosed = offer; return; }
+    toast(t('A new version is ready'), { action: t('Reload'), ms: 12000,
+      onAction: () => (sheet.isOpen && sheet.edited ? askDiscard(() => location.reload()) : location.reload()) });
+  }
+  // Anything else that would leave the page (a reload, closing the tab) asks the browser's own question.
+  window.addEventListener('beforeunload', (e) => { if (sheet.isOpen && sheet.edited) { e.preventDefault(); e.returnValue = ''; } });
 
   // An installed app can sit in the background for days: check again when it comes back.
   document.addEventListener('visibilitychange', () => {

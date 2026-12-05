@@ -12,6 +12,14 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.4 · 2026-12-05
+
+- **A new version no longer throws away what you are typing.** Michel lost a review half written:
+  *A new version is ready* came up and its *Reload* reloaded without asking. The offer now waits
+  until the form you typed in is closed; a *Reload* pressed once you have typed asks *Throw away
+  what you wrote?* first; and anything else that would leave the page (a reload, closing the tab)
+  gets the browser's own question.
+
 ## 2.49.2 · 2026-12-05
 
 - **A review you write is never lost.** Michel's finished review of The Fisherman was saved as the

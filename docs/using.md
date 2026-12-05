@@ -379,6 +379,9 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   read, *Mark as read* opens it again to finish it, and only then does it go to the booklog.
   Once you have typed in a review (or any other form), a tap beside it leaves it open, and
   Cancel, ×, Escape or Back first ask *Throw away what you wrote?*; only Save closes it straight away.
+  A new version of Folio never reloads over it: the offer to reload waits until the form is
+  closed, a *Reload* pressed after you started typing asks the same question, and reloading or
+  closing the tab makes the browser ask whether to leave.
   What you type in a review is kept on this device as you type it, until Save has stored it and
   read it back: open the review again after a closed tab or a crash and it is brought back (and
   says so). If a save does not take, the form stays open with your text and says so.
