@@ -404,6 +404,26 @@ class PublishTests(BooklogCase):
         self.assertRegex(editions[2]['cover'], r'^covers/boeken/[0-9a-f]{16}-320[.]webp$')   # its own thumbnail
         self.assertEqual(self.publish()[0]['published'], 0)
 
+    def test_an_edition_change_leaves_the_booklogs_own_cover_where_it_is(self):
+        # As on the server: the edition's cover is the booklog's own picture (coverSource), and the
+        # server keeps a full copy of it (coverFull). A language given to the edition must change
+        # the language alone, not file that copy again and point the post at it (2.48.4).
+        media = self.repo / 'media/wp-content/uploads/2010/03'
+        media.mkdir(parents=True)
+        (media / 'dune.jpg').write_bytes(png(300, 450))
+        git(self.repo, 'add', '.')
+        git(self.repo, '-c', 'user.name=T', '-c', 'user.email=t@example.org', 'commit', '--quiet', '-m', 'Dune cover')
+        git(self.repo, 'push', '--quiet')
+        web = Path(self.tmp.name, 'covers', 'web')
+        web.mkdir(parents=True)
+        (web / 'dune.jpg').write_bytes(png(300, 450))
+        self.change('dune', lambda data: data['reviews'][0]['edition'].update(
+            language='nl', cover='covers/boeken/0123456789abcdef-320.webp', coverFull='covers/web/dune.jpg',
+            coverSource=f'{boeken.SITE}/wp-content/uploads/2010/03/dune.jpg'))
+        self.publish()
+        self.assertEqual(self.changed_lines('dune'), ['+language: "nl"', '-language: "en"'])
+        self.assertEqual(sorted(p.name for p in media.iterdir()), ['dune.jpg'])
+
     def test_a_review_from_before_editions_is_not_mistaken_for_an_edited_one(self):
         import hashlib
         row = self.book('dune')
