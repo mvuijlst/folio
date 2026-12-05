@@ -127,20 +127,12 @@ test('where the hours went: one series with most of the listening', () => {
   assert.equal(Math.round(c.share * 100), 95);
 });
 
-test('a series read out of order, but not two finished on the same day', () => {
-  const later = [book({ series: 'M', number: 6, reads: ['2025-10-09'] }), book({ series: 'M', number: 4, reads: ['2025-11-21'] })];
-  assert.equal(card([...later, ...filler(2025, 10)], 2025, 'outOfOrder').earlyNumber, 6);
-  const sameDay = [book({ series: 'D', number: 20, reads: ['2025-01-09'] }), book({ series: 'D', number: 16, reads: ['2025-01-09'] })];
-  assert.ok(!kinds([...sameDay, ...filler(2025, 10)], 2025).includes('outOfOrder'));
-});
-
-test('waited on the shelf: never from a booklog book (added is its first read) nor a bulk day', () => {
-  const real = book({ title: 'Patient', added: '2015-06-01T10:00:00Z', reads: ['2025-06-01'] });
-  const booklog = book({ title: 'Booklog', added: '2001-11-17T11:00:00Z', reads: ['2001-11-17', '2025-02-17'] });
-  const scanned = Array.from({ length: 25 }, () => book({ added: '2026-11-19T09:00:00Z' }));
-  const c = card([real, booklog, ...scanned, ...filler(2025, 10)], 2025, 'waitedOnShelf');
-  assert.equal(c.title, 'Patient');
-  assert.ok(!card([booklog, ...filler(2025, 10)], 2025, 'waitedOnShelf'));
+test('read out of order and waited on the shelf are left out', () => {
+  const books = [
+    book({ series: 'M', number: 6, reads: ['2025-10-09'] }), book({ series: 'M', number: 4, reads: ['2025-11-21'] }),
+    book({ title: 'Patient', added: '2015-06-01T10:00:00Z', reads: ['2025-06-01'] }), ...filler(2025, 10),
+  ];
+  assert.ok(!kinds(books, 2025).some((k) => k === 'outOfOrder' || k === 'waitedOnShelf'));
 });
 
 test('an empty year has no cards, and a thin one no filler', () => {

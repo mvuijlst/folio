@@ -125,19 +125,7 @@ const RULES = {
     return best && { ...best, score: clamp(0.45 + best.years / 40) };
   },
 
-  /** 3. A book that stood on the shelf for years before it was read. Only real dates added: not
-   *  a booklog book's (its date added is its first read), nor a day many books were added on. */
-  waitedOnShelf({ done, all, addedBulk }) {
-    let best = null;
-    for (const r of done) {
-      if (!r.added || addedBulk.has(r.added)) continue;
-      const firstRead = all.find((x) => x.book === r.book);
-      if (firstRead.date <= r.added || firstRead.key !== r.key) continue;
-      const years = (r.day - dayOf(r.added)) / 365.25;
-      if (years >= 3 && (!best || years > best.years)) best = { kind: 'waitedOnShelf', family: 'time', years, title: r.title, added: r.added, read: r.date, books: [r.key] };
-    }
-    return best && { ...best, score: clamp(0.45 + best.years / 30) };
-  },
+  // 3. (Waited on the shelf) and 11. (Read out of order) are left out, Michel's choice (2026-12-05).
 
   /** 4 and 5. Several books of one series or writer read close together; the ratings falling all the way. */
   binge({ done, bulk }) {
@@ -238,20 +226,6 @@ const RULES = {
     return { kind: 'lowest', family: 'thread', score: theme ? (thread?.theme === theme ? 0.85 : 0.65) : writer ? 0.6 : 0.4,
       rating: low, theme: theme || null, writer: !theme && writer || null, category: !theme && !writer ? category : null,
       titles: worst.map((r) => r.title), books: worst.map((r) => r.key) };
-  },
-
-  /** 11. A series read out of its order. The dates may be wrong: the card asks. */
-  outOfOrder({ done }) {
-    for (const series of new Set(done.map((r) => r.series).filter(Boolean))) {
-      const rs = done.filter((r) => r.series === series && r.number != null);
-      for (let i = 1; i < rs.length; i++) {
-        // Two finished on one day were logged together: their order says nothing.
-        if (rs[i].date !== rs[i - 1].date && rs[i].number < rs[i - 1].number && rs[i - 1].number - rs[i].number >= 2) {
-          return { kind: 'outOfOrder', family: 'thread', score: 0.45, series, early: rs[i - 1].title, earlyNumber: rs[i - 1].number, late: rs[i].title, lateNumber: rs[i].number, books: [rs[i - 1].key, rs[i].key] };
-        }
-      }
-    }
-    return null;
   },
 
   /** 12. How the year was read: on paper, as e-books, listened to; against the years before. */
@@ -385,10 +359,9 @@ export function findings(reads, year) {
   const byYear = new Map();
   for (const r of all) (byYear.get(r.year) || byYear.set(r.year, []).get(r.year)).push(r);
   const bulk = bulkDays(reads);
-  const addedBulk = new Set([...tally(reads.map((r) => r.added).filter(Boolean))].filter(([, n]) => n >= 20).map(([d]) => d));
   const before = all.filter((r) => r.year < year);
   const others = [...byYear].filter(([y, rs]) => y !== year && rs.length >= 8).map(([, rs]) => rs.filter((r) => !bulk.has(r.date)));
-  const context = { year, all, done, before, byYear, bulk, addedBulk, others };
+  const context = { year, all, done, before, byYear, bulk, others };
   const cards = [];
   for (const [name, rule] of Object.entries(RULES)) {
     try {
@@ -440,7 +413,6 @@ export function describe(c, lang = 'nl') {
     case 'longWait': return c.what === 'reread'
       ? { kicker: S('Opnieuw', 'Again'), big: yrs(c.years, lang), text: S(`zaten er tussen je twee keer ${c.title}: ${day(c.then, lang)} en ${day(c.now, lang)}.`, `between your two reads of ${c.title}: ${day(c.then, lang)} and ${day(c.now, lang)}.`) }
       : { kicker: S('Een oude bekende', 'An old friend'), big: yrs(c.years, lang), text: S(`had je niets van ${c.writer} gelezen, tot ${c.title}.`, `since you last read ${c.writer}, until ${c.title}.`) };
-    case 'waitedOnShelf': return { kicker: S('Geduld', 'Patience'), big: yrs(c.years, lang), text: S(`stond ${c.title} in je kast voor je het las.`, `${c.title} stood on your shelf before you read it.`) };
     case 'binge': return { kicker: S('In één ruk', 'In one go'), big: S(`${c.count} boeken in ${c.span} dagen`, `${c.count} books in ${c.span} days`),
       text: S(`${c.series ? `${c.count} delen ${c.thread}` : `${c.count} keer ${c.thread}`}, van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}, het ene na het andere.`, `${c.count} ${c.series ? `of ${c.thread}` : `by ${c.thread}`}, from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}, one after the other.`) };
     case 'slide': return { kicker: S('Doorzetten', 'Keeping on'), big: S(`${c.count} boeken in ${c.span} dagen`, `${c.count} books in ${c.span} days`),
@@ -454,8 +426,6 @@ export function describe(c, lang = 'nl') {
       text: S(`boeken hadden iets met “${c.theme}”${c.close >= 3 ? `, ${c.close} ervan binnen drie weken` : ''}.`, `books had to do with “${c.theme}”${c.close >= 3 ? `, ${c.close} of them within three weeks` : ''}.`) };
     case 'lowest': return { kicker: S('Waar het misging', 'Where it went wrong'), big: `★ ${c.rating}`,
       text: S(`Je laagste scores, ${c.titles.join(' en ')}, hadden iets gemeen: ${c.theme ? `“${c.theme}”` : c.writer || c.category}.`, `Your lowest ratings, ${c.titles.join(' and ')}, had something in common: ${c.theme ? `“${c.theme}”` : c.writer || c.category}.`) };
-    case 'outOfOrder': return { kicker: S('Door elkaar', 'Out of order'), big: `#${c.earlyNumber} ${S('voor', 'before')} #${c.lateNumber}`,
-      text: S(`In ${c.series} las je ${c.early} voor ${c.late}. Of klopt een datum niet?`, `In ${c.series} you read ${c.early} before ${c.late}. Or is a date wrong?`) };
     case 'noPaper': return c.streak > 1
       ? { kicker: S('Geen papier', 'No paper'), big: S(`${c.streak} jaar op rij`, `${c.streak} years running`), text: S(`geen enkel boek op papier uitgelezen. Dit jaar ${c.ebook} e-books en ${c.audio} luisterboeken.`, `without finishing a book on paper. This year ${c.ebook} e-books and ${c.audio} audiobooks.`) }
       : { kicker: S('Geen papier', 'No paper'), big: '0', text: S(`boeken op papier uitgelezen: ${c.ebook} e-books en ${c.audio} luisterboeken.`, `books finished on paper: ${c.ebook} e-books and ${c.audio} audiobooks.`) };

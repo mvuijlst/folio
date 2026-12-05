@@ -59,7 +59,7 @@ Below, each rule with what it found in his 2025, so the scoring can be judged ag
 2. **The long wait.** The longest time between two reads of one book (a reread), or between a
    writer's last book and this year's. 2025: *Thief of Time*, 23 years between reads; Stephen
    Baxter back after 10½ years, Erikson after 10. *Strong* when over 10 years.
-3. **Waited on the shelf.** A book that was on the shelf (its copy's date added) for years
+3. **Left out** (Michel, after release 1). **Waited on the shelf.** A book that was on the shelf (its copy's date added) for years
    before he read it. Only where the date added is real: not for books added on the day they
    were read, and not for the bulk dates of the first import (find those dates and skip them).
 
@@ -93,7 +93,7 @@ of any rule about pace or rhythm, and say nothing about speed from them.
 10. **Where your lowest ratings meet.** What the lowest-rated books have in common (a thread
     from 9, a category, a writer). 2025: both ★2 were time-travel books. *Strong* when they
     share one.
-11. **Order of reading.** A series read out of order, or a series finished. 2025: *The
+11. **Left out** (Michel, after release 1). **Order of reading.** A series read out of order, or a series finished. 2025: *The
     Bonehunters* (book 6) dated before *House of Chains* (book 4). Check the data first: that
     may be a wrong date (Michel was told on 2026-12-05). *Maybe.*
 
@@ -103,7 +103,8 @@ of any rule about pace or rhythm, and say nothing about speed from them.
     running, in a house with about 3,700 books; 9 audiobooks, 30 e-books. *Strong.* Careful
     wording: *finished* on paper, never *read*.
 13. **Kinder or harder.** Average rating against his other years (only years with at least 10
-    rated reads). 2025: ★7.2, his highest from 2021 to 2024. *Maybe.*
+    rated reads). 2025: ★7.2, his highest from 2021 to 2024. *Maybe.* After release 1, Michel:
+    only for the kindest or the hardest year of all, never "kindest since" (of his years, 2007 and 2015).
 14. **New voices.** Writers read for the first time, against writers he returned to. 2025: 13
     new writers. *Maybe:* strong only when unusually high or low for him.
 15. **The language of the year.** Editions read in each language, and what was read in
