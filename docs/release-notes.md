@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.6 · 2026-12-05
+
+- **Mark as read no longer asks for a review you already wrote.** Michel wrote his review while
+  the book was still on *Reading*, then pressed *Mark as read* and got the review form again.
+  A review written while reading is now finished as it is: it gets today as its reading date, the
+  book goes to *Read*, and a toast offers Undo. With no review yet, the form still opens.
+
 ## 2.49.5 · 2026-12-05
 
 - **The database is about 40 MB again, not 1.3 GB.** Each change to the shelf left a whole copy of

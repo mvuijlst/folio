@@ -16,7 +16,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 
-const APP_VERSION = '2.49.5'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.49.6'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -6366,7 +6366,7 @@ function bookActions(book, again) {
   };
   if (on.reading) {
     return h('div', { class: 'btn-row book-actions' },
-      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => openReviewForm(book, inProgress(book), again, { finish: true }) }, icon('check'), t('Mark as read')),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => finishRead(book, again) }, icon('check'), t('Mark as read')),
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Did not finish'), onclick: () => move('abandoned', t('Marked as not finished')) }));
   }
   if (on['to-read']) {
@@ -6379,6 +6379,24 @@ function bookActions(book, again) {
         : h('button', { class: 'btn btn-outline btn-danger', type: 'button', text: t('Drop'), onclick: () => confirmDrop(book) }));
   }
   return null;
+}
+
+/**
+ * Mark as read. With a review already written while reading, that one is finished as it is: it
+ * gets today as its reading date and the book goes to Read, with Undo (editing it is on the
+ * book's page). With none, the review form opens to write one (Save with nothing in it just
+ * finishes the book).
+ */
+async function finishRead(book, again) {
+  const written = inProgress(book);
+  if (!written) { openReviewForm(book, null, again, { finish: true }); return; }
+  const before = structuredClone(book);
+  written.date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  book.lists = place({ ...book.lists }, 'read');
+  settleRating(book);
+  await saveBook(book);
+  again();
+  toast(t('Marked as read'), { action: t('Undo'), onAction: async () => { await putBack(book, before); if (sheet.isOpen) again(); } });
 }
 
 /**

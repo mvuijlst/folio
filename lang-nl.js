@@ -222,6 +222,7 @@ export default {
   'Mark as read': 'Uitgelezen',
   'Finished it': 'Uitgelezen',
   'Marked as not finished': 'Gemarkeerd als niet uitgelezen',
+  'Marked as read': 'Gemarkeerd als gelezen',
   'Drop': 'Schrappen',
   'Drop this book?': 'Dit boek schrappen?',
   'It is removed from your shelf, and its page on {host} is deleted.': 'Het verdwijnt uit je boekenkast, en zijn pagina op {host} wordt verwijderd.',
