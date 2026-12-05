@@ -194,6 +194,42 @@ class PublishTests(BooklogCase):
             self.assertIn('status: "reading"\n', self.post('katabasis'))
             self.assertFalse(publish.is_pending(self.flat('katabasis')))
 
+    def test_a_review_saved_while_a_run_is_busy_is_kept(self):
+        # Michel, The Fisherman: a review finished in the app while the run was committing the
+        # book's progress came back as it was before. The run's copy of the book is older than
+        # the one the app saved meanwhile: what publishing did goes on top of the newer one.
+        self.change('katabasis', lambda data: data.update(pagesRead=200))
+        row = self.book('katabasis')
+        saved = copy.deepcopy(row.data)
+        saved['reviews'] = [{'id': 'r-new', 'date': '', 'rating': None, 'text': 'Written while the run was busy.'}]
+        real_commit = publish.commit
+
+        def commit_while_the_app_saves(repo, plan):
+            real_commit(repo, plan)
+            Book.objects.filter(pk=row.pk).update(data=saved, modified=timezone.now())
+
+        publish.commit = commit_while_the_app_saves
+        try:
+            counts, said = self.publish(delay=0)
+        finally:
+            publish.commit = real_commit
+        self.assertEqual(self.log()[0], 'Voortgang Katabasis (p. 200)')
+        data = self.book('katabasis').data
+        self.assertEqual([r['text'] for r in data['reviews']], ['Written while the run was busy.'])
+        # The progress is in step: the next run doesn't log it again.
+        self.assertEqual(data['boekenState']['pagesRead'], 200)
+        self.publish(delay=0)
+        self.assertEqual(self.log()[0], 'Voortgang Katabasis (p. 200)')
+        self.assertEqual(len([line for line in self.log() if line.startswith('Voortgang')]), 1)
+
+    def test_laid_over_keeps_the_apps_change_and_adds_publishings(self):
+        base = {'title': 'A', 'dropReads': ['x'], 'reviews': [{'id': 'r1', 'text': 'old'}, {'id': 'r2', 'text': 'gone'}]}
+        published = {'title': 'A', 'boekenState': {'list': 'read'}, 'reviews': [{'id': 'r1', 'text': 'old', 'boeken': 'a', 'sum': 's'}]}
+        mine = {'title': 'B', 'dropReads': ['x', 'y'], 'reviews': [{'id': 'r1', 'text': 'new'}, {'id': 'r2', 'text': 'gone'}, {'id': 'r3', 'text': 'more'}]}
+        self.assertEqual(publish.laid_over(base, published, mine), {
+            'title': 'B', 'dropReads': ['y'], 'boekenState': {'list': 'read'},
+            'reviews': [{'id': 'r1', 'text': 'new', 'boeken': 'a', 'sum': 's'}, {'id': 'r3', 'text': 'more'}]})
+
     def test_a_dated_review_finishes_the_book_being_read(self):
         def finish(data):
             del data['lists']['reading']

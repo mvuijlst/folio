@@ -85,6 +85,9 @@ venv/bin/python manage.py sync_boeken --user NAME             # fetch, publish, 
   there, so a book is one step from its public page to where it is edited.
 - **Not at once.** A book is published once it has been left alone for two minutes
   (`--delay`), so a tap on the wrong list can be undone before it is public.
+- **Never over a newer change.** A run reads the books, publishes, then stores what it did
+  (`save_row` in shelf/publish.py). A book saved in the app meanwhile is not overwritten: what
+  publishing did is laid over the newer copy, which waits for the next run.
 - **Not yet:** a review without a reading date on a book that is already read stays in the app.
 
 ## Adding a book to the booklog

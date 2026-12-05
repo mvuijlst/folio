@@ -1245,6 +1245,75 @@ def stamp(data, plan):
 PUBLISHED_REVIEW_KEYS = ('boeken', 'url', 'sum')   # what a read has from its post (views.py has the same)
 
 
+_NONE = object()
+
+
+def laid_over(base, published, mine):
+    """What publishing did to a book, laid over a newer copy of it. `base`: the book as this run
+    read it; `published`: what publishing made of that; `mine`: the book as the app has saved it
+    since (a review saved while the run was busy, say). → `mine`, with publishing's changes on it:
+    its links, sums and boekenState say what the booklog has, so the app's newer change still
+    differs from them and is published on the next run."""
+    out = copy.deepcopy(mine)
+    for key in set(base) | set(published):
+        was, now = base.get(key, _NONE), published.get(key, _NONE)
+        if was == now:
+            continue
+        if key in ('reviews', 'editions') and isinstance(now, list) and isinstance(mine.get(key), list):
+            out[key] = _by_id(was if isinstance(was, list) else [], now, mine[key])
+        elif key in ('dropReads', 'unpublish') and now is _NONE and isinstance(mine.get(key), list) and isinstance(was, list):
+            # Done with what this run was asked; anything asked meanwhile still waits.
+            left = [slug for slug in mine[key] if slug not in was]
+            if left:
+                out[key] = left
+            else:
+                out.pop(key, None)
+        elif now is _NONE:
+            out.pop(key, None)
+        else:
+            out[key] = copy.deepcopy(now)
+    return out
+
+
+def _by_id(base, published, mine):
+    """laid_over for a list of reviews or editions, item by item (by id)."""
+    keyed = lambda items: {x['id']: x for x in items if isinstance(x, dict) and x.get('id')}
+    was, now = keyed(base), keyed(published)
+    out, seen = [], set()
+    for item in mine:
+        key = item.get('id') if isinstance(item, dict) else None
+        if key in was and key not in now:
+            continue   # publishing took it away (a deleted read's post is gone)
+        if key in now:
+            item = laid_over(was.get(key, {}), now[key], item)
+            seen.add(key)
+        out.append(item)
+    out += [copy.deepcopy(x) for key, x in now.items() if key not in was and key not in seen]
+    return out
+
+
+def save_row(row, data):
+    """Store what publishing made of a book (`data`, from `row.data` as this run read it). The app
+    may have saved the book since (a review finished while the run was busy committing): then
+    publishing's changes are laid over that newer copy, so nothing typed is lost. Only `data` and
+    `changed` are written; `modified` stays, as nobody edited the book.
+    → True when the book had changed meanwhile (it waits for the next run)."""
+    from .models import Book
+    base, moved = row.data, False
+    for _ in range(10):
+        when = timezone.now()
+        if Book.kept(row.user_id).filter(pk=row.pk, modified=row.modified).update(data=data, changed=when):
+            row.data, row.changed = data, when
+            return moved
+        fresh = Book.objects.filter(pk=row.pk).first()
+        if fresh is None or fresh.deleted:
+            return True
+        moved = True
+        data = laid_over(base, data, fresh.data)
+        base, row.modified = fresh.data, fresh.modified
+    raise RuntimeError('the book kept changing while it was published')
+
+
 def unlinked(data):
     """A book with nothing of the booklog left on it: of the shelf alone."""
     data = {k: v for k, v in data.items() if k not in ('boeken', 'url', 'boekenState', 'boekenError', 'boekenWanted')}
@@ -1322,9 +1391,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
         message = str(err).strip()[:500] or err.__class__.__name__
         say(f'NOT published: {row.title}: {message}')
         if not dry_run and row.data.get('boekenError') != message:
-            row.data = {**row.data, 'boekenError': message}
-            row.changed = timezone.now()
-            row.save(update_fields=['data', 'changed'])
+            save_row(row, {**row.data, 'boekenError': message})
 
     # Books that were dropped: their page in the booklog goes too.
     for row in Book.objects.filter(user=user, deleted=True, data__drop__isnull=False):
@@ -1373,9 +1440,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 groups, taken = load()
             elif dry_run:
                 continue
-            row.data = unlinked(row.data)
-            row.changed = timezone.now()
-            row.save(update_fields=['data', 'changed'])
+            save_row(row, unlinked(row.data))
         except Exception as err:
             failed(row, err)
 
@@ -1401,9 +1466,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                     groups, taken = load()
             counts['published' if plan and plan.writes else 'settled'] += 1
             if not dry_run:
-                row.data = settle_regroup(row.data, plan or Plan(), now)
-                row.changed = timezone.now()
-                row.save(update_fields=['data', 'changed'])
+                save_row(row, settle_regroup(row.data, plan or Plan(), now))
         except Exception as err:
             failed(row, err)
 
@@ -1425,9 +1488,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 message = f'The booklog already has this book: it is "{twin.title}" on your shelf.'
                 say(f'NOT added: {row.title}: {message}')
                 if not dry_run:
-                    row.data = {**{k: v for k, v in row.data.items() if k != 'boekenWanted'}, 'boekenError': message}
-                    row.changed = timezone.now()
-                    row.save(update_fields=['data', 'changed'])
+                    save_row(row, {**{k: v for k, v in row.data.items() if k != 'boekenWanted'}, 'boekenError': message})
                 continue
             say((plan.message or f'{row.title}:') + f'  [{", ".join(plan.notes)}]')
             for path in [*plan.files, *plan.pictures]:
@@ -1447,9 +1508,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                     there = groups.get(key, [{}])[-1]
                     data['url'] = there.get('_url', '')
                     data['boekenState'] = {**boeken.state_of(works.flat(data)), 'list': boeken.STATUS_LISTS.get(str(there.get('status') or 'read'))}
-                row.data = data
-                row.changed = timezone.now()
-                row.save(update_fields=['data', 'changed'])
+                save_row(row, data)
         except Exception as err:
             failed(row, err)
 
@@ -1476,9 +1535,8 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 if plan.writes:
                     commit(repo, plan)
                     groups, taken = load()
-                row.data = settle_unpublished(row.data, plan)
-                row.changed = timezone.now()
-                row.save(update_fields=['data', 'changed'])
+                if save_row(row, settle_unpublished(row.data, plan)):
+                    continue   # changed in the app meanwhile: the rest waits for the next run
                 group = groups.get(str(row.data.get('boeken')))
                 if not group or not is_pending(for_booklog(row.data)):
                     continue
@@ -1495,9 +1553,8 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 if plan.writes:
                     commit(repo, plan)
                     groups, taken = load()
-                row.data = settle_reads_gone(row.data, plan)
-                row.changed = timezone.now()
-                row.save(update_fields=['data', 'changed'])
+                if save_row(row, settle_reads_gone(row.data, plan)):
+                    continue
                 group = groups.get(str(row.data.get('boeken')))
                 if not group or not is_pending(for_booklog(row.data)):
                     continue
@@ -1512,9 +1569,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                     commit(repo, plan)
             counts['published' if plan.writes else 'settled'] += 1
             if not dry_run:
-                row.data = stamp(row.data, plan)
-                row.changed = timezone.now()   # `modified` stays: nobody edited the book
-                row.save(update_fields=['data', 'changed'])
+                save_row(row, stamp(row.data, plan))   # `modified` stays: nobody edited the book
         except Exception as err:   # one book that can't be published doesn't stop the others
             failed(row, err)
 

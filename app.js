@@ -16,7 +16,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 
-const APP_VERSION = '2.49.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.49.2'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -72,6 +72,13 @@ const store = {
     catch { return fallback; }
   },
   set(key, value) { try { localStorage.setItem(storeKey(key), JSON.stringify(value)); } catch {} },
+};
+
+/** Reviews being written, kept on this device until they are saved (openReviewForm): `book id/review id` → {text, date, rating, at}. */
+const reviewDraft = {
+  get: (key) => store.get('reviewDrafts', {})[key] || null,
+  set: (key, value) => store.set('reviewDrafts', { ...store.get('reviewDrafts', {}), [key]: value }),
+  drop: (key) => { const all = store.get('reviewDrafts', {}); if (key in all) { delete all[key]; store.set('reviewDrafts', all); } },
 };
 
 /* ───────────────────────── Language ───────────────────────── */
@@ -191,9 +198,10 @@ function table(database, name) {
     });
   };
   // Visiting a public library, this device's own shelf is neither read nor written.
-  if (VISITING) return { all: async () => [], put: async () => { throw readOnly(); }, del: async () => { throw readOnly(); } };
+  if (VISITING) return { all: async () => [], get: async () => undefined, put: async () => { throw readOnly(); }, del: async () => { throw readOnly(); } };
   return {
     all: () => run('readonly', (s) => s.getAll()),
+    get: (id) => run('readonly', (s) => s.get(id)),
     put: (row) => run('readwrite', (s) => s.put(row)),
     del: (id) => run('readwrite', (s) => s.delete(id)),
   };
@@ -6803,7 +6811,14 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
   const isNew = !review;
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const text = h('textarea', { name: 'text', rows: 9, class: 'review-text', autocapitalize: 'sentences' });
-  text.value = draft ? draft.text : review?.text || '';
+  // What is typed is kept on this device as it is typed (reviewDraft), until a save of it is
+  // read back from the shelf: nothing written is lost to a closed tab, a crash or a save that
+  // didn't take. Opening the review again brings back what was not saved.
+  const draftKey = `${book.id}/${review?.id || (finish ? 'finish' : 'new')}`;
+  const kept = !draft && reviewDraft.get(draftKey);
+  const restored = kept && kept.text !== (review?.text || '') ? kept : null;
+  if (kept && !restored) reviewDraft.drop(draftKey);
+  text.value = draft ? draft.text : restored ? restored.text : review?.text || '';
   // Reading date and rating are both optional; a book that was just read most likely was read today.
   // Written while still reading (a new review, or one not yet finished): it has no reading date, and
   // stays with the read until that is finished, when Mark as read gives it its date (publish.py
@@ -6836,15 +6851,27 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
     e.preventDefault();
     const stars = rating.value.trim() === '' ? null : Math.round(Number(rating.value));
     const data = { date: (!midway && date.value) || '', rating: stars, text: text.value.replace(/\r\n?/g, '\n').trim(), ed: current().id };
-    const fail = (message, input) => { error.textContent = message; error.hidden = false; input.focus(); };
+    const fail = (message, input) => { error.className = 'field-error'; error.textContent = message; error.hidden = false; input.focus(); };
     if (stars != null && !(stars >= 0 && stars <= 10)) return fail(t('A rating goes from 0 to 10.'), rating);
     const blank = !data.text && !data.date && stars == null;
     if (blank && !finish) return fail(t('Write something, or give a reading date or a rating.'), text);
-    if (finish) book.lists = place({ ...book.lists }, 'read');
-    if (review) Object.assign(review, data);
-    else if (!blank) (book.reviews ||= []).push({ id: newId(), ...data });
-    settleRating(book);
-    await saveBook(book);
+    // The review is written into the book as the shelf has it now, found by its id: never into a
+    // copy this form was handed earlier that the shelf no longer holds.
+    const live = books.find((b) => b.id === book.id) || book;
+    const reviews = (live.reviews ||= []);
+    let target = review && reviews.find((r) => r.id === review.id);
+    if (review && !target) reviews.push(target = { ...review });
+    if (!target && !blank) reviews.push(target = { id: newId() });
+    if (finish) live.lists = place({ ...live.lists }, 'read');
+    if (target) Object.assign(target, data);
+    settleRating(live);
+    await saveBook(live);
+    // Read back from the shelf: only once the text is there as typed is the draft let go.
+    const stored = target && (await DB.get(live.id).catch(() => null))?.reviews?.find((r) => r.id === target.id);
+    if (target && (stored?.text ?? null) !== data.text) {
+      return fail(t('That didn’t save: your text is still here, and kept on this device. Try Save again, or copy it somewhere safe.'), text);
+    }
+    reviewDraft.drop(draftKey);
     back();
   }
 
@@ -6889,11 +6916,19 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
     unpublish,
     h('div', { class: 'btn-row sheet-actions' },
       !isNew && !finish && h('button', { class: 'btn btn-quiet btn-danger', type: 'button', 'aria-label': t('Delete review'), onclick: remove }, icon('trash')),
-      h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: back }),
+      // Cancel and the × get here only once you have said to throw away what was typed (askDiscard).
+      h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: () => { reviewDraft.drop(draftKey); back(); } }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), t('Save'))));
-  sheet.open(form);
-  if (draft) sheet.edited = true;   // drawn again (another edition chosen): what was typed is still there
-  if (isNew && !draft) text.focus();
+  const keep = () => reviewDraft.set(draftKey, { text: text.value, date: date.value, rating: rating.value, at: new Date().toISOString() });
+  for (const field of [text, date, rating]) field.addEventListener('input', keep);
+  sheet.open(form, () => reviewDraft.drop(draftKey));   // closed (×, Back) after saying to throw it away
+  if (draft || restored) sheet.edited = true;   // what was typed is still there (drawn again, or brought back)
+  if (restored) {
+    error.textContent = t('Brought back: what you wrote on {when} and did not save. Save keeps it.', { when: new Date(restored.at).toLocaleString(LOCALE, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) });
+    error.className = 'sheet-note';
+    error.hidden = false;
+  }
+  if ((isNew && !draft) || restored) text.focus();
 }
 
 /** Choose one of a book's editions (the one being read, say). `onPick(edition)`; `back` for Cancel. */

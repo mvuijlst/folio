@@ -379,6 +379,9 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   read, *Mark as read* opens it again to finish it, and only then does it go to the booklog.
   Once you have typed in a review (or any other form), a tap beside it leaves it open, and
   Cancel, ×, Escape or Back first ask *Throw away what you wrote?*; only Save closes it straight away.
+  What you type in a review is kept on this device as you type it, until Save has stored it and
+  read it back: open the review again after a closed tab or a crash and it is brought back (and
+  says so). If a save does not take, the form stays open with your text and says so.
 - **Series.** Books that share a series name form a series: *Series* in the navigation lists
   them all, and a series page shows its books in order. Set the series and its number in a
   book's details; a number such as 4.5 sorts between 4 and 5. Under the head of a series page,

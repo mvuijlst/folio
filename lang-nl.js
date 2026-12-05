@@ -275,6 +275,8 @@ export default {
   'Markdown works: *italic*, **bold**, > quote, [link](https://…).': 'Markdown werkt: *cursief*, **vet**, > citaat, [link](https://…).',
   'A rating goes from 0 to 10.': 'Een score gaat van 0 tot 10.',
   'Write something, or give a reading date or a rating.': 'Schrijf iets, of geef een leesdatum of een score.',
+  'That didn’t save: your text is still here, and kept on this device. Try Save again, or copy it somewhere safe.': 'Dat is niet opgeslagen: je tekst staat er nog, en wordt op dit toestel vastgehouden. Probeer opnieuw op te slaan, of kopieer hem naar een veilige plek.',
+  'Brought back: what you wrote on {when} and did not save. Save keeps it.': 'Teruggezet: wat je op {when} schreef en niet opsloeg. Opslaan houdt het.',
 
   // Book form
   'New book': 'Nieuw boek',

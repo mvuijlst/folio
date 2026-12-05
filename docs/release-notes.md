@@ -12,6 +12,17 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.2 · 2026-12-05
+
+- **A review you write is never lost.** Michel's finished review of The Fisherman was saved as the
+  text it had before. The review form now saves into the book as the shelf holds it at that moment
+  (by the review's id), reads it back, and stays open with the text and a warning if it isn't
+  there. What is typed is kept on the device until then, and comes back when the review is
+  opened again.
+- **The booklog publisher no longer overwrites newer saves.** A book saved in the app while a run was
+  publishing it was written back as the run had read it. Its changes now go on top of the newer
+  copy. See [booklog.md](booklog.md).
+
 ## 2.49.1 · 2026-12-05
 
 - **A review begun while reading no longer finishes the book.** Writing a review of a book on
