@@ -10,10 +10,12 @@ games and music too. None of that is wanted. What follows are the eight ideas Mi
 his decisions on each, what Folio has today, and what was checked. Build them one release at a
 time, in the order under [Order of work](#order-of-work).
 
-**Status, 2026-12-05:** the work is over. Five ideas are live (backup, Trash, national
-catalogues, the cover queue, series), two were dropped (scanning off a list, a photo of a
-shelf), and the wrap-up picture was built but never deployed. The table below gives where each
-idea ended up; each stage's own *Status* says how.
+**Status, 2026-12-05 (Folio 2.49.1):** the work is over. Six ideas are live (backup, Trash,
+national catalogues, the cover queue, series, and the year picture, which went live inside
+*Your year in books*, 2.49.0), and two were dropped (scanning off a list, a photo of a shelf).
+Nothing from this plan is waiting to be built or deployed. The table below gives where each idea
+ended up; each stage's own *Status* says how. Checked the same day: the nightly backup and the
+monthly series check still run on the server, and the PC still pulls the copies each morning.
 
 ## Before you start
 
@@ -57,7 +59,7 @@ to all eight), the first answer is given after it.
 | A queue through the copies without a cover, plus Amazon as a cover source | **Built, live** (2.38.0). *No cover exists* is remembered; every chosen cover is copied to Folio's server, none points at another site |
 | Series: naming the volumes he lacks | **Built, live** (2.39.0), then redone (2.40.0 on): one quiet *Look up* asks **Hardcover and Wikidata** and opens the whole series number by number; what he lacks goes on *To read*; a series can be marked *Finished* or *Done with it*; the others are re-checked on Hardcover **monthly**. His numbers win. First answer: Hardcover only, *Want it* on the strip's dots |
 | A photo of a whole shelf, many books at once | **Dropped** (2026-11-21, before anything was built): *"I won't be doing the entire shelf scan."* First answer: yes |
-| A picture of a month or a year | **Built, not deployed.** One year only, design B (the best-rated large, the rest small), on branch `series-lookup` (commit 409f667); never merged into `main`, and the version number it had, 2.42.0, went to other work. First answer: yes, a month or a year |
+| A picture of a month or a year | **Live, as part of something larger** (2.49.0). The year picture alone (design B, commit 409f667, never deployed) was found too light; it became the last card of *Your year in books*, a deck of cards in Statistics narrowed to one year. See [year-wrapped-plan.md](year-wrapped-plan.md). First answer: yes, a month or a year |
 | A wishlist | **No list of its own.** *To read* is the wishlist: a book he wants is on *To read* and on no list of where a copy is |
 | A look-only "do I have this?" scan | No |
 | Checking a place by scanning it (Shelf's audits) | No |
@@ -78,7 +80,7 @@ answered as under [Trash](#2-trash).
 5. [The cover queue](#5-the-cover-queue). *Live.*
 6. [Series from Hardcover](#6-series-from-hardcover). *Live, redone with Wikidata.*
 7. [A photo of a shelf](#7-a-photo-of-a-shelf). *Dropped.*
-8. [The wrap-up picture](#8-the-wrap-up-picture). *Built, not deployed.*
+8. [The wrap-up picture](#8-the-wrap-up-picture). *Live, as the last card of Your year in books.*
 
 The safety net comes first because 2, 3 and 6 change many records. 4 and 5 are small. 6 and 7
 need the server and should each start with a measurement on his own books. 8 is mostly design.
@@ -500,6 +502,11 @@ other work. To ship it, bring that commit onto `main` with a new version number.
 **2026-12-05:** Michel found the picture "a little light for a year in review" and wants
 something like Spotify's Wrapped. Replaced by [year-wrapped-plan.md](year-wrapped-plan.md), in
 which this picture becomes the last card of a deck.
+
+**Status, 2026-12-05: live** as part of 2.49.0, *Your year in books* (*Jouw 2025*): Statistics
+narrowed to one year opens the deck, and its last card is the whole year as one picture, redrawn
+at 9:16 by `wrapcards.js` from the parts of 409f667's `wrapup.js`. `wrapup.js` itself is not on
+`main`, and branch `series-lookup` has nothing else left to bring over from this plan.
 
 ---
 

@@ -1,7 +1,6 @@
 # Your year in books: a plan
 
-**Status, 2026-12-05:** releases 1 and 2 built on branch `year-wrapped` as 2.49.0, not on
-`main` yet: the findings (`wrapped.js`, tuned with Michel on his years 2021 to 2026) and the deck
+**Status, 2026-12-05:** releases 1 and 2 live as 2.49.0 (merged into `main`, e6b82e5): the findings (`wrapped.js`, tuned with Michel on his years 2021 to 2026) and the deck
 in Statistics (`wrapcards.js`), every kind of finding drawn, the last card the whole year as one
 picture redrawn at 9:16 (question 3). Planned on his "Yes, plan it" to the three mockup cards.
 This plan replaces stage 8 of [shelf-ideas-plan.md](shelf-ideas-plan.md) (the year picture,
