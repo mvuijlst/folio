@@ -261,6 +261,37 @@ try {
   await b.signIn();
   await b.see(TITLE);
   log('B signed in: the book is there');
+
+  // B deletes the book for good, and A's storage fails the first time it deletes it. Retried
+  // without a reload, the deletion must reach A's disk; reloaded, the book must stay gone.
+  const ids = () => a.eval(`new Promise((ok, fail) => { const q = indexedDB.open('bookscan'); q.onerror = () => fail(q.error);
+    q.onsuccess = () => { const r = q.result.transaction('books').objectStore('books').getAllKeys(); r.onsuccess = () => ok(r.result); }; })`);
+  const [id] = await ids();
+  await b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json',
+    'X-CSRFToken': decodeURIComponent(document.cookie.match(/csrftoken=([^;]+)/)[1]) },
+    body: JSON.stringify({ schema: 3, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date().toISOString(), deleted: true, book: null }], lists: [], terms: [] }) })
+    .then((r) => { if (!r.ok) throw new Error('B could not delete: ' + r.status); })`);
+  await a.eval(`(() => {
+    const del = IDBObjectStore.prototype.delete;
+    let fail = ${JSON.stringify(id)};
+    IDBObjectStore.prototype.delete = function (key) {
+      if (key === fail) { fail = null; throw new DOMException('Simulated storage failure', 'UnknownError'); }
+      return del.call(this, key);
+    };
+  })()`);
+  const lastSync = () => a.eval(`localStorage.getItem('bookscan.syncLast')`);
+  const before = await lastSync();
+  await a.eval(`window.dispatchEvent(new Event('online'))`);   // a sync, as when the app comes back online
+  await a.see('Could not save to this device’s storage');
+  if (!(await ids()).includes(id)) throw new Error('[A] the failed deletion should have left the book on disk');
+  if (await lastSync() !== before) throw new Error('[A] a sync whose deletion failed must not count as done');
+  log('A: deleting it failed once, and the sync said so');
+  await a.eval(`window.dispatchEvent(new Event('online'))`);   // tried again, no reload
+  await until('[A] the retry to finish', async () => (await lastSync()) !== before);
+  if ((await ids()).includes(id)) throw new Error('[A] retried, the deletion still did not reach the disk');
+  await a.load();
+  if ((await a.text()).includes(TITLE)) throw new Error('[A] reloaded, the deleted book came back');
+  log('A: retried and reloaded, the book stays gone');
   console.log('ok: the journey works end to end');
 } catch (err) {
   failed = true;

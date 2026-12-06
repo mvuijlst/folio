@@ -23,7 +23,9 @@ change wins. *Sign out & clear* removes the shelf from that device only.
 *Synced* means both sides kept everything. The server answers each sync with what it refused
 (`refused`: per books, lists and terms, `{id, reason}` with `too large` above 300 kB or `not
 valid`); the device keeps those waiting, names them under *Account*, and offers them again at
-every sync, so *Sign out & clear* won't run while one is left. Changes go up in batches of at
+every sync, so *Sign out & clear* won't run while one is left. A refusal holds for that version
+of that record until it is offered again (and kept, or refused anew) or changed: a later batch
+that didn't hold it says nothing about it. Changes go up in batches of at
 most 500 and about 4 MB (the server takes 5,000 of a kind and 20 MB at once), each a sync of its
 own: signing in with a large shelf on the device sends it in turns, and what was acknowledged
 stays so if the app is closed halfway. A change the device fails to save

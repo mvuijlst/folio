@@ -17,7 +17,7 @@ import * as N from './national.js';
 import * as S from './site.js';
 import * as Sync from './sync.js';
 
-const APP_VERSION = '2.49.11'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.49.12'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -930,9 +930,12 @@ async function applyRemote(changes) {
     if (sync.dirty[c.id] && time(sync.dirty[c.id]) >= time(c.modified)) continue;
     const local = books.find((b) => b.id === c.id) || trash.find((b) => b.id === c.id);
     if (c.deleted) {
-      if (!local) continue;
-      books = books.filter((b) => b !== local);
-      trash = trash.filter((b) => b !== local);
+      // Taken off the disk even when it is already gone from memory: a deletion whose write failed
+      // comes again with the next sync (the cursor stayed), and only the disk still has the book.
+      if (local) {
+        books = books.filter((b) => b !== local);
+        trash = trash.filter((b) => b !== local);
+      }
       await keep(DB.del(c.id));
     } else {
       // A server that has not converted the shelf yet sends books in the old shape: made new here.
@@ -976,10 +979,9 @@ async function applyRemoteLists(changes) {
     if (sync.dirtyLists[c.id] && time(sync.dirtyLists[c.id]) >= time(c.modified)) continue;
     const local = listById(c.id);
     if (c.deleted) {
-      if (!local) continue;
-      if (FIXED.has(c.id)) { touchList(c.id, local); continue; }   // a fixed list stays, and is said to stay
-      lists = lists.filter((l) => l !== local);
-      await keep(DB.lists.del(c.id));
+      if (local && FIXED.has(c.id)) { touchList(c.id, local); continue; }   // a fixed list stays, and is said to stay
+      if (local) lists = lists.filter((l) => l !== local);
+      await keep(DB.lists.del(c.id));   // as for a book: also when only the disk still has it
     } else {
       const list = { ...c.list, id: c.id, modified: c.modified };
       if (local) {
@@ -1005,9 +1007,8 @@ async function applyRemoteTerms(changes) {
     if (sync.dirtyTerms[c.id] && time(sync.dirtyTerms[c.id]) >= time(c.modified)) continue;
     const local = terms.find((term) => term.id === c.id);
     if (c.deleted) {
-      if (!local) continue;
-      terms = terms.filter((term) => term !== local);
-      await keep(DB.terms.del(c.id));
+      if (local) terms = terms.filter((term) => term !== local);
+      await keep(DB.terms.del(c.id));   // as for a book: also when only the disk still has it
     } else {
       const term = { ...c.term, id: c.id, modified: c.modified };
       if (local) { for (const k of Object.keys(local)) delete local[k]; Object.assign(local, term); } else terms.push(term);

@@ -59,12 +59,28 @@ export function packBatch(state, rows, run, { count = BATCH, bytes = BATCH_BYTES
   return { body, sent, more };
 }
 
-/** The server's word on what it refused. A server from before says nothing: everything was kept. */
-export function noteRefused(state, run, res) {
+/**
+ * The server's word on what it refused, added to what it refused before. A refusal ({id, reason,
+ * modified}) holds for that version of that record: it goes when the record is offered again
+ * (and kept, or refused anew), or when it is no longer waiting as it was (changed since, or
+ * gone). A batch that didn't hold it says nothing about it. A server from before says nothing:
+ * what it was sent counts as kept.
+ */
+export function noteRefused(state, run, res, sent) {
   const said = res.refused || {};
-  const before = new Set(Object.values(state.refused || {}).flat().map((r) => r.id));
-  if (Object.values(said).flat().some((r) => !before.has(r.id))) run.newlyRefused = true;
-  state.refused = { books: said.books || [], lists: said.lists || [], terms: said.terms || [] };
+  const before = state.refused || {};
+  const next = {};
+  for (const kind of KINDS) {
+    const offered = sent[kind.key] || {};
+    const waiting = state[kind.dirty];
+    const old = (before[kind.refused] || []).filter((r) => !(r.id in offered)
+      && r.id in waiting && (r.modified === undefined || waiting[r.id] === r.modified));
+    const known = new Set((before[kind.refused] || []).map((r) => r.id));
+    const now = (said[kind.refused] || []).filter((r) => r.id in offered).map((r) => ({ ...r, modified: offered[r.id] }));
+    if (now.some((r) => !known.has(r.id))) run.newlyRefused = true;
+    next[kind.refused] = [...old, ...now];
+  }
+  state.refused = next;
 }
 
 /** What the server kept stops waiting, unless it changed again meanwhile; what it refused stays. */
@@ -95,7 +111,7 @@ export async function syncRounds(state, io) {
     if (more) state.again = true;
     const res = await io.send(body);
     if (!io.signedIn()) return run;   // signed out meanwhile
-    noteRefused(state, run, res);
+    noteRefused(state, run, res, sent);
     acknowledge(state, books, sent.book);
     if (res.lists) {   // a server from before lists existed leaves them waiting
       acknowledge(state, lists, sent.list);

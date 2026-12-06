@@ -12,6 +12,21 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.12 · 2026-12-06
+
+Two follow-ups from the same outside review.
+
+- **A deletion from another device always reaches this one's storage.** When deleting a book
+  sent from the server failed on the device, the next sync found it already gone from the screen
+  and skipped it, so the book came back after a reload. A deletion is now always made on the
+  device's storage, also when only the storage still has the book (lists and terms likewise).
+  The end-to-end journey test now fails that deletion once, retries, reloads, and checks the book
+  stays gone.
+- **A refused book stays named while it waits.** In a sync of several batches, a book refused in
+  the first was rightly kept waiting, but the next batch's answer cleared the refusal, so
+  *Sync now* could end with *Shelf synced*. A refusal now holds until that change is kept or
+  changed.
+
 ## 2.49.11 · 2026-12-06
 
 - **Syncing's rules in a file of their own.** What goes up in which batch, what counts as kept

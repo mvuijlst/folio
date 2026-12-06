@@ -61,7 +61,7 @@ test('a change the server refuses stays waiting; the rest stops waiting', async 
   const srv = server({ refuse: (c) => (c.id === 'big' ? 'too large' : null) });
   const run = await Sync.syncRounds(dev.state, io(dev, srv));
   assert.deepEqual(Object.keys(dev.state.dirty), ['big']);
-  assert.deepEqual(dev.state.refused.books, [{ id: 'big', reason: 'too large' }]);
+  assert.deepEqual(dev.state.refused.books, [{ id: 'big', reason: 'too large', modified: T0 }]);
   assert.equal(run.newlyRefused, true);
   assert.deepEqual([...srv.stored.keys()], ['small']);
   assert.equal(srv.bodies.length, 1, 'offered once per run: the batches end');
@@ -70,6 +70,42 @@ test('a change the server refuses stays waiting; the rest stops waiting', async 
   const again = await Sync.syncRounds(dev.state, io(dev, srv));
   assert.equal(again.newlyRefused, false);
   assert.deepEqual(srv.bodies.at(-1).changes.map((c) => c.id), ['big']);
+});
+
+test('a later batch doesn’t hide a refusal from an earlier one', async () => {
+  // 501 books: the first batch refuses one, the second keeps the last book and says nothing of it.
+  const rows = Array.from({ length: 501 }, (_, i) => book(`b${i}`));
+  const dev = device(rows);
+  const srv = server({ refuse: (c) => (c.id === 'b3' ? 'too large' : null) });
+  const run = await Sync.syncRounds(dev.state, io(dev, srv));
+  assert.equal(srv.bodies.length, 2);
+  assert.deepEqual(Object.keys(dev.state.dirty), ['b3']);
+  assert.deepEqual(dev.state.refused.books, [{ id: 'b3', reason: 'too large', modified: T0 }], 'still said after the second batch');
+  assert.equal(run.newlyRefused, true);
+});
+
+test('a refusal goes once that change is kept', async () => {
+  const dev = device([book('big')]);
+  let refuse = true;
+  const srv = server({ refuse: (c) => (refuse && c.id === 'big' ? 'too large' : null) });
+  await Sync.syncRounds(dev.state, io(dev, srv));
+  assert.equal(dev.state.refused.books.length, 1);
+  refuse = false;   // made smaller, say, and the server takes it now
+  await Sync.syncRounds(dev.state, io(dev, srv));
+  assert.deepEqual(dev.state.refused.books, []);
+  assert.deepEqual(dev.state.dirty, {});
+});
+
+test('a refusal goes when its change is superseded or no longer waiting', () => {
+  const state = { dirty: { changed: '2026-12-06T12:00:00.000Z', same: T0, old: T0 }, dirtyLists: {}, dirtyTerms: {},
+    refused: { books: [
+      { id: 'changed', reason: 'too large', modified: T0 },   // edited since: that version is gone
+      { id: 'same', reason: 'too large', modified: T0 },      // still waiting as it was: it stays
+      { id: 'gone', reason: 'not valid', modified: T0 },      // no longer waiting at all
+      { id: 'old', reason: 'too large' },                     // kept by a copy of the app from before (no modified)
+    ], lists: [], terms: [] } };
+  Sync.noteRefused(state, Sync.newRun(), { refused: { books: [], lists: [], terms: [] } }, { book: {}, list: {}, term: {} });
+  assert.deepEqual(state.refused.books.map((r) => r.id), ['same', 'old']);
 });
 
 test('a server from before refusals: what it was sent counts as kept', async () => {
