@@ -12,6 +12,24 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.8 · 2026-12-06
+
+From an outside review of 2.49.7: *Shelf synced* could be said before it was true.
+
+- **A change the server refuses stays waiting.** The server dropped a book above 300 kB (or one
+  it couldn't read) without a word, and the device took it as kept. The server now says what it
+  refused and why; the device keeps it waiting, names it under *Account*, and *Sign out & clear*
+  waits for it.
+- **A sync no longer moves past a change it couldn't save.** When writing a book from the server
+  to the device's storage failed, the sync still moved its cursor on and said it was done; after
+  a reload that book could be missing for good. Now the sync stops there, says so, and the next
+  one brings the book again.
+- **Signing out says what happened.** A failed sign-out on the server and a device that couldn't
+  be emptied were both passed over with *Signed out and cleared this device*. Each is now said,
+  with *Try again*, and a sign-out the server didn't hear is sent again once online.
+- **The tests run before every deploy.** Both suites, the app's and the server's, must pass
+  before anything is copied to the server.
+
 ## 2.49.7 · 2026-12-05
 
 - **Covers no longer ride inside the books.** A cover of your own was kept twice: as files on the

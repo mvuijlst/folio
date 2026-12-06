@@ -20,6 +20,15 @@ there. Changes sync a moment after you make them, when the app comes back to the
 and when you're back online; if two devices change the same book or the same list, the newest
 change wins. *Sign out & clear* removes the shelf from that device only.
 
+*Synced* means both sides kept everything. The server answers each sync with what it refused
+(`refused`: per books, lists and terms, `{id, reason}` with `too large` above 300 kB or `not
+valid`); the device keeps those waiting, names them under *Account*, and offers them again at
+every sync, so *Sign out & clear* won't run while one is left. A change the device fails to save
+to its own storage stops the sync before its cursor moves on, so the next sync brings it again.
+Signing out says separately whether the server heard it (otherwise the device ends the session
+there once it is next online) and whether the device was emptied, with *Try again* for what
+didn't happen.
+
 The server is a small Django app in [`server/`](../server): a JSON API (`/api/session`, `/api/login`,
 `/api/logout`, `/api/sync`, `/api/gone` (which of a backup's records were deleted since, for
 restoring one), `/api/cover`, `/api/booklog-names`, `/api/library` and `/api/public/<name>` (the
@@ -119,7 +128,8 @@ opens the old address any more, its nginx site can become a redirect.
 
 Pushing to the repository deploys to the server (`.github/workflows/deploy.yml`, which lists the
 secrets it needs): it copies the files whose content changed and, where the sync server is set up,
-installs its requirements, migrates and restarts it. Before anything is copied it checks that
+installs its requirements, migrates and restarts it. Before anything is copied both test suites
+must pass (the app's with Node, the server's with `manage.py test shelf`), and it checks that
 every script parses and that `index.html` and `app.js` say the same version; the README, `docs/`
 and `tests/` are not copied. Otherwise replace the files on the server by
 hand; nothing else is needed for the app. An installed copy compares its cached

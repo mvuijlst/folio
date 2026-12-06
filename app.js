@@ -16,7 +16,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 
-const APP_VERSION = '2.49.7'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.49.8'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -769,6 +769,7 @@ const sync = {
   assistant: store.get('assistant', false),   // whether the server can propose books from a description
   hardcover: store.get('hardcover', false),   // whether the server can say a series' volumes (Hardcover)
   backup: store.get('serverBackup', null),     // staff only: when the server's nightly copy last ran ({made, checked})
+  refused: store.get('syncRefused', {}),       // {books, lists, terms: [{id, reason}]}: what the server would not keep; it stays waiting
   running: null, again: false, timer: 0,
   box: null,                               // the account section, while the settings sheet shows it
 };
@@ -783,6 +784,11 @@ function saveSyncState() {
   store.set('syncDirtyTerms', sync.dirtyTerms);
   store.set('syncLast', sync.last);
 }
+
+const refusedCount = () => ['books', 'lists', 'terms'].reduce((n, kind) => n + (sync.refused[kind]?.length || 0), 0);
+
+/** A local write that failed during a sync: it stops the sync before its cursor moves on. */
+const storageError = (cause) => Object.assign(new Error(t('Could not save to this device’s storage')), { cause, storage: true });
 
 const waitingChanges = () => Object.keys(sync.dirty).length + Object.keys(sync.dirtyLists).length + Object.keys(sync.dirtyTerms).length;
 
@@ -854,6 +860,7 @@ async function runSync({ loud = false } = {}) {
   if (navigator.onLine === false) { if (loud) toast(t('You’re offline — changes will sync later')); return; }
   if (sync.running) { sync.again = true; return sync.running; }
   clearTimeout(sync.timer);
+  let newlyRefused = false;   // said once, not at every sync after
   sync.running = (async () => {
     try {
       do {
@@ -873,18 +880,27 @@ async function runSync({ loud = false } = {}) {
           termsSince: sync.termsCursor, terms: pack(sentTerms, terms.map((term) => ({ ...term, value: term.value || T.valueOf(term) })), 'term'),
         });
         if (!sync.user) return;   // signed out meanwhile
+        // What the server would not keep (too large, not valid) stays waiting, and Settings names it.
+        // A server from before says nothing, and is taken to have kept everything as before.
+        const refused = res.refused || {};
+        const kept = (kind) => { const no = new Set((refused[kind] || []).map((r) => r.id)); return (id) => !no.has(id); };
+        const book = kept('books'), list = kept('lists'), term = kept('terms');
+        const before = new Set(Object.values(sync.refused).flat().map((r) => r.id));
+        if (Object.values(refused).flat().some((r) => !before.has(r.id))) newlyRefused = true;
+        sync.refused = { books: refused.books || [], lists: refused.lists || [], terms: refused.terms || [] };
+        store.set('syncRefused', sync.refused);
         for (const [id, modified] of Object.entries(sent)) {
-          if (sync.dirty[id] !== modified) continue;
+          if (sync.dirty[id] !== modified || !book(id)) continue;
           delete sync.dirty[id];
           if (sync.drops[id]) { delete sync.drops[id]; store.set('syncDrops', sync.drops); }
         }
         if (res.lists) {   // a server from before lists existed leaves them waiting
-          for (const [id, modified] of Object.entries(sentLists)) if (sync.dirtyLists[id] === modified) delete sync.dirtyLists[id];
+          for (const [id, modified] of Object.entries(sentLists)) if (sync.dirtyLists[id] === modified && list(id)) delete sync.dirtyLists[id];
           await applyRemoteLists(res.lists);
           sync.listsCursor = res.cursor;
         }
         if (res.terms) {   // a server from before terms leaves them waiting
-          for (const [id, modified] of Object.entries(sentTerms)) if (sync.dirtyTerms[id] === modified) delete sync.dirtyTerms[id];
+          for (const [id, modified] of Object.entries(sentTerms)) if (sync.dirtyTerms[id] === modified && term(id)) delete sync.dirtyTerms[id];
           await applyRemoteTerms(res.terms);
           sync.termsCursor = res.cursor;
         }
@@ -905,11 +921,19 @@ async function runSync({ loud = false } = {}) {
         sync.error = '';
         saveSyncState();
       } while (sync.again);
-      if (loud) toast(t('Shelf synced'));
+      const refused = refusedCount();
+      if (refused && (loud || newlyRefused)) toast(t('Synced, but the server didn’t accept {n}', { n: plural(refused, 'change') }), { action: t('Show'), onAction: openSettings });
+      else if (loud) toast(t('Shelf synced'));
     } catch (err) {
       if (err.status === 401) {
         forgetAccount();
         toast(t('Signed out — sign in again to keep syncing'), { action: t('Sign in'), onAction: openSettings });
+      } else if (err.storage) {
+        // What was saved is kept; the cursor of what wasn't stays put, so the next sync brings it again.
+        console.error(err.cause);
+        sync.error = err.message;
+        saveSyncState();
+        toast(sync.error);
       } else {
         sync.error = err.status ? err.message : t('Couldn’t reach the server');
         if (loud) toast(sync.error);
@@ -925,6 +949,8 @@ async function runSync({ loud = false } = {}) {
 /** Bring changes made on other devices into this one. */
 async function applyRemote(changes) {
   if (!changes.length) return;
+  let failed = null;
+  const keep = (write) => write.catch((err) => { failed ??= err; });
   for (const c of changes) {
     // A newer change made here wins; it goes up on the next round.
     if (sync.dirty[c.id] && time(sync.dirty[c.id]) >= time(c.modified)) continue;
@@ -933,7 +959,7 @@ async function applyRemote(changes) {
       if (!local) continue;
       books = books.filter((b) => b !== local);
       trash = trash.filter((b) => b !== local);
-      await DB.del(c.id).catch(storageFailed);
+      await keep(DB.del(c.id));
     } else {
       // A server that has not converted the shelf yet sends books in the old shape: made new here.
       const book = guarded(W.upgrade({ ...c.book, id: c.id, modified: c.modified }, statusIds()));
@@ -958,17 +984,20 @@ async function applyRemote(changes) {
       books = books.filter((b) => b !== kept);
       trash = trash.filter((b) => b !== kept);
       (kept.trashed ? trash : books).push(kept);
-      await DB.put(kept).catch(storageFailed);
+      await keep(DB.put(kept));
     }
   }
   sortBooks();
   trash.sort(byTrashed);
   renderLibrary();
   renderTrashCount();
+  if (failed) throw storageError(failed);
 }
 
 async function applyRemoteLists(changes) {
   if (!changes.length) return;
+  let failed = null;
+  const keep = (write) => write.catch((err) => { failed ??= err; });
   for (const c of changes) {
     if (sync.dirtyLists[c.id] && time(sync.dirtyLists[c.id]) >= time(c.modified)) continue;
     const local = listById(c.id);
@@ -976,7 +1005,7 @@ async function applyRemoteLists(changes) {
       if (!local) continue;
       if (FIXED.has(c.id)) { touchList(c.id, local); continue; }   // a fixed list stays, and is said to stay
       lists = lists.filter((l) => l !== local);
-      await DB.lists.del(c.id).catch(storageFailed);
+      await keep(DB.lists.del(c.id));
     } else {
       const list = { ...c.list, id: c.id, modified: c.modified };
       if (local) {
@@ -985,31 +1014,35 @@ async function applyRemoteLists(changes) {
       } else {
         lists.push(list);
       }
-      await DB.lists.put(local || list).catch(storageFailed);
+      await keep(DB.lists.put(local || list));
     }
   }
   sortLists();
   await ensureFixedLists();
   renderLibrary();
+  if (failed) throw storageError(failed);
 }
 
 async function applyRemoteTerms(changes) {
   if (!changes.length) return;
+  let failed = null;
+  const keep = (write) => write.catch((err) => { failed ??= err; });
   for (const c of changes) {
     if (sync.dirtyTerms[c.id] && time(sync.dirtyTerms[c.id]) >= time(c.modified)) continue;
     const local = terms.find((term) => term.id === c.id);
     if (c.deleted) {
       if (!local) continue;
       terms = terms.filter((term) => term !== local);
-      await DB.terms.del(c.id).catch(storageFailed);
+      await keep(DB.terms.del(c.id));
     } else {
       const term = { ...c.term, id: c.id, modified: c.modified };
       if (local) { for (const k of Object.keys(local)) delete local[k]; Object.assign(local, term); } else terms.push(term);
-      await DB.terms.put(local || term).catch(storageFailed);
+      await keep(DB.terms.put(local || term));
     }
   }
   termsChanged();
   renderLibrary();
+  if (failed) throw storageError(failed);
 }
 
 async function signIn(username, password) {
@@ -1017,6 +1050,7 @@ async function signIn(username, password) {
   sync.user = res.user;
   sync.cursor = sync.listsCursor = sync.termsCursor = null;
   sync.error = '';
+  store.set('logoutPending', false);   // a new session: the old one is not to be ended over it
   // Offer everything on this device; books the server has newer copies of come back from it.
   for (const b of [...books, ...trash]) sync.dirty[b.id] ??= b.modified || b.added;
   for (const l of lists) sync.dirtyLists[l.id] ??= l.modified || EPOCH;
@@ -1028,8 +1062,9 @@ async function signIn(username, password) {
 }
 
 function forgetAccount() {
-  Object.assign(sync, { user: null, cursor: null, listsCursor: null, termsCursor: null, last: null, error: '', backup: null });
+  Object.assign(sync, { user: null, cursor: null, listsCursor: null, termsCursor: null, last: null, error: '', backup: null, refused: {} });
   store.set('serverBackup', null);
+  store.set('syncRefused', {});
   clearTimeout(sync.timer);
   saveSyncState();
   renderAccount();
@@ -1043,8 +1078,10 @@ async function signOut({ clearShelf }) {
     toast(t('{n} haven’t reached the server yet — sync before clearing this device', { n: plural(waiting, 'change') }));
     return;
   }
-  try { await api('logout', {}); } catch {}
+  // Two things to do, each said for itself: end the session on the server, and (asked) empty this device.
+  const serverHeard = await endServerSession();
   forgetAccount();
+  let left = [];
   if (clearShelf) {
     const gone = [...books, ...trash], goneLists = lists, goneTerms = terms;
     books = [];
@@ -1055,11 +1092,58 @@ async function signOut({ clearShelf }) {
     sync.dirtyLists = {};
     sync.dirtyTerms = {};
     saveSyncState();
-    await Promise.all([...gone.map((b) => DB.del(b.id)), ...goneLists.map((l) => DB.lists.del(l.id)), ...goneTerms.map((term) => DB.terms.del(term.id))]).catch(storageFailed);
+    left = await clearFromDevice([...gone.map((b) => [DB, b.id]), ...goneLists.map((l) => [DB.lists, l.id]), ...goneTerms.map((term) => [DB.terms, term.id])]);
     await seedLists().catch(storageFailed);   // back to the lists a new device starts with
     renderLibrary();
   }
-  toast(clearShelf ? t('Signed out and cleared this device') : t('Signed out — your shelf stays on this device'));
+  signedOutToast({ clearShelf, serverHeard, left });
+}
+
+/** Ends the session on the server; when it can't be reached, it is tried again once online (logoutPending). */
+async function endServerSession() {
+  try {
+    await api('logout', {});
+    store.set('logoutPending', false);
+    return true;
+  } catch (err) {
+    console.error(err);
+    store.set('logoutPending', true);
+    return false;
+  }
+}
+
+/** A sign-out the server didn't hear, tried again: at start and on coming back online. */
+function retryLogout() {
+  if (!store.get('logoutPending', false) || sync.user || navigator.onLine === false) return;
+  endServerSession();
+}
+
+/** Deletes these [table, id] from this device; returns those that couldn't be. */
+async function clearFromDevice(rows) {
+  const done = await Promise.allSettled(rows.map(([table, id]) => table.del(id)));
+  const left = rows.filter((_, i) => done[i].status === 'rejected');
+  if (left.length) console.error(done.find((d) => d.status === 'rejected').reason);
+  return left;
+}
+
+function signedOutToast({ clearShelf, serverHeard, left }) {
+  if (serverHeard && !left.length) {
+    toast(clearShelf ? t('Signed out and cleared this device') : t('Signed out — your shelf stays on this device'));
+    return;
+  }
+  const said = [serverHeard
+    ? t('Signed out.')
+    : t('Signed out on this device, but the server wasn’t reached: the session there ends when this device is next online.')];
+  if (left.length) said.push(t('Part of the shelf couldn’t be removed from this device.'));
+  toast(said.join(' '), {
+    ms: 12000,
+    action: t('Try again'),
+    onAction: async () => {
+      const heard = serverHeard || await endServerSession();
+      const still = left.length ? await clearFromDevice(left) : [];
+      signedOutToast({ clearShelf, serverHeard: heard, left: still });
+    },
+  });
 }
 
 function agoText(iso) {
@@ -1068,6 +1152,22 @@ function agoText(iso) {
   if (s < 3600) return t('{n} min ago', { n: Math.round(s / 60) });
   if (s < 86400) return t('{n} ago', { n: plural(Math.round(s / 3600), 'hour') });
   return new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
+}
+
+/** What the server would not keep, by name, and why; it stays waiting on this device. */
+function refusedNote() {
+  if (!refusedCount()) return null;
+  const why = (reason) => (reason === 'too large' ? t('too large for the server') : t('not in a shape the server takes'));
+  const named = (kind, id) => {
+    if (kind === 'books') { const b = books.find((x) => x.id === id) || trash.find((x) => x.id === id); return b?.title || id; }
+    if (kind === 'lists') return listById(id)?.name || id;
+    const term = terms.find((x) => x.id === id);
+    return term ? term.value || T.valueOf(term) : id;
+  };
+  return h('div', { class: 'sheet-note account-status is-error' },
+    h('p', { text: t('The server didn’t accept these. They stay on this device and are offered again at every sync:') }),
+    h('ul', null, ['books', 'lists', 'terms'].flatMap((kind) => (sync.refused[kind] || []).map((r) =>
+      h('li', null, h('strong', { text: named(kind, r.id) }), ` — ${why(r.reason)}`)))));
 }
 
 /** The account part of the settings sheet; re-rendered whenever sync state changes. */
@@ -1117,6 +1217,7 @@ function renderAccount() {
   box.replaceChildren(
     h('p', { class: 'account-line' }, t('Signed in as '), h('strong', { text: sync.user })),
     h('p', { class: 'sheet-note account-status' + (sync.error ? ' is-error' : ''), text: status }),
+    refusedNote(),
     h('div', { class: 'stack account-actions' },
       h('button', { class: 'btn btn-outline btn-block', type: 'button', disabled: !!sync.running, onclick: () => runSync({ loud: true }) }, icon('sync'), t('Sync now')),
       h('div', { class: 'btn-row' },
@@ -8079,6 +8180,7 @@ const navGroup = (title, ...rows) => h('div', { class: 'sheet-section nav-group-
 function accountAbout() {
   if (!sync.user) return t('Not signed in · sync your shelf between devices');
   if (sync.error) return t('Signed in as {user} · {error}', { user: sync.user, error: sync.error });
+  if (refusedCount()) return t('Signed in as {user} · {n} not accepted', { user: sync.user, n: plural(refusedCount(), 'change') });
   return t('Signed in as {user}', { user: sync.user }) + (sync.last ? ` · ${t('synced {when}', { when: agoText(sync.last) })}` : '');
 }
 function languageAbout() {
@@ -9762,12 +9864,13 @@ async function init() {
   renderLibrary();
   keepShelf();
   initUpdates();
-  window.addEventListener('online', () => { retryPending(); runSync(); });
+  window.addEventListener('online', () => { retryPending(); retryLogout(); runSync(); });
   // Pick up changes from other devices whenever the app comes back to the foreground.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && time(sync.last) < Date.now() - 30000) runSync();
   });
   retryPending();
+  retryLogout();
   runSync();
   fetchSharing();
 

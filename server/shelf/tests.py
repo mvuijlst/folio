@@ -36,6 +36,19 @@ class SyncTests(TestCase):
         again = self.sync(since=a['cursor'])
         self.assertEqual(again['changes'], [])       # device A already has it
 
+    def test_a_refused_change_is_said_and_the_rest_is_kept(self):
+        from .views import MAX_BOOK_BYTES
+        big = change('big', '2026-12-06T10:00:00Z', 'x' * (MAX_BOOK_BYTES + 1))
+        bad = {'id': 'bad', 'modified': 'yesterday', 'book': {'title': 'Bad'}}
+        res = self.sync(changes=[change('small', '2026-12-06T10:00:00Z', 'Small'), big, bad],
+                        lists=[list_change('l1', '2026-12-06T10:00:00Z', 'x' * (MAX_BOOK_BYTES + 1))])
+        self.assertEqual(res['refused']['books'], [{'id': 'big', 'reason': 'too large'}, {'id': 'bad', 'reason': 'not valid'}])
+        self.assertEqual(res['refused']['lists'], [{'id': 'l1', 'reason': 'too large'}])
+        self.assertEqual(res['refused']['terms'], [])
+        other = self.sync()   # a second device gets the small book only
+        self.assertEqual([c['id'] for c in other['changes']], ['small'])
+        self.assertEqual(self.sync(changes=[change('ok', '2026-12-06T10:00:00Z')])['refused']['books'], [])
+
     def test_newer_change_wins_and_older_is_answered(self):
         self.sync(changes=[change('b1', '2026-11-14T10:00:00Z', 'New')])
         res = self.sync(since=None, changes=[change('b1', '2026-11-14T09:00:00Z', 'Old')])

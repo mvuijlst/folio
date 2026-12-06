@@ -458,21 +458,35 @@ def public_page(request, slug):
 
 # ───────────────────────── Sync ─────────────────────────
 
+def refusal(raw, key):
+    """Why the server won't keep this change from the client: None when it will, else
+    'too large' or 'not valid'. The device keeps a refused change waiting and says so."""
+    if not isinstance(raw, dict):
+        return 'not valid'
+    uid = raw.get('id')
+    if not isinstance(uid, str) or not 0 < len(uid) <= 64 or when(raw.get('modified')) is None:
+        return 'not valid'
+    if raw.get('deleted'):
+        return None
+    data = raw.get(key)
+    if not isinstance(data, dict):
+        return 'not valid'
+    if len(json.dumps(data)) > MAX_BOOK_BYTES:
+        return 'too large'
+    return None
+
+
 def clean_change(raw, key):
     """Validate one change from the client; returns a dict or None."""
-    if not isinstance(raw, dict):
+    if refusal(raw, key):
         return None
-    uid = raw.get('id')
+    uid = raw['id']
     modified = when(raw.get('modified'))
-    if not isinstance(uid, str) or not 0 < len(uid) <= 64 or modified is None:
-        return None
     deleted = bool(raw.get('deleted'))
     data = raw.get(key)
     if deleted:
         data = {}
     else:
-        if not isinstance(data, dict) or len(json.dumps(data)) > MAX_BOOK_BYTES:
-            return None
         data = {k: v for k, v in data.items() if k not in ('modified', 'deleted')}
         data['id'] = uid
     return {'uid': uid, 'modified': modified, 'deleted': deleted, 'data': data, 'drop': deleted and bool(raw.get('drop'))}
@@ -513,6 +527,9 @@ def kept_from_publishing(old, new):
 def merge(model, user, raw_changes, since, now, tombstones_when_fresh=False):
     """Store the client's changes that are newer than ours; return the rows the client lacks, by uid."""
     changes = [c for c in (clean_change(raw, model.KEY) for raw in raw_changes) if c]
+    # What isn't kept is said, so the device doesn't take it for stored.
+    refused = [{'id': raw['id'], 'reason': why} for raw in raw_changes
+               if (why := refusal(raw, model.KEY)) and isinstance(raw, dict) and isinstance(raw.get('id'), str)]
     existing = {r.uid: r for r in model.objects.filter(user=user, uid__in=[c['uid'] for c in changes])}
     statuses = works.status_lists(user) if model.KEY == 'book' and changes else None
     accepted, stale = set(), set()
@@ -561,7 +578,7 @@ def merge(model, user, raw_changes, since, now, tombstones_when_fresh=False):
     out = {r.uid: r for r in outgoing if r.uid not in accepted}
     for uid in stale - out.keys():
         out[uid] = existing[uid]
-    return out
+    return out, refused
 
 
 @require_POST
@@ -582,12 +599,13 @@ def sync(request):
     # handed out here are strictly ordered.
     with transaction.atomic():
         now = timezone.now()
-        books = merge(Book, user, raw_books, when(data.get('since')), now)
+        books, refused_books = merge(Book, user, raw_books, when(data.get('since')), now)
         # Every device starts with the same standard lists, so a fresh one must also hear
         # which of them were deleted elsewhere.
-        lists = merge(List, user, raw_lists, when(data.get('listsSince')), now, tombstones_when_fresh=True)
+        lists, refused_lists = merge(List, user, raw_lists, when(data.get('listsSince')), now, tombstones_when_fresh=True)
         # A copy of the app from before terms sends none and asks for none.
-        terms = merge(Term, user, raw_terms, when(data.get('termsSince')), now, tombstones_when_fresh=True) if 'terms' in data else {}
+        terms, refused_terms = (merge(Term, user, raw_terms, when(data.get('termsSince')), now, tombstones_when_fresh=True)
+                                if 'terms' in data else ({}, []))
 
     # Covers from the book catalogues get a copy on this server, a few per sync. Those books go
     # back in this answer, so the device that scanned them points at the copy straight away.
@@ -602,6 +620,8 @@ def sync(request):
         'changes': [b.as_change() for b in books.values()],
         'lists': [l.as_change() for l in lists.values()],
         **({'terms': [t.as_change() for t in terms.values()]} if 'terms' in data else {}),
+        # Changes not kept, with why ('too large', 'not valid'): the device keeps them waiting.
+        'refused': {'books': refused_books, 'lists': refused_lists, 'terms': refused_terms},
         'user': user.get_username(),
         'assistant': bool(settings.OPENAI_API_KEY),   # whether /api/suggest will answer
         'hardcover': bool(settings.HARDCOVER_API_TOKEN) and user.is_staff,   # whether /api/hardcover answers (the token is the owner's)

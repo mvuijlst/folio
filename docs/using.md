@@ -766,6 +766,10 @@ rename them.
   sent it; a book's editions, and the lists it and its editions are on, travel inside the book.
   A copy of the app from before editions (before 2.0) can no longer sync: it says it is out of
   date under Settings, and updates itself the next time it is opened.
+  *Synced* means the server kept every change: one it refuses (a book too large, above 300 kB)
+  stays waiting on the device and is named under *Account*, and *Sign out & clear* waits for it.
+  Signing out tells you if the server couldn't be reached or the device couldn't be emptied,
+  with *Try again*.
   Back it up now and then to keep a copy of your own ([Backup and restore](#backup-and-restore)). Once there is a shelf, Folio asks the browser
   to keep it when space runs low (Chrome and Safari decide by themselves, Firefox asks you);
   settings → *About* says whether it agreed. Without that, a browser may clear it, and Safari
