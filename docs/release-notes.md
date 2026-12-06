@@ -12,6 +12,14 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.11 · 2026-12-06
+
+- **Syncing's rules in a file of their own.** What goes up in which batch, what counts as kept
+  by the server, and when the app may say it has the server's changes now live in `sync.js`,
+  out of `app.js`, with tests that play a server and a device: a refused book, a device that
+  can't save, a shelf of 5,001, an upload broken off halfway. Each of 2.49.8–2.49.9's fixes
+  fails a test when it is undone. Nothing changes in what the app does.
+
 ## 2.49.10 · 2026-12-06
 
 - **A test of the whole journey.** A reader's journey now runs in Chrome before every deploy,
