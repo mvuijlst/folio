@@ -132,7 +132,8 @@ opens the old address any more, its nginx site can become a redirect.
 Pushing to the repository deploys to the server (`.github/workflows/deploy.yml`, which lists the
 secrets it needs): it copies the files whose content changed and, where the sync server is set up,
 installs its requirements, migrates and restarts it. Before anything is copied both test suites
-must pass (the app's with Node, the server's with `manage.py test shelf`), and it checks that
+must pass (the app's with Node, the server's with `manage.py test shelf`), and a reader's whole
+journey in Chrome ([development.md](development.md)), and it checks that
 every script parses and that `index.html` and `app.js` say the same version; the README, `docs/`
 and `tests/` are not copied. Otherwise replace the files on the server by
 hand; nothing else is needed for the app. An installed copy compares its cached

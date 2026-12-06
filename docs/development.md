@@ -7,7 +7,7 @@
 | `index.html`, `styles.css`, `app.js` | the whole app; `theme.js` sets the theme before first paint |
 | `works.js` | a book and its editions: the pure functions for them (upgrading an old record, which edition a row shows, finding the book a find is another edition of, combining, splitting), shared in spirit with `server/shelf/works.py` |
 | `terms.js` | words kept in two languages (for now the roles of people on a book): the standard ones, yours on top, and how a role is stored, shown and tidied |
-| `tests/` | the app's tests (`node --test "tests/*.test.mjs"`, Node 22: books and editions, backup, national catalogues, the website export and its zip, corner finding, roles, and that the page and the script are of one version), and `tests/fixtures/works/`: old records and what each must become, which the server is tested against too |
+| `tests/` | the app's tests (`node --test "tests/*.test.mjs"`, Node 22: books and editions, backup, national catalogues, the website export and its zip, corner finding, roles, and that the page and the script are of one version), `tests/fixtures/works/`: old records and what each must become, which the server is tested against too, and `tests/e2e/journey.mjs`: a reader's journey end to end in Chrome |
 | `backup.js` | the backup file: what it holds, and how a restore compares it with the device before anything is written |
 | `national.js` | the national catalogues (KB for 978-90/94, BnF for 978-2 and 979-10): the URLs, reading their answers, and how their facts merge with Open Library's and Google Books'; `server/shelf/national.py` does the same on the server |
 | `site.js` | the export as a website: a page per read as Markdown for Hugo or Eleventy, or a whole HTML website (a page per book, author, series, list, category and tag, and pages of covers), and the zip they go in; the app hands it the books and the covers |
@@ -32,7 +32,17 @@ reload the page. The server's tests run with `venv/bin/python manage.py test` in
 (see [server.md](server.md)); the app's, with `node --test "tests/*.test.mjs"`. Both sides upgrade a record from before editions the same way, and
 `tests/fixtures/works/` is how that is held: a fixture is an old record and the record it must
 become (`node tests/fixtures/works/make-after.mjs` fills in a new one's, to be read before it is
-trusted). Opening the app with `?guard=1` makes reading a field that moved into the editions
+trusted).
+
+`node tests/e2e/journey.mjs` follows a reader's whole journey in headless Chrome against a
+throwaway sync server: signed in, an ISBN typed while offline, the app reloaded while still
+offline (from the service worker; the server must not be asked), back online (the book looked
+up and synced), and a second device signing in and finding the book. The catalogues are
+answered by the test, so it needs no internet; it takes about half a minute. It finds Chrome and
+the server's Python by itself, or by `CHROME` and `PYTHON`; `FOLIO_DB` points the server at its
+own database, so the shelf in `server/` is left alone. The deploy runs it after both suites.
+
+Opening the app with `?guard=1` makes reading a field that moved into the editions
 off a book itself say so in the console, with where.
 
 `index.html` carries a Content-Security-Policy: scripts only from the app's own address (no
@@ -70,7 +80,7 @@ Run the tests, add the version to [release-notes.md](release-notes.md), and bump
 shown at the bottom of the settings sheet, so you can tell which build is running, and a page
 whose version is not the script's is reloaded once (an old page from the cache next to a new
 script, while a new version's service worker takes over). `tests/page.test.mjs` and the deploy
-both refuse the two apart. The deploy runs both test suites first and copies nothing when one
-fails; it also refuses a script that doesn't parse (`node --check`
+both refuse the two apart. The deploy runs both test suites and the end-to-end journey first
+and copies nothing when one fails; it also refuses a script that doesn't parse (`node --check`
 on each `.js` at the top, as a module): it would stop the whole app. How a push reaches the
 server, and installed copies, is under [Updating](server.md#updating).

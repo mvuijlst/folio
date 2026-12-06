@@ -16,7 +16,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 
-const APP_VERSION = '2.49.9'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.49.10'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -1213,6 +1213,7 @@ function renderAccount() {
         error.hidden = true;
         try {
           await signIn(user.value.trim(), pass.value);
+          sheet.edited = false;   // what was typed was used: closing the sheet throws nothing away
         } catch (err) {
           error.textContent = err.status ? err.message : t('Couldn’t reach the server. Are you online?');
           error.hidden = false;

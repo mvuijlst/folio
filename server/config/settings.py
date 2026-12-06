@@ -12,6 +12,7 @@ Configuration comes from environment variables (see .env.example):
   OPENAI_MODEL        the model it asks
   OPENAI_COVER_EFFORT how long it may think about a photographed cover ("low" by default; "" for the model's own)
   FOLIO_BACKUP_STAMP  where the nightly copy says when it last ran (default /var/backups/folio/last-copy.json)
+  FOLIO_DB            the SQLite database, when not server/db.sqlite3 (the end-to-end test uses a throwaway one)
 """
 import os
 from pathlib import Path
@@ -63,7 +64,7 @@ TEMPLATES = [{
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': os.environ.get('FOLIO_DB') or BASE_DIR / 'db.sqlite3',   # FOLIO_DB: a database elsewhere (tests/e2e)
         # A request that finds the database busy waits for it (up to 20 s) rather than failing.
         'OPTIONS': {'init_command': 'PRAGMA journal_mode=WAL;', 'transaction_mode': 'IMMEDIATE', 'timeout': 20},
     }

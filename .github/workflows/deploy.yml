@@ -58,6 +58,12 @@ jobs:
           pip install --quiet --disable-pip-version-check -r server/requirements.txt
           cd server
           python manage.py test shelf
+      # A reader's whole journey in Chrome (the runner has it) against the sync server: an ISBN
+      # typed offline, a reload, back online, the book on a second device (tests/e2e/journey.mjs).
+      - name: The journey, end to end
+        env:
+          PYTHON: python
+        run: node tests/e2e/journey.mjs
 
   deploy:
     needs: test

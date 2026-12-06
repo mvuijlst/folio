@@ -12,6 +12,16 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.10 · 2026-12-06
+
+- **A test of the whole journey.** A reader's journey now runs in Chrome before every deploy,
+  against a sync server of its own: an ISBN typed while offline, the app reloaded while still
+  offline, back online, and the book on a second device. It checks what the other tests can't:
+  the page, the device's storage, the service worker and the server together.
+- **Signing in no longer asks to throw away what you typed.** Closing Settings after signing
+  in asked *Throw away what you wrote?*: the username and password counted as unsaved text. The
+  journey test found it.
+
 ## 2.49.9 · 2026-12-06
 
 - **A large shelf goes up in batches.** Signing in sent everything on the device at once, and
