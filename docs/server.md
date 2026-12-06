@@ -23,7 +23,10 @@ change wins. *Sign out & clear* removes the shelf from that device only.
 *Synced* means both sides kept everything. The server answers each sync with what it refused
 (`refused`: per books, lists and terms, `{id, reason}` with `too large` above 300 kB or `not
 valid`); the device keeps those waiting, names them under *Account*, and offers them again at
-every sync, so *Sign out & clear* won't run while one is left. A change the device fails to save
+every sync, so *Sign out & clear* won't run while one is left. Changes go up in batches of at
+most 500 and about 4 MB (the server takes 5,000 of a kind and 20 MB at once), each a sync of its
+own: signing in with a large shelf on the device sends it in turns, and what was acknowledged
+stays so if the app is closed halfway. A change the device fails to save
 to its own storage stops the sync before its cursor moves on, so the next sync brings it again.
 Signing out says separately whether the server heard it (otherwise the device ends the session
 there once it is next online) and whether the device was emptied, with *Try again* for what

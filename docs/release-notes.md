@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.9 · 2026-12-06
+
+- **A large shelf goes up in batches.** Signing in sent everything on the device at once, and
+  the server takes at most 5,000 books in one sync: above that, nothing reached it, at every try.
+  Changes now go up 500 at a time (and at most about 4 MB), each batch kept as it is
+  acknowledged, so an upload broken off halfway carries on where it stopped.
+
 ## 2.49.8 · 2026-12-06
 
 From an outside review of 2.49.7: *Shelf synced* could be said before it was true.

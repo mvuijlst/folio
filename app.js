@@ -16,7 +16,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 
-const APP_VERSION = '2.49.8'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.49.9'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -854,6 +854,8 @@ async function api(path, data) {
 }
 
 const time = (iso) => Date.parse(iso) || 0;
+const SYNC_BATCH = 500;                  // changes sent at once (the server takes 5,000 of a kind)
+const SYNC_BATCH_BYTES = 4 * 1024 * 1024;  // and about this much (the server takes 20 MB)
 
 async function runSync({ loud = false } = {}) {
   if (!sync.user || VISITING) return;
@@ -861,23 +863,43 @@ async function runSync({ loud = false } = {}) {
   if (sync.running) { sync.again = true; return sync.running; }
   clearTimeout(sync.timer);
   let newlyRefused = false;   // said once, not at every sync after
+  // What this run has offered, kind → id → modified: a change the server refused isn't offered
+  // again in the same run, or the batches would never end.
+  const offered = { book: new Map(), list: new Map(), term: new Map() };
   sync.running = (async () => {
     try {
       do {
         sync.again = false;
-        const sent = { ...sync.dirty }, sentLists = { ...sync.dirtyLists }, sentTerms = { ...sync.dirtyTerms };
+        // A shelf goes up in batches (SYNC_BATCH changes, SYNC_BATCH_BYTES): the server takes at
+        // most 5,000 of a kind and 20 MB at once. Each batch is a sync of its own, so what is
+        // acknowledged stays acknowledged if the app is closed halfway; the next run goes on.
+        const room = { count: SYNC_BATCH, bytes: SYNC_BATCH_BYTES };
         const pack = (dirty, rows, key) => {
           const byId = new Map(rows.map((r) => [r.id, r]));
-          return Object.entries(dirty).map(([id, modified]) => {
+          const out = [], sent = {};
+          for (const [id, modified] of Object.entries(dirty)) {
+            if (offered[key].get(id) === modified) continue;
+            if (room.count <= 0) { sync.again = true; break; }   // the next batch
             const row = byId.get(id);
-            return { id, modified, deleted: !row, [key]: row || null, ...(!row && key === 'book' && sync.drops[id] && { drop: true }) };
-          });
+            const change = { id, modified, deleted: !row, [key]: row || null, ...(!row && key === 'book' && sync.drops[id] && { drop: true }) };
+            const size = JSON.stringify(change).length;
+            if (size > room.bytes && room.count < SYNC_BATCH) { sync.again = true; continue; }   // too big for what's left: the next batch
+            room.count -= 1;
+            room.bytes -= size;
+            offered[key].set(id, modified);
+            out.push(change);
+            sent[id] = modified;
+          }
+          return [out, sent];
         };
+        const [bookChanges, sent] = pack(sync.dirty, [...books, ...trash], 'book');   // a trashed book is a record too
+        const [listChanges, sentLists] = pack(sync.dirtyLists, lists, 'list');
+        const [termChanges, sentTerms] = pack(sync.dirtyTerms, terms.map((term) => ({ ...term, value: term.value || T.valueOf(term) })), 'term');
         const res = await api('sync', {
           schema: 3,   // 2: books with editions (works.js); 3: books in the Trash. A server that has them refuses copies of the app from before
-          since: sync.cursor, changes: pack(sent, [...books, ...trash], 'book'),   // a trashed book is a record too
-          listsSince: sync.listsCursor, lists: pack(sentLists, lists, 'list'),
-          termsSince: sync.termsCursor, terms: pack(sentTerms, terms.map((term) => ({ ...term, value: term.value || T.valueOf(term) })), 'term'),
+          since: sync.cursor, changes: bookChanges,
+          listsSince: sync.listsCursor, lists: listChanges,
+          termsSince: sync.termsCursor, terms: termChanges,
         });
         if (!sync.user) return;   // signed out meanwhile
         // What the server would not keep (too large, not valid) stays waiting, and Settings names it.
@@ -920,6 +942,7 @@ async function runSync({ loud = false } = {}) {
         sync.last = new Date().toISOString();
         sync.error = '';
         saveSyncState();
+        renderAccount();   // the count waiting goes down batch by batch
       } while (sync.again);
       const refused = refusedCount();
       if (refused && (loud || newlyRefused)) toast(t('Synced, but the server didn’t accept {n}', { n: plural(refused, 'change') }), { action: t('Show'), onAction: openSettings });
