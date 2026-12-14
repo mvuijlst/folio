@@ -55,6 +55,7 @@ def merged_reviews(old, incoming, dropped=(), held=()):
     old = [r for r in old or [] if isinstance(r, dict)]
     previous = {r['boeken']: r for r in old if r.get('boeken')}
     out, kept = [r for r in old if not r.get('boeken')], 0
+    theirs = {r.get('id') for r in incoming} | {r.get('id') for r in out}
     for review in incoming:
         if review['boeken'] in dropped:
             continue
@@ -66,6 +67,10 @@ def merged_reviews(old, incoming, dropped=(), held=()):
         if before and before.get('sum') and not boeken.in_step(before):
             out.append(before)
             kept += 1
+        elif before and before.get('id') and before['id'] not in theirs:
+            # The read the app published keeps its id: a device that still has it from before
+            # publishing (views.kept_from_publishing) finds it again by that id.
+            out.append({**review, 'id': before['id']})
         else:
             out.append(review)
     # Oldest read first; what has no reading date comes last.

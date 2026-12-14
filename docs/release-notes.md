@@ -12,6 +12,16 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.49.13 · 2026-12-14
+
+- **No second edition, note or cover after adding a book.** *How to Stop Time* went to the
+  booklog with a note; the import brought that note back under an id of its own. The device,
+  which had not synced meanwhile, then sent the book as it knew it (with the page reached), so
+  the note lost its link to the post, and the next run added the booklog's edition and note a
+  second time and put the same cover up again as `how-to-stop-time-2.jpg`. A published read
+  now keeps its id when it is imported, and a picture one of the book's posts already has is
+  named again rather than filed twice. *How to Stop Time* was put right on the server.
+
 ## 2.49.12 · 2026-12-06
 
 Two follow-ups from the same outside review.

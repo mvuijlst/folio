@@ -341,6 +341,13 @@ def plan_book(repo, data, group, taken, now):
 
     def file_picture(picture, slug, day):
         """A picture ((bytes, '.jpg')) filed in the booklog's media folder. → its address there"""
+        # The same picture as one of the book's posts has already (a device's copy from before
+        # it was published still names it as the app's own) is named again, not filed twice.
+        for post in group:
+            cover = str(post.get('cover') or '')
+            there = Path(repo, 'media', cover.lstrip('/'))
+            if cover.startswith('/wp-content/') and there.is_file() and there.read_bytes() == picture[0]:
+                return cover
         folder = f'wp-content/uploads/{str(day)[:4]}/{str(day)[5:7]}'
         # Unique whatever the case: the old covers are named Bone.jpg, and a bone.jpg beside it
         # can't be checked out on Windows or a Mac (the same file there).

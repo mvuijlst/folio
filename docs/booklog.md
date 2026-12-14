@@ -72,7 +72,7 @@ venv/bin/python manage.py sync_boeken --user NAME             # fetch, publish, 
 | a book is combined with another, or an edition with reads is made a book of its own | the posts are regrouped (*Samengevoegd: …*, *Gesplitst: …*): the earliest post the first read, the others rereads of it; a group that loses its first post gets the earliest left as its first. Of two posts waiting to be read, the book's own stays |
 | the main edition changes (*I'm reading this one*) | the post of the read not done yet gets that edition's facts |
 | categories or tags change | `categories` and `tags` on every read's post that has any, and the latest's; a new tag gets its page, and a category the booklog doesn't have is refused |
-| the cover is replaced | the picture goes into `media/` and the post points at it (named apart from the covers there whatever the case: `bone-2.jpg` beside an old `Bone.jpg`) |
+| the cover is replaced | the picture goes into `media/` and the post points at it (named apart from the covers there whatever the case: `bone-2.jpg` beside an old `Bone.jpg`); the same picture as one of the book's posts already has is named again, not put up a second time |
 | a tag is merged, removed or given another Dutch name (Settings → *Words*) | one commit, *Woorden uit Folio*, once no post has the old tag: a merged tag's page goes and its address leads to the other, a removed tag loses its page, a renamed one gets the new title |
 
 - **Only what changed is written.** Posts are edited line by line, as boeggn did, never
@@ -88,6 +88,10 @@ venv/bin/python manage.py sync_boeken --user NAME             # fetch, publish, 
 - **Never over a newer change.** A run reads the books, publishes, then stores what it did
   (`save_row` in shelf/publish.py). A book saved in the app meanwhile is not overwritten: what
   publishing did is laid over the newer copy, which waits for the next run.
+- **A read keeps its id.** When the import brings back the post of a read published from the
+  app, the read keeps the id it had in the app. A device that changed the book before it heard
+  it was published sends it back as it knew it; the server finds the read again by that id and
+  keeps its link to the post, so the next import makes no second edition or read of it.
 - **Not yet:** a review without a reading date on a book that is already read stays in the app.
 
 ## Adding a book to the booklog

@@ -249,7 +249,7 @@ class PublishTests(BooklogCase):
         self.import_booklog()
         book = self.flat('katabasis')
         self.assertEqual(list(book['lists']), ['read'])
-        self.assertEqual([(r['id'], r['date'], r['rating']) for r in book['reviews']], [('boeken-katabasis', '2026-11-10', 8)])
+        self.assertEqual([(r['id'], r['date'], r['rating']) for r in book['reviews']], [('r1', '2026-11-10', 8)])   # its own id still
         self.assertFalse(publish.is_pending(book))
 
     def test_another_review_of_a_read_book_is_a_reread(self):
@@ -686,6 +686,52 @@ class AddToBooklogTests(BooklogCase):
         self.assertEqual(works.edition_of(data, 'e1')['people'], [{'name': 'Frank Herbert', 'role': ''}])
         self.assertEqual(self.publish()[0]['published'], 0)
 
+    def test_a_book_being_read_with_a_note_keeps_one_edition_and_one_note(self):
+        # How to Stop Time, 2026-12-14: one edition, no main, a note without a date.
+        row = self.scan(lists={'reading': {'at': '2026-11-05T10:00:00.000Z'}}, pagesRead=40,
+                        reviews=[{'id': 'n1', 'date': '', 'rating': None, 'text': 'A man who ages slowly.'}])
+        row.data = {k: v for k, v in row.data.items() if k != 'main'}
+        row.save()
+        self.publish()
+        self.import_booklog()
+        data = Book.objects.get(uid='s1').data
+        self.assertEqual([e['id'] for e in data['editions']], ['e1'])
+        self.assertEqual([r['id'] for r in data['reviews']], ['n1'])
+        self.assertEqual(self.publish()[0]['published'], 0)
+
+    def test_a_device_copy_from_before_publishing_makes_no_second_edition_note_or_cover(self):
+        # How to Stop Time, 2026-12-14: published and imported back, then the device (which had
+        # not synced meanwhile) sent the book as it knew it, with the page it had got to.
+        web = Path(self.tmp.name, 'covers', 'web')
+        web.mkdir(parents=True)
+        (web / 'abc.jpg').write_bytes(png(300, 450))
+        row = self.scan(lists={'reading': {'at': '2026-11-05T10:00:00.000Z'}}, pagesRead=40,
+                        cover='covers/web/abc-320.webp', coverFull='covers/web/abc.jpg',
+                        reviews=[{'id': 'n1', 'date': '', 'rating': None, 'text': 'A man who ages slowly.'}])
+        row.data = {k: v for k, v in row.data.items() if k != 'main'}
+        row.save()
+        device = copy.deepcopy(Book.objects.get(uid='s1').data)
+        self.publish()
+        self.import_booklog()
+
+        device['pagesRead'] = 185
+        self.client.force_login(self.user)
+        res = self.client.post('/api/sync', json.dumps({'schema': 3, 'since': None, 'changes': [
+            {'id': 's1', 'modified': timezone.now().isoformat(), 'deleted': False, 'book': device}]}), content_type='application/json')
+        self.assertEqual(res.status_code, 200, res.content)
+        Book.objects.filter(uid='s1').update(modified=timezone.now() - timedelta(hours=1))
+        self.publish()
+        self.import_booklog()
+
+        data = Book.objects.get(uid='s1').data
+        self.assertEqual([e['id'] for e in data['editions']], ['e1'])
+        self.assertEqual([r['id'] for r in data['reviews']], ['n1'])
+        self.assertIn('pagesRead: 185\n', self.post('children-of-dune'))
+        self.assertIn('cover: "/wp-content/uploads/', self.post('children-of-dune'))
+        pictures = list((self.repo / 'media').rglob('children-of-dune*'))
+        self.assertEqual([p.name for p in pictures], ['children-of-dune.jpg'])   # not put up a second time
+        self.assertEqual(self.publish()[0]['published'], 0)
+
     def test_a_read_book_is_added_with_its_review_and_cover(self):
         own = Path(self.tmp.name, 'covers', 'own')
         own.mkdir(parents=True)
@@ -1003,5 +1049,5 @@ class DropAndFinishTests(BooklogCase):
         self.assertTrue(post.endswith('---\nWorth the descent.\n'))
         self.import_booklog()
         self.assertEqual([(r['id'], r['rating'], r['text']) for r in self.book('katabasis').data['reviews']],
-                         [('boeken-katabasis', 8, 'Worth the descent.')])
+                         [('r9', 8, 'Worth the descent.')])
         self.assertEqual(self.publish()[0]['published'], 0)
