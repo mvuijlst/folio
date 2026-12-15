@@ -17,7 +17,7 @@ import * as N from './national.js';
 import * as S from './site.js';
 import * as Sync from './sync.js';
 
-const APP_VERSION = '2.49.13'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.50.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 

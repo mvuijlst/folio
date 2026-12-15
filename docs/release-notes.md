@@ -12,6 +12,15 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.50.0 · 2026-12-15
+
+- **Page counts by title.** `manage.py pages_by_title` proposes page counts for editions without
+  an ISBN, which the ISBN lookups can't reach: a comic gets the count its series' albums share
+  (Jommeke 48), anything else is looked up by title and writer at the KB, Hardcover and Open
+  Library. The proposals go to a list to check, and only what is ticked is filled in. See
+  [server.md](server.md#filling-in-what-a-shelf-lacks). On the same day `fill_pages` filled 52
+  editions by ISBN on the live shelf.
+
 ## 2.49.13 · 2026-12-14
 
 - **No second edition, note or cover after adding a book.** *How to Stop Time* went to the

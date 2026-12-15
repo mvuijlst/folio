@@ -341,6 +341,18 @@ edition's own (`--no-median` leaves those empty). A page count already said is n
 the server (`POST /api/pages`) after a scan the catalogues gave no pages for, then the Open Library
 median itself; the server's own lookup of an ISBN does the same.
 
+`manage.py pages_by_title --user NAME --out FILE` proposes page counts for the editions
+`fill_pages` can't reach, those without an ISBN-13 (`shelf/titlepages.py`). A comic whose series
+has at least 3 albums with a page count, 80% of them the same, gets that count, without asking
+anyone. Other editions are looked up by title and writer: the KB for a Dutch-language one (exact
+title, the printing nearest the edition's year), Hardcover's book search, and Open Library (the
+median of the work's editions in the edition's language, else of all its editions). A hit counts
+only when the title (without subtitle) and a writer's surname are the edition's. The proposals go
+to a CSV list and nothing on the shelf changes; a row is ticked (`keep` = x) already when the
+count comes from the series or two places agree within 10%. Tick, untick or correct the list,
+then `--apply FILE` fills in the ticked rows (only editions still without pages; `--write` as
+above; books on the booklog included).
+
 `manage.py fill_original --user NAME` gives books the language they were first written in and
 their original title (`originalLanguage`, `originalTitle`), from Wikidata (through each book's
 Open Library work) and Open Library's record of an ISBN; `--assistant` also asks the assistant,
