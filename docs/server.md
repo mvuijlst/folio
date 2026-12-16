@@ -42,6 +42,12 @@ and [Filling in what a shelf lacks](#filling-in-what-a-shelf-lacks)), and for th
 `/api/suggest`, `/api/translate`, `/api/categories`, `/api/tag-merges` and `/api/original`) plus
 the Django admin at `/admin/`, where accounts are made. There is no public sign-up.
 
+`/api/suggest` also takes what is shared to the app. It fetches the shared page (over https, from
+the public internet only): a Goodreads book page is read for the edition it shows, from the data
+the page is drawn from, and other pages are searched for an ISBN; an Audible link is asked of
+Audible's catalogue. So the server must be able to reach `www.goodreads.com`, besides Open
+Library, the national catalogues and the assistant (see [using.md](using.md#sharing-to-the-app)).
+
 ```bash
 cd server
 python -m venv venv && venv/bin/pip install -r requirements.txt

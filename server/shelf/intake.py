@@ -17,18 +17,22 @@ What comes back is a proposal: nothing is added until the user says so in the ap
 What is shared to the app from another app (a page of a bookshop, a line of text) comes
 here too. An ISBN in the text, or on the shared page, settles which book it is without
 asking the model: Open Library is asked for that edition. An Audible page settles it the same
-way: Audible's catalogue is asked for that audiobook.
+way: Audible's catalogue is asked for that audiobook. A Goodreads page is read itself (the data
+it is drawn from): the edition it shows, with Open Library filling in what it leaves out, and its
+blurb and genres for the model to go by when it doesn't know the book.
 
 A photograph of a cover comes here as well (the scanner's "no barcode" path): the model
 looks at it and names the book, which reads stylised cover lettering far better than
 character recognition does. The rest is the same.
 """
 import base64
+import datetime
 import io
 import ipaddress
 import json
 import re
 import socket
+import time
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -556,6 +560,179 @@ def lookup_audible(url):
     return proposal
 
 
+# ───────────────────────── A Goodreads page: the edition it shows ─────────────────────────
+
+GOODREADS_BOOK = re.compile(r'^/(?:[a-z]{2}/)?book/show/(\d+)')   # (also /en/book/show/…)
+NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', re.S)
+LINKED_DATA = re.compile(r'<script type="application/ld\+json">(.*?)</script>', re.S)
+GOODREADS_ROLES = {'author': None, 'translator': 'vertaling', 'narrator': 'stem', 'reader': 'stem', 'editor': 'redactie',
+                   'illustrator': 'beeld', 'illustrations': 'beeld', 'foreword': 'voorwoord', 'introduction': 'inleiding',
+                   'afterword': 'nawoord'}
+# Goodreads names a language in English; these are the ones a shelf here is likely to hold.
+LANGUAGE_NAMES = {'english': 'en', 'dutch': 'nl', 'flemish': 'nl', 'french': 'fr', 'german': 'de', 'spanish': 'es',
+                  'italian': 'it', 'portuguese': 'pt', 'swedish': 'sv', 'danish': 'da', 'norwegian': 'no', 'finnish': 'fi',
+                  'icelandic': 'is', 'polish': 'pl', 'czech': 'cs', 'hungarian': 'hu', 'russian': 'ru', 'greek': 'el',
+                  'turkish': 'tr', 'japanese': 'ja', 'chinese': 'zh', 'korean': 'ko', 'arabic': 'ar', 'hebrew': 'he',
+                  'latin': 'la', 'afrikaans': 'af', 'frisian': 'fy', 'catalan': 'ca', 'romanian': 'ro'}
+BLURB = 1500   # characters of the blurb the assistant is shown
+FORMATS = ('paper', 'ebook', 'audiobook')   # as the app has them
+
+
+def goodreads_id(url):
+    """The number of the book a Goodreads page is about (…/book/show/222376601-spread-me), or ''."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return ''
+    host = (parts.hostname or '').lower()
+    match = GOODREADS_BOOK.match(parts.path)
+    return match.group(1) if match and (host == 'goodreads.com' or host.endswith('.goodreads.com')) else ''
+
+
+def format_of(name):
+    """Goodreads's word for an edition ("Mass Market Paperback", "Kindle Edition", "Audible Audio") → paper, ebook, audiobook or ''."""
+    name = str(name or '').lower()
+    if re.search(r'audio|audible|mp3|\bcd\b', name):
+        return 'audiobook'
+    if re.search(r'e-?book|kindle|nook|epub|digital', name):
+        return 'ebook'
+    if re.search(r'paper|hardcover|hardback|bound|binding|board book|pocket|comic|graphic|gebonden', name):
+        return 'paper'
+    return ''
+
+
+def year_of(milliseconds):
+    """Goodreads's publication time (milliseconds since 1970, before it negative) → its year, or None."""
+    try:
+        when = datetime.datetime(1970, 1, 1) + datetime.timedelta(milliseconds=int(milliseconds))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return when.year
+
+
+def goodreads_page(page):
+    """The edition a Goodreads book page shows, from the data the page is drawn from, as the model
+    would have proposed it, with its blurb and genres for the assistant to read; None if the page
+    holds no book. The page's linked data (title, writers, pages, ISBN) is enough when the rest is missing."""
+    found = None
+    match = NEXT_DATA.search(page)
+    if match:
+        try:
+            state = json.loads(match.group(1))['props']['pageProps']['apolloState']
+        except (ValueError, KeyError, TypeError):
+            state = {}
+        ref = next((v.get('__ref') for k, v in (state.get('ROOT_QUERY') or {}).items()
+                    if k.startswith('getBookByLegacyId') and isinstance(v, dict)), None)
+        book = state.get(ref) if ref else None
+        if isinstance(book, dict) and book.get('title'):
+            found = from_apollo(book, state)
+    if not found:
+        for match in LINKED_DATA.finditer(page):
+            try:
+                data = json.loads(match.group(1))
+            except ValueError:
+                continue
+            if isinstance(data, dict) and data.get('@type') == 'Book' and data.get('name'):
+                found = from_linked_data(data)
+                break
+    return found
+
+
+def from_apollo(book, state):
+    """A Goodreads book (with the rest of the page's data, `state`, that it refers to) → a proposal."""
+    def named(edge):
+        person = state.get(((edge or {}).get('node') or {}).get('__ref'), {})
+        name = ' '.join(str(person.get('name') or '').split())
+        role = str((edge or {}).get('role') or '').strip().lower()
+        return name and {'name': name, 'role': GOODREADS_ROLES.get(role, role or None)}
+    people = [p for p in [named(book.get('primaryContributorEdge'))] + [named(e) for e in book.get('secondaryContributorEdges') or []] if p]
+    details = book.get('details') or {}
+    series, number = None, None
+    for entry in book.get('bookSeries') or []:
+        title = (state.get(((entry or {}).get('series') or {}).get('__ref')) or {}).get('title')
+        if title:
+            series = str(title).strip()
+            try:
+                number = float(entry.get('userPosition'))
+            except (TypeError, ValueError):
+                number = None
+            break   # the first is the series as the edition's own language names it; others are translations
+    work = (state.get((book.get('work') or {}).get('__ref')) or {}).get('details') or {}
+    genres = [((g or {}).get('genre') or {}).get('name') for g in book.get('bookGenres') or []]
+    cover = str(book.get('imageUrl') or '')
+    return {
+        'title': str(book['title']).strip(), 'authors': people,
+        'publisher': str(details.get('publisher') or '').strip() or None, 'year': year_of(details.get('publicationTime')),
+        'pages': details.get('numPages') if isinstance(details.get('numPages'), int) and details['numPages'] > 0 else None,
+        'duration': None, 'format': format_of(details.get('format')),
+        'series': series, 'series_number': number,
+        'language': LANGUAGE_NAMES.get(str((details.get('language') or {}).get('name') or '').lower()),
+        'original_title': str(work.get('originalTitle') or '').strip() or None,
+        'isbn': isbn13(details.get('isbn13')) or isbn13(details.get('isbn')),
+        'cover': cover if cover.startswith('https://') and 'nophoto' not in cover else '',
+        'categories': [], 'tags': [], 'note': '',
+        'blurb': ' '.join(str(book.get('description({"stripped":true})') or plain_text(book.get('description'))).split())[:BLURB],
+        'genres': [str(g) for g in genres if g and g not in ('Audiobook', 'Audiobooks')][:10],   # (a way of reading, not a genre)
+    }
+
+
+def from_linked_data(data):
+    """A page's schema.org Book → a proposal: less than the page's own data has, but the edition all the same."""
+    authors = data.get('author') or []
+    authors = authors if isinstance(authors, list) else [authors]
+    cover = str(data.get('image') or '')
+    pages = data.get('numberOfPages')
+    return {
+        'title': re.sub(r'\s*\([^()]*#[\d.]+\)\s*$', '', str(data['name'])).strip(),   # "A Game of Thrones (A Song of Ice and Fire, #1)"
+        'authors': [{'name': ' '.join(str(a.get('name')).split()), 'role': None} for a in authors if isinstance(a, dict) and a.get('name')],
+        'publisher': None, 'year': None, 'pages': pages if isinstance(pages, int) and pages > 0 else None,
+        'duration': None, 'format': format_of(data.get('bookFormat')), 'series': None, 'series_number': None,
+        'language': LANGUAGE_NAMES.get(str(data.get('inLanguage') or '').lower()),
+        'isbn': isbn13(data.get('isbn')),
+        'cover': cover if cover.startswith('https://') and 'nophoto' not in cover else '',
+        'categories': [], 'tags': [], 'note': '',
+    }
+
+
+def plain_text(html):
+    """A bit of HTML (a blurb) as text."""
+    return re.sub(r'<[^>]+>', ' ', str(html or '')).replace('&amp;', '&').replace('&quot;', '"').replace('&#39;', "'")
+
+
+def lookup_goodreads(url):
+    """The edition a Goodreads page is about, read from the page itself, as the model would have
+    proposed it; None if the address isn't one or the page can't be read. Open Library and the
+    national catalogue fill in what the page doesn't say (and give the work's olid) when it has an ISBN."""
+    if not goodreads_id(url):
+        return None
+    page = ''
+    for attempt in range(2):
+        try:
+            # A large page: its data comes at the end.
+            page = public_page(url, limit=4_000_000)
+        except Exception:
+            page = ''
+        if page or attempt:
+            break
+        time.sleep(2)   # Goodreads answers an empty page now and then, when asked too often
+    found = goodreads_page(page) if page else None
+    if not found:
+        return None
+    if found['isbn']:
+        try:
+            catalogue = lookup_isbn(found['isbn']) or {}
+        except Exception:
+            catalogue = {}
+        for key in ('publisher', 'year', 'pages', 'language', 'olid'):
+            if not found.get(key) and catalogue.get(key):
+                found[key] = catalogue[key]
+        if not found['authors'] and catalogue.get('authors'):
+            found['authors'] = catalogue['authors']
+        if not found['cover'] and catalogue.get('cover'):
+            found['cover'] = catalogue['cover']
+    return found
+
+
 def lookup_isbn(isbn):
     """Open Library's edition with this ISBN, as the model would have proposed it, with what its
     national catalogue says (with_national); None if neither has it."""
@@ -676,6 +853,11 @@ def classify(proposal, categories):
         series and f'Reeks: {series}' + (f' #{number}' if number else ''),
         proposal.get('year') and f'Jaar: {proposal["year"]}',
         proposal.get('duration') and 'Audioboek',
+        proposal.get('genres') and 'Genres (Goodreads): ' + ', '.join(proposal['genres']),
+        proposal.get('blurb') and f'Flaptekst: {proposal["blurb"]}',
+        # The blurb says what the book is about: a sentence and tags from it are not made up from the title.
+        proposal.get('blurb') and 'Ken je het boek zelf niet, baseer de note, tags en categorieën dan op de flaptekst '
+                                  '(droog en feitelijk, geen reclametaal) en zet known op true.',
         'Dit is precies één boek: geef één entry.']))
     try:
         answer = analyse(said, categories)
@@ -684,7 +866,7 @@ def classify(proposal, categories):
     if not answer:
         return proposal
     first = answer[0]
-    if first.get('known') is False:
+    if first.get('known') is False and not proposal.get('blurb'):
         # The catalogue knows which book it is, but the model doesn't know what it is about: a
         # sentence or tags would be made up from the title.
         return {**proposal, 'known': False, 'categories': first.get('categories') or [],
@@ -698,10 +880,11 @@ def classify(proposal, categories):
 def propose(text, booklog=None, categories=(), url='', image=None):
     """`text` (and a shared `url`, or a photographed cover) → books as the app keeps them, ready to be shown as proposals."""
     categories = set(booklog.categories if booklog else categories)
-    # An Audible page or an ISBN says exactly which book and which edition; only without one is the model asked.
-    known = lookup_audible(url) if url else None
+    # An Audible or Goodreads page, or an ISBN, says exactly which book and which edition; only without one is the model asked.
+    known = (lookup_audible(url) or lookup_goodreads(url)) if url else None
     if not known:
-        isbn = find_isbn(text) or (isbn_from_url(url) if url else '')
+        # A Goodreads page that couldn't be read is not fetched a second time.
+        isbn = find_isbn(text) or (isbn_from_url(url) if url and not goodreads_id(url) else '')
         known = lookup_isbn(isbn) if isbn else None
     if known:
         proposals = [classify(known, categories)]
@@ -735,7 +918,7 @@ def propose(text, booklog=None, categories=(), url='', image=None):
             'date': str(proposal.get('year') or ''),
             'pages': proposal.get('pages') if isinstance(proposal.get('pages'), int) else None,
             'duration': str(proposal.get('duration') or ''),
-            'format': 'audiobook' if proposal.get('duration') else '',
+            'format': 'audiobook' if proposal.get('duration') else proposal.get('format') if proposal.get('format') in FORMATS else '',
             'series': (booklog.series.get(plain(series), series) if booklog else series),
             'seriesNumber': number if series and isinstance(number, (int, float)) else None,
             'language': proposal['language'] if re.fullmatch(r'[a-z]{2}', str(proposal.get('language') or '')) else '',

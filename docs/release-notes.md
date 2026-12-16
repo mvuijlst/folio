@@ -12,6 +12,18 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.51.0 · 2026-12-16
+
+- **A book shared from Goodreads is the book on that page.** Sharing *Spread Me* from Goodreads
+  gave the assistant its title and a line of the share text, and what came back often lacked
+  the cover, the publisher or the page count that Goodreads shows, because the book is newer
+  than Open Library's record of it or the assistant's knowledge. The server now reads the
+  Goodreads page itself: title, writers, translator and narrator, publisher, year, pages,
+  format, language, series, ISBN and cover, with Open Library and the national catalogue
+  filling the gaps. The assistant still adds categories, tags and the sentence, and is shown
+  the page's blurb and genres, so a book it doesn't know gets them too, from the blurb. See
+  [using.md](using.md#sharing-to-the-app).
+
 ## 2.50.0 · 2026-12-15
 
 - **Page counts by title.** `manage.py pages_by_title` proposes page counts for editions without

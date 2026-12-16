@@ -26,7 +26,8 @@ has not.
   shop barcode work too), photograph the cover, describe the book in a few words, share a page
   to it from another app (a bookshop, Goodreads, Audible), type an ISBN, or fill it in by hand.
   Books are looked up in Open Library and Google Books, a Dutch, Flemish or French ISBN also in
-  the national library (KB, BnF), an Audible link in Audible's catalogue; where the server has
+  the national library (KB, BnF), an Audible link in Audible's catalogue, a Goodreads link from
+  the Goodreads page itself (publisher, pages, series, cover); where the server has
   an assistant (a language model), it reads photographed covers and descriptions.
 - **Lists.** *To read*, *Reading*, *Read* and *Did not finish* are built in, with progress in
   pages, time left or a percentage. Any other lists you like (*Library*, *Lent out*, a

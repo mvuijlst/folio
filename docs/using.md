@@ -565,7 +565,17 @@ Installed, the app is in the phone's share menu:
   assistant, where there is one, adds categories, tags and the one sentence, as it does for a
   book found by its ISBN. Each Audible store has its own numbers, so the link's own store is
   asked first and then the American one (audible.nl is the German store).
-- **Anything else** (a bookshop's page, a Goodreads link, a line of text) is looked up and
+- **A Goodreads page** (from the Goodreads app's share menu, or its address pasted into
+  *Describe it*) is the edition that page shows: the server reads the page itself, not the
+  assistant, and takes its title, writers and the others who made it (a translator as
+  `vertaling`, a narrator as `stem`), publisher, year, pages, format (paper, e-book,
+  audiobook), language, series and number, ISBN and cover. Where the page has an ISBN, Open
+  Library and the national catalogue fill in what it leaves out (and give the work's Open
+  Library number). The assistant then adds categories, tags and the one sentence, and it is
+  shown the page's blurb and genres, so it can also do that for a book too new for it to know.
+  Goodreads now and then answers with an empty page; it is asked once more, and after that the
+  assistant gets the shared words as before.
+- **Anything else** (a bookshop's page, a line of text) is looked up and
   proposed for adding, like a description. An ISBN in the text or on the shared page settles
   which book and edition it is, with Open Library; the assistant then only adds categories,
   tags and the sentence. Without an ISBN the assistant is asked for the whole book. The

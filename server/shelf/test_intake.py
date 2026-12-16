@@ -209,9 +209,90 @@ class SharedTests(TestCase):
         page = '<script type="application/ld+json">{"@type": "Book", "isbn": "9780063021471"}</script>'
         with mock.patch.object(intake, 'public_page', return_value=page) as fetched, \
                 mock.patch.object(intake, 'get_json', side_effect=self.open_library):
-            res = self.ask(text='Katabasis by R.F. Kuang', url='https://www.goodreads.com/book/show/1-katabasis')
-        fetched.assert_called_once_with('https://www.goodreads.com/book/show/1-katabasis')
+            res = self.ask(text='Katabasis by R.F. Kuang', url='https://www.bol.com/nl/nl/p/katabasis/9300000200000000/')
+        fetched.assert_called_once_with('https://www.bol.com/nl/nl/p/katabasis/9300000200000000/')
         self.assertEqual(res.json()['books'][0]['isbn'], '9780063021471')
+
+    GOODREADS = (Path(__file__).resolve().parents[2] / 'tests' / 'fixtures' / 'goodreads' / 'spread-me.html').read_text(encoding='utf-8')
+    SPREAD_ME = 'https://www.goodreads.com/book/show/222376601-spread-me'
+
+    def goodreads(self, change=None):
+        """The Goodreads page of Spread Me (trimmed), its data changed by `change` if given."""
+        if not change:
+            return self.GOODREADS
+        match = intake.NEXT_DATA.search(self.GOODREADS)
+        data = json.loads(match.group(1))
+        state = data['props']['pageProps']['apolloState']
+        change(state, next(v for k, v in state.items() if k.startswith('Book:')))
+        return self.GOODREADS.replace(match.group(1), json.dumps(data))
+
+    def test_a_goodreads_page_is_read_for_the_edition_it_shows(self):
+        # As shared from Goodreads's app: its title, a line of its own, and the address.
+        with mock.patch.object(intake, 'public_page', return_value=self.goodreads()) as fetched, \
+                mock.patch.object(intake, 'get_json', side_effect=OSError('Open Library is down')), \
+                mock.patch('shelf.national.lookup', return_value=None), mock.patch('shelf.pages.one', return_value=None):
+            res = self.ask(text='Spread Me\nCheck out this book on Goodreads: Spread Me', url=self.SPREAD_ME)
+        fetched.assert_called_once_with(self.SPREAD_ME, limit=4_000_000)
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()['books'], [{
+            'title': 'Spread Me', 'author': 'Sarah Gailey', 'publisher': 'Tor Nightfire', 'date': '2025', 'pages': 197,
+            'format': 'paper', 'language': 'en', 'isbn': '9781250387332',
+            'cover': 'https://m.media-amazon.com/images/S/compressed.photo.goodreads.com/books/1737432289i/222376601.jpg'}])
+
+    def test_a_goodreads_page_gives_series_translators_and_the_original_title(self):
+        def translated(state, book):
+            book['title'] = 'De naam van de wind'
+            book['details'].update(format='Kindle Edition', language={'name': 'Dutch'}, publicationTime=-86400000 * 365, numPages=0)
+            state['Contributor:t'] = {'name': 'Jan  Vertaler'}
+            book['secondaryContributorEdges'] = [{'node': {'__ref': 'Contributor:t'}, 'role': 'Translator'}]
+            state['Series:s'] = {'title': 'De kroniek van de koning-moordenaar'}
+            book['bookSeries'] = [{'userPosition': '1', 'series': {'__ref': 'Series:s'}}]
+            next(v for k, v in state.items() if k.startswith('Work:'))['details']['originalTitle'] = 'The Name of the Wind'
+        found = intake.goodreads_page(self.goodreads(translated))
+        self.assertEqual(found['authors'], [{'name': 'Sarah Gailey', 'role': None}, {'name': 'Jan Vertaler', 'role': 'vertaling'}])
+        self.assertEqual((found['series'], found['series_number'], found['format'], found['language'], found['year'], found['pages']),
+                         ('De kroniek van de koning-moordenaar', 1.0, 'ebook', 'nl', 1969, None))
+        self.assertEqual(found['original_title'], 'The Name of the Wind')
+        self.assertTrue(found['blurb'].startswith('Spread Me is a darkly seductive tale'))
+        self.assertIn('Horror', found['genres'])
+
+    def test_a_goodreads_page_without_its_data_still_has_its_linked_data(self):
+        page = intake.NEXT_DATA.sub('', self.GOODREADS)
+        found = intake.goodreads_page(page)
+        self.assertEqual((found['title'], found['authors'], found['pages'], found['isbn'], found['format']),
+                         ('Spread Me', [{'name': 'Sarah Gailey', 'role': None}], 197, '9781250387332', 'paper'))
+        self.assertIsNone(intake.goodreads_page('<html>Just a moment…</html>'))
+
+    def test_open_library_fills_in_what_goodreads_does_not_say(self):
+        def bare(state, book):
+            book['details'].update(publisher=None, numPages=None)
+        with mock.patch.object(intake, 'public_page', return_value=self.goodreads(bare)), \
+                mock.patch.object(intake, 'get_json', side_effect=self.open_library), mock.patch('shelf.national.lookup', return_value=None):
+            book = self.ask(url=self.SPREAD_ME).json()['books'][0]
+        self.assertEqual((book['title'], book['publisher'], book['pages'], book['olid']), ('Spread Me', 'Harper Voyager', 560, 'OL42397860W'))
+
+    def test_a_goodreads_page_that_cannot_be_read_is_asked_once_more_then_left(self):
+        with mock.patch.object(intake, 'public_page', return_value='') as fetched, mock.patch.object(intake.time, 'sleep'):
+            res = self.ask(text='Spread Me', url=self.SPREAD_ME)
+        self.assertEqual(fetched.call_count, 2)   # not a third time to look for an ISBN
+        self.assertEqual(res.status_code, 503)    # and then it is the model's (none here)
+        self.assertEqual(intake.goodreads_id('https://evilgoodreads.com/book/show/1'), '')
+        self.assertEqual(intake.goodreads_id('https://www.goodreads.com/en/book/show/1'), '1')
+        self.assertEqual(intake.goodreads_id('https://m.goodreads.com/book/show/5.Title?from_search=true'), '5')
+
+    @override_settings(OPENAI_API_KEY='test-key', OPENAI_MODEL='test-model')
+    def test_the_assistant_reads_the_blurb_of_a_book_it_does_not_know(self):
+        says = {**PIRANESI, 'known': False, 'categories': [], 'tags': ['body-horror'], 'note': 'Een onderzoeksteam vindt iets in het zand.'}
+        with mock.patch.object(intake, 'public_page', return_value=self.goodreads()), \
+                mock.patch.object(intake, 'get_json', return_value={}), mock.patch('shelf.national.lookup', return_value=None), \
+                mock.patch('shelf.pages.one', return_value=None), \
+                mock.patch.object(intake, 'post_json', return_value=model_says(says)) as model:
+            book = self.ask(url=self.SPREAD_ME).json()['books'][0]
+        question = model.call_args[0][1]['messages'][1]['content']
+        self.assertIn('Flaptekst: Spread Me is a darkly seductive tale', question)
+        self.assertIn('Genres (Goodreads): Horror, Science Fiction', question)
+        self.assertNotIn('Audiobook', question)
+        self.assertEqual((book['tags'], book['note'], book.get('unknown')), (['body-horror'], 'Een onderzoeksteam vindt iets in het zand.', None))
 
     def test_an_amazon_address_names_the_book_itself(self):
         with mock.patch.object(intake, 'public_page') as fetched:
