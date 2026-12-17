@@ -18,7 +18,8 @@ Without an account everything stays on the phone. With one (settings → *Accoun
 and its lists are also kept on the server and can be opened on any other device by signing in
 there. Changes sync a moment after you make them, when the app comes back to the foreground,
 and when you're back online; if two devices change the same book or the same list, the newest
-change wins. *Sign out & clear* removes the shelf from that device only.
+change wins, and the device whose change lost keeps its own copy aside until you choose (sync.js
+`overruled`, app.js `keepAside`). *Sign out & clear* removes the shelf from that device only.
 
 "Newest" is a record's `modified`, which only a device sets, when you change something. The
 server's own jobs (the booklog import, covers, the series check, the hand-run commands) keep it

@@ -74,6 +74,16 @@ on, and for the three reading lists a dot each: the blue of the book's left-hand
 Corners are barely rounded, and only the one main button of a screen is filled. *Add a book*
 alone has a gradient: the mint to blue of the book's left-hand pages.
 
+## Changes that lose
+
+Sync keeps the copy with the later `modified`. A change made on this device that the server's
+answer overrules (it answers a stale change with its newer copy, or brings a later one while
+this one waits) is named by `overruled` in sync.js before `acknowledge` stops it waiting, and
+app.js `keepAside` keeps the device's copy in `syncAside` until it is used or let go. Anything
+that replaces a record on the device goes through that, so nothing typed is lost without a
+word; what a sign-in only offers (`sync.quiet`) is the exception. tests/sync.test.mjs and the
+journey test hold it.
+
 ## Server jobs that change records
 
 A management command or timer that changes a book, list or term stores it with

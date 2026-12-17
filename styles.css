@@ -945,6 +945,11 @@ div.list-name { cursor: default; }
 .account-line strong { font-weight: 600; }
 .account-status { margin: 4px 0 14px; }
 .account-status.is-error { color: var(--danger); }
+.aside-list { list-style: none; padding: 0; margin: 6px 0 0; }
+.aside-row { margin: 10px 0 0; }
+.aside-row p { margin: 0 0 8px; }
+.aside-row strong { color: var(--text); font-weight: 600; }
+.aside-note .sheet-note { margin-top: 0; }
 .account-form .field-error { margin-top: -2px; }
 
 /* Candidate list */

@@ -778,6 +778,10 @@ rename them.
   date under Settings, and updates itself the next time it is opened.
   *Synced* means the server kept every change: one it refuses (a book too large, above 300 kB)
   stays waiting on the device and is named under *Account*, and *Sign out & clear* waits for it.
+  When two devices change the same book, list or series, the later change wins, but nothing you
+  changed is dropped without a word: the device whose change lost keeps its copy aside and says
+  so. The book's page (and *Account*, for all of them) says what yours differs in, with *Use
+  mine* and *Keep the newer one*; *Sign out & clear* waits until you have chosen.
   Signing out tells you if the server couldn't be reached or the device couldn't be emptied,
   with *Try again*.
   Back it up now and then to keep a copy of your own ([Backup and restore](#backup-and-restore)). Once there is a shelf, Folio asks the browser

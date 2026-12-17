@@ -225,3 +225,74 @@ test('signed out while a batch was out: nothing more is done', async () => {
   assert.deepEqual(Object.keys(dev.state.dirty), ['a']);
   assert.equal(dev.state.cursor, null);
 });
+
+// Spread Me, 2026-12-17: an edit saved here, sent after another copy with a later `modified`
+// reached the server, was answered with that copy and silently replaced. It is named now, so
+// the app keeps it aside (app.js keepAside) before the server's copy takes its place.
+const T1 = '2026-12-17T14:49:30.000Z', T2 = '2026-12-17T14:49:34.707Z';
+function answering(changes) {
+  return async (body) => ({ cursor: '2026-12-17T14:51:00Z', refused: { books: [], lists: [], terms: [] }, changes, lists: [], terms: [] });
+}
+function watching(dev, send) {
+  const seen = {};
+  const apply = (key) => async (changes, lost) => { seen[key] = [...(lost || [])]; for (const c of changes) dev.kept[key].set(c.id, c); };
+  return { seen, io: { rows: dev.rows, send, signedIn: () => true, apply: { book: apply('book'), list: apply('list'), term: apply('term') }, answered: () => {} } };
+}
+
+test('a change the server answers with a later copy of is named as overruled', async () => {
+  const dev = device([book('spread', { modified: T1, reviews: [{ id: 'r', text: 'mine', rating: 9 }] })]);
+  const { seen, io: x } = watching(dev, answering([{ id: 'spread', modified: T2, deleted: false, book: book('spread', { modified: T2 }) }]));
+  await Sync.syncRounds(dev.state, x);
+  assert.deepEqual(seen.book, ['spread']);
+  assert.deepEqual(dev.state.dirty, {}, 'it stops waiting: the app has kept it aside');
+});
+
+test('a deletion from another device, later, overrules a change made here', async () => {
+  const dev = device([book('gone', { modified: T1 })]);
+  const { seen, io: x } = watching(dev, answering([{ id: 'gone', modified: T2, deleted: true, book: null }]));
+  await Sync.syncRounds(dev.state, x);
+  assert.deepEqual(seen.book, ['gone']);
+});
+
+test('the server’s own copy of what was sent, and older copies, overrule nothing', async () => {
+  const dev = device([book('a', { modified: T2 }), book('b', { modified: T2 })]);
+  const { seen, io: x } = watching(dev, answering([
+    { id: 'a', modified: T2, deleted: false, book: book('a', { modified: T2, url: 'kept by the server' }) },   // as kept (publishing's links)
+    { id: 'b', modified: T1, deleted: false, book: book('b', { modified: T1 }) },
+    { id: 'c', modified: T2, deleted: false, book: book('c', { modified: T2 }) },                               // not changed here
+  ]));
+  await Sync.syncRounds(dev.state, x);
+  assert.deepEqual(seen.book, []);
+});
+
+test('a change made here while the batch was out, newer than the answer, is not overruled', async () => {
+  const dev = device([book('busy', { modified: T1 })]);
+  const later = '2026-12-17T14:50:00.000Z';
+  const { seen, io: x } = watching(dev, async (body) => {
+    dev.state.dirty.busy = later;   // typed again while the batch was out
+    return answering([{ id: 'busy', modified: T2, deleted: false, book: book('busy', { modified: T2 }) }])(body);
+  });
+  await Sync.syncRounds(dev.state, x);
+  assert.deepEqual(seen.book, []);
+  assert.equal(dev.state.dirty.busy, later, 'it goes up next');
+});
+
+test('what a sign-in only offers to fill the server is replaced quietly', async () => {
+  const dev = device([book('old', { modified: T1 }), book('edited', { modified: T1 })]);
+  dev.state.quiet = { book: { old: T1 } };
+  const { seen, io: x } = watching(dev, answering([
+    { id: 'old', modified: T2, deleted: false, book: book('old', { modified: T2 }) },
+    { id: 'edited', modified: T2, deleted: false, book: book('edited', { modified: T2 }) },
+  ]));
+  await Sync.syncRounds(dev.state, x);
+  assert.deepEqual(seen.book, ['edited']);
+});
+
+test('lists and terms are watched the same way', async () => {
+  const dev = device([], { lists: [{ id: 'l', name: 'Mine', modified: T1 }], terms: [{ id: 't', value: 'x', modified: T1 }] });
+  const send = async () => ({ cursor: 'c', refused: {}, changes: [],
+    lists: [{ id: 'l', modified: T2, deleted: false, list: { name: 'Theirs' } }], terms: [{ id: 't', modified: T2, deleted: false, term: { value: 'y' } }] });
+  const { seen, io: x } = watching(dev, send);
+  await Sync.syncRounds(dev.state, x);
+  assert.deepEqual([seen.list, seen.term], [['l'], ['t']]);
+});

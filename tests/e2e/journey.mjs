@@ -1,6 +1,7 @@
 // A reader's whole journey, end to end, in a real browser against a real sync server:
 // signed in, an ISBN typed while offline, the app reloaded while still offline, the
-// connection back, and the book on a second device. It covers what the unit suites can't:
+// connection back, and the book on a second device; a review written offline that another
+// device's later change overrules, kept aside and taken back. It covers what the unit suites can't:
 // the page, the device's storage, the service worker and the server working together.
 //
 //   node tests/e2e/journey.mjs
@@ -262,14 +263,47 @@ try {
   await b.see(TITLE);
   log('B signed in: the book is there');
 
-  // B deletes the book for good, and A's storage fails the first time it deletes it. Retried
-  // without a reload, the deletion must reach A's disk; reloaded, the book must stay gone.
   const ids = () => a.eval(`new Promise((ok, fail) => { const q = indexedDB.open('bookscan'); q.onerror = () => fail(q.error);
     q.onsuccess = () => { const r = q.result.transaction('books').objectStore('books').getAllKeys(); r.onsuccess = () => ok(r.result); }; })`);
   const [id] = await ids();
+  const csrf = `decodeURIComponent(document.cookie.match(/csrftoken=([^;]+)/)[1])`;
+  const onServer = () => b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ${csrf} },
+    body: JSON.stringify({ schema: 3, since: null, changes: [], lists: [], terms: [] }) }).then((r) => r.json())
+    .then((r) => r.changes.find((c) => c.id === ${JSON.stringify(id)}))`);
+
+  // Spread Me, 2026-12-17: A writes a review offline; B changes the same book later and gets there
+  // first. Back online, A's review must not just vanish: it is kept aside, and Use mine brings it back.
+  await a.setOffline(true);
+  await a.click('.book-title', TITLE);
+  await a.click('button', 'Add review');
+  await a.type('textarea[name="text"]', 'Words typed on A.');
+  await a.click('button[type="submit"]', 'Save');
+  await sleep(600);
+  const later = await onServer();
+  await b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ${csrf} },
+    body: JSON.stringify({ schema: 3, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date(Date.now() + 5000).toISOString(), deleted: false,
+      book: { ...${JSON.stringify('PLACEHOLDER')} } }], lists: [], terms: [] }) })`.replace(`{ ...${JSON.stringify('PLACEHOLDER')} }`, JSON.stringify({ ...later.book, tags: ['changed-on-b'] })));
+  await a.setOffline(false);
+  await a.see('What you changed here is kept aside');
+  if ((await a.text()).includes('Words typed on A.')) throw new Error('[A] B’s later copy should be shown first');
+  log('A: B’s later change is shown, A’s review kept aside');
+  await a.click('button', 'Use mine');
+  await a.see('Words typed on A.');
+  await until('[A] its own version to reach the server', async () => ((await onServer())?.book.reviews || []).some((r) => r.text === 'Words typed on A.'));
+  if ((await a.eval(`localStorage.getItem('bookscan.syncAside')`)) !== '[]') throw new Error('[A] the copy aside should be gone once used');
+  log('A: Use mine brought the review back, and it reached the server');
+  await until('[A] the page to close', async () => {
+    if (!(await a.text()).includes('Words typed on A.')) return true;
+    await a.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await sleep(400);
+    return false;
+  });
+
+  // B deletes the book for good, and A's storage fails the first time it deletes it. Retried
+  // without a reload, the deletion must reach A's disk; reloaded, the book must stay gone.
   await b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json',
     'X-CSRFToken': decodeURIComponent(document.cookie.match(/csrftoken=([^;]+)/)[1]) },
-    body: JSON.stringify({ schema: 3, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date().toISOString(), deleted: true, book: null }], lists: [], terms: [] }) })
+    body: JSON.stringify({ schema: 3, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date(Date.now() + 10000).toISOString(), deleted: true, book: null }], lists: [], terms: [] }) })
     .then((r) => { if (!r.ok) throw new Error('B could not delete: ' + r.status); })`);
   await a.eval(`(() => {
     const del = IDBObjectStore.prototype.delete;

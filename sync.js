@@ -12,6 +12,9 @@
 //   a run broken off halfway goes on where it stopped.
 // - A cursor (what the device has of the server's changes) moves only once what came with it
 //   has been applied: `apply` throwing stops the run with that cursor where it was.
+// - A change made here that the server's answer overrules (another device changed the record
+//   later, so the newer copy wins) is never just dropped: `overruled` names it before the
+//   record is replaced, and the app keeps its copy aside for you to take back (app.js keepAside).
 
 export const BATCH = 500;                  // changes sent at once
 export const BATCH_BYTES = 4 * 1024 * 1024;  // and about this much
@@ -83,6 +86,24 @@ export function noteRefused(state, run, res, sent) {
   state.refused = next;
 }
 
+/**
+ * Which of this device's changes the server's answer overrules: a record waiting here (sent in
+ * this batch or changed meanwhile) that comes back with a later `modified` (changed or deleted):
+ * another device changed it after. Asked before `acknowledge`, which stops a sent change waiting
+ * whether the server kept it or answered with its newer copy. Ids in `quiet` (offered only to
+ * fill a new sign-in, not changed here) don't count. → a Set of ids
+ */
+export function overruled(state, kind, changes, quiet = {}) {
+  const out = new Set();
+  const waiting = state[kind.dirty];
+  for (const c of changes || []) {
+    const mine = waiting[c.id];
+    if (mine === undefined || quiet[c.id] === mine) continue;
+    if (Date.parse(c.modified) > Date.parse(mine)) out.add(c.id);
+  }
+  return out;
+}
+
 /** What the server kept stops waiting, unless it changed again meanwhile; what it refused stays. */
 export function acknowledge(state, kind, sent) {
   const refused = new Set((state.refused?.[kind.refused] || []).map((r) => r.id));
@@ -96,9 +117,9 @@ export function acknowledge(state, kind, sent) {
 
 /**
  * Syncs until nothing is left to send. `state` is the app's sync state (dirty, cursors, drops,
- * refused, again; `again` may be set from outside while a batch is out, for another round).
+ * refused, again, quiet; `again` may be set from outside while a batch is out, for another round).
  * `io`: send(body) → the answer; signedIn() → whether to go on; apply: {book, list, term}
- * (changes) → a promise, throwing when the device couldn't keep them; answered(res) after each
+ * (changes, overruled ids) → a promise, throwing when the device couldn't keep them; answered(res) after each
  * batch is in (the app saves its state there). Returns the run (newlyRefused). Throws what
  * send or apply throw.
  */
@@ -112,18 +133,24 @@ export async function syncRounds(state, io) {
     const res = await io.send(body);
     if (!io.signedIn()) return run;   // signed out meanwhile
     noteRefused(state, run, res, sent);
+    const quiet = state.quiet || {};
+    const lost = {
+      book: overruled(state, books, res.changes, quiet.book),
+      list: overruled(state, lists, res.lists, quiet.list),
+      term: overruled(state, terms, res.terms, quiet.term),
+    };
     acknowledge(state, books, sent.book);
     if (res.lists) {   // a server from before lists existed leaves them waiting
       acknowledge(state, lists, sent.list);
-      await io.apply.list(res.lists);
+      await io.apply.list(res.lists, lost.list);
       state.listsCursor = res.cursor;
     }
     if (res.terms) {   // a server from before terms leaves them waiting
       acknowledge(state, terms, sent.term);
-      await io.apply.term(res.terms);
+      await io.apply.term(res.terms, lost.term);
       state.termsCursor = res.cursor;
     }
-    await io.apply.book(res.changes || []);
+    await io.apply.book(res.changes || [], lost.book);
     state.cursor = res.cursor;
     await io.answered(res);
   } while (state.again);

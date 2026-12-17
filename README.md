@@ -61,7 +61,8 @@ has not.
   shelf too. Each export asks which lists go in, and whether the text of reviews does.
 - **A public library (optional):** with an account, a read-only page of the lists you choose,
   at an address of your own.
-- **With the server (optional):** accounts and sync between devices, covers kept on the
+- **With the server (optional):** accounts and sync between devices (a change another device
+  overrules is kept aside for you to take back, never dropped), covers kept on the
   server, the assistant, and two-way sync with a Hugo booklog: its books are imported, and what
   changes in the app is published back to it as commits. This is built for the author's own
   [boeken.tsuk.org](https://boeken.tsuk.org) and is not yet usable with another site; the

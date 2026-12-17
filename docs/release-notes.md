@@ -12,6 +12,22 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.52.0 · 2026-12-17
+
+- **A change overruled by another device is kept aside, never dropped.** When two devices change
+  the same book (or list, or series), the later change wins, as before; but what you changed on
+  the device that lost is no longer thrown away without a word. Before the newer copy takes its
+  place, the app keeps its own aside and says so (*… was also changed on another device, later.
+  What you changed here is kept aside.*). The book's page then says what yours differs in (a
+  review, a rating, a reading date, …) with *Use mine*, which makes yours the latest change (also
+  when the other device's clock runs ahead), and *Keep the newer one*, both with Undo; every copy
+  kept aside is also listed under *Account*, and *Sign out & clear* waits for them. What a sign-in
+  only offers to fill the server, unchanged here, is still just replaced. The rule is in sync.js
+  (`overruled`), asked before a sent change counts as kept: the server answers a stale change
+  with its newer copy, which is how the *Spread Me* review went. An open book page also shows a
+  book as a sync left it. Tests in sync.test.mjs, and the journey test replays it on two
+  devices. See [using.md](using.md#good-to-know).
+
 ## 2.51.1 · 2026-12-17
 
 - **The server's own jobs never write over what you saved.** A review of *Spread Me*, edited

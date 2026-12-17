@@ -17,7 +17,7 @@ import * as N from './national.js';
 import * as S from './site.js';
 import * as Sync from './sync.js';
 
-const APP_VERSION = '2.51.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.52.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -771,6 +771,11 @@ const sync = {
   hardcover: store.get('hardcover', false),   // whether the server can say a series' volumes (Hardcover)
   backup: store.get('serverBackup', null),     // staff only: when the server's nightly copy last ran ({made, checked})
   refused: store.get('syncRefused', {}),       // {books, lists, terms: [{id, reason}]}: what the server would not keep; it stays waiting
+  // A change made here that another device's later change overruled, kept until you choose
+  // (keepAside): [{kind, id, at, theirs, mine}]. Kept on this device whatever else happens.
+  aside: store.get('syncAside', []),
+  quiet: store.get('syncQuiet', {}),           // {book, list, term: {id: modified}}: offered only to fill a sign-in, not changed here
+  newlyAside: [],
   running: null, again: false, timer: 0,
   box: null,                               // the account section, while the settings sheet shows it
 };
@@ -786,6 +791,7 @@ function saveSyncState() {
   store.set('syncLast', sync.last);
   store.set('syncDrops', sync.drops);
   store.set('syncRefused', sync.refused);
+  store.set('syncQuiet', sync.quiet);
 }
 
 const refusedCount = () => ['books', 'lists', 'terms'].reduce((n, kind) => n + (sync.refused[kind]?.length || 0), 0);
@@ -888,6 +894,10 @@ async function runSync({ loud = false } = {}) {
             renderLibrary();
           }
           if ('backup' in res) { sync.backup = res.backup; store.set('serverBackup', sync.backup); }
+          // A quiet offer stops being one once it is no longer waiting as offered.
+          for (const [kind, dirty] of [['book', sync.dirty], ['list', sync.dirtyLists], ['term', sync.dirtyTerms]]) {
+            for (const id of Object.keys(sync.quiet[kind] || {})) if (dirty[id] !== sync.quiet[kind][id]) delete sync.quiet[kind][id];
+          }
           sync.last = new Date().toISOString();
           sync.error = '';
           saveSyncState();
@@ -895,8 +905,15 @@ async function runSync({ loud = false } = {}) {
         },
       });
       if (!sync.user) return;   // signed out meanwhile
+      const aside = sync.newlyAside.splice(0);
       const refused = refusedCount();
-      if (refused && (loud || newlyRefused)) toast(t('Synced, but the server didn’t accept {n}', { n: plural(refused, 'change') }), { action: t('Show'), onAction: openSettings });
+      if (aside.length) {
+        const one = aside.length === 1 && aside[0].kind === 'book' && books.find((b) => b.id === aside[0].id);
+        toast(aside.length === 1
+          ? t('{title} was also changed on another device, later. What you changed here is kept aside.', { title: asideName(aside[0]) })
+          : t('{n} made here were overruled by later ones on another device. Yours are kept aside.', { n: plural(aside.length, 'change') }),
+        { action: t('Show'), ms: 10000, onAction: () => (one ? openBook(one) : openSettings()) });
+      } else if (refused && (loud || newlyRefused)) toast(t('Synced, but the server didn’t accept {n}', { n: plural(refused, 'change') }), { action: t('Show'), onAction: openSettings });
       else if (loud) toast(t('Shelf synced'));
     } catch (err) {
       if (err.status === 401) {
@@ -921,7 +938,7 @@ async function runSync({ loud = false } = {}) {
 }
 
 /** Bring changes made on other devices into this one. */
-async function applyRemote(changes) {
+async function applyRemote(changes, overruled = new Set()) {
   if (!changes.length) return;
   let failed = null;
   const keep = (write) => write.catch((err) => { failed ??= err; });
@@ -929,6 +946,7 @@ async function applyRemote(changes) {
     // A newer change made here wins; it goes up on the next round.
     if (sync.dirty[c.id] && time(sync.dirty[c.id]) >= time(c.modified)) continue;
     const local = books.find((b) => b.id === c.id) || trash.find((b) => b.id === c.id);
+    if (local && overruled.has(c.id)) keepAside('book', local, c);
     if (c.deleted) {
       // Taken off the disk even when it is already gone from memory: a deletion whose write failed
       // comes again with the next sync (the cursor stayed), and only the disk still has the book.
@@ -968,16 +986,19 @@ async function applyRemote(changes) {
   trash.sort(byTrashed);
   renderLibrary();
   renderTrashCount();
+  // The open page of a book a sync changed shows it as it is now (a form open on it stays).
+  if (bookPageOpen() && books.includes(openedBook) && changes.some((c) => c.id === openedBook.id)) openBook(openedBook);
   if (failed) throw storageError(failed);
 }
 
-async function applyRemoteLists(changes) {
+async function applyRemoteLists(changes, overruled = new Set()) {
   if (!changes.length) return;
   let failed = null;
   const keep = (write) => write.catch((err) => { failed ??= err; });
   for (const c of changes) {
     if (sync.dirtyLists[c.id] && time(sync.dirtyLists[c.id]) >= time(c.modified)) continue;
     const local = listById(c.id);
+    if (local && overruled.has(c.id)) keepAside('list', local, c);
     if (c.deleted) {
       if (local && FIXED.has(c.id)) { touchList(c.id, local); continue; }   // a fixed list stays, and is said to stay
       if (local) lists = lists.filter((l) => l !== local);
@@ -999,13 +1020,14 @@ async function applyRemoteLists(changes) {
   if (failed) throw storageError(failed);
 }
 
-async function applyRemoteTerms(changes) {
+async function applyRemoteTerms(changes, overruled = new Set()) {
   if (!changes.length) return;
   let failed = null;
   const keep = (write) => write.catch((err) => { failed ??= err; });
   for (const c of changes) {
     if (sync.dirtyTerms[c.id] && time(sync.dirtyTerms[c.id]) >= time(c.modified)) continue;
     const local = terms.find((term) => term.id === c.id);
+    if (local && overruled.has(c.id)) keepAside('term', local, c);
     if (c.deleted) {
       if (local) terms = terms.filter((term) => term !== local);
       await keep(DB.terms.del(c.id));   // as for a book: also when only the disk still has it
@@ -1020,6 +1042,150 @@ async function applyRemoteTerms(changes) {
   if (failed) throw storageError(failed);
 }
 
+/* A change overruled by another device's later one: kept aside until you choose. */
+
+// What the server or the booklog keeps up to date by itself: a difference there is nothing of yours.
+const BOOKKEEPING = new Set(['modified', 'boekenState', 'boekenError', 'sum']);
+/** Two copies of a record as you made them, compared whatever the order of their keys. */
+const asYouMadeIt = (x) => (Array.isArray(x) ? x.map(asYouMadeIt)
+  : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).filter((k) => !BOOKKEEPING.has(k)).sort().map((k) => [k, asYouMadeIt(x[k])]))
+    : x);
+const sameAsMade = (a, b) => JSON.stringify(asYouMadeIt(a)) === JSON.stringify(asYouMadeIt(b));
+
+/**
+ * The record `local` is about to be replaced by `c`, another device's later change (or its
+ * deletion): what was changed here is kept aside, unless it is the same as what comes.
+ */
+function keepAside(kind, local, c) {
+  if (!c.deleted && sameAsMade(local, c[kind])) return;
+  const entry = { kind, id: c.id, at: new Date().toISOString(), theirs: c.modified, deleted: !!c.deleted, mine: structuredClone(local) };
+  sync.aside = [...sync.aside.filter((x) => !(x.kind === kind && x.id === c.id && sameAsMade(x.mine, local))), entry];
+  store.set('syncAside', sync.aside);
+  sync.newlyAside.push(entry);
+}
+
+/** What a kept-aside copy is, by name. */
+function asideName(entry) {
+  if (entry.kind === 'book') return displayTitle(entry.mine) || t('Unknown book');
+  if (entry.kind === 'list') return entry.mine.name || entry.id;
+  return entry.mine.value || T.valueOf(entry.mine) || entry.id;
+}
+
+/** In a few words, what the copy kept aside has that the one kept now doesn't. */
+function asideWhat(entry) {
+  if (entry.deleted) return t('deleted on the other device');
+  const now = entry.kind === 'book' ? books.find((b) => b.id === entry.id) || trash.find((b) => b.id === entry.id)
+    : entry.kind === 'list' ? listById(entry.id) : terms.find((x) => x.id === entry.id);
+  if (!now) return '';
+  const mine = entry.mine, said = [];
+  const differ = (key) => !sameAsMade(mine[key], now[key]);
+  if (entry.kind === 'book') {
+    const theirs = new Map((now.reviews || []).map((r) => [r.id, r]));
+    for (const r of mine.reviews || []) {
+      const o = theirs.get(r.id);
+      if (!o) { said.push(t('review')); continue; }
+      if ((r.text || '') !== (o.text || '')) said.push(t('review'));
+      if ((r.rating ?? null) !== (o.rating ?? null)) said.push(t('rating'));
+      if ((r.date || '') !== (o.date || '')) said.push(t('reading date'));
+    }
+    if (differ('title') || differ('author')) said.push(t('title or writers'));
+    if (differ('lists')) said.push(t('reading status or lists'));
+    if (differ('editions')) said.push(t('editions'));
+    if (differ('categories') || differ('tags')) said.push(t('categories or tags'));
+  }
+  return [...new Set(said)].join(', ') || t('other details');
+}
+
+const asideFor = (kind, id) => sync.aside.filter((x) => x.kind === kind && x.id === id);
+function dropAside(entry) {
+  sync.aside = sync.aside.filter((x) => x !== entry);
+  store.set('syncAside', sync.aside);
+}
+
+/**
+ * A change made now, stamped later than the one that overruled it, so it wins also when the other
+ * device's clock runs ahead of this one's. `record` was just saved; `dirty`/`key`: its kind's waiting.
+ */
+async function beat(entry, record, dirty, key, db) {
+  if (time(record.modified) > time(entry.theirs)) return;
+  const at = new Date(time(entry.theirs) + 1).toISOString();
+  record.modified = at;
+  dirty[record.id] = at;
+  store.set(key, dirty);
+  await db.put(record).catch(storageFailed);
+}
+
+/** The copy kept aside becomes the record again, as a change made now (so it wins), with Undo. */
+async function useMine(entry, again) {
+  const copy = structuredClone(entry.mine);
+  dropAside(entry);
+  if (entry.kind === 'book') {
+    const book = books.find((b) => b.id === entry.id) || trash.find((b) => b.id === entry.id);
+    const before = book && structuredClone(book);
+    if (book) await putBack(book, copy); else await restoreBook(copy);
+    await beat(entry, book || copy, sync.dirty, 'syncDirty', DB);
+    toast(t('Your version is back'), {
+      action: t('Undo'),
+      onAction: async () => {
+        const now = books.find((b) => b.id === entry.id) || trash.find((b) => b.id === entry.id);
+        if (before && now) await putBack(now, before);
+        sync.aside = [...sync.aside, entry];
+        store.set('syncAside', sync.aside);
+        again?.();
+      },
+    });
+  } else if (entry.kind === 'list') {
+    const list = listById(entry.id);
+    if (list) { for (const k of Object.keys(list)) delete list[k]; Object.assign(list, copy); await saveList(list); }
+    else { lists.push(copy); sortLists(); await saveList(copy); }
+    await beat(entry, list || copy, sync.dirtyLists, 'syncDirtyLists', DB.lists);
+    toast(t('Your version is back'));
+  } else {
+    await beat(entry, await saveTerm(copy), sync.dirtyTerms, 'syncDirtyTerms', DB.terms);
+    toast(t('Your version is back'));
+  }
+  renderAccount();
+  again?.();
+}
+
+/** Keeps the newer copy: the one aside goes, with Undo. */
+function keepTheirs(entry, again) {
+  dropAside(entry);
+  renderAccount();
+  again?.();
+  toast(t('Kept the other device’s version'), {
+    action: t('Undo'),
+    onAction: () => { sync.aside = [...sync.aside, entry]; store.set('syncAside', sync.aside); renderAccount(); again?.(); },
+  });
+}
+
+/** One kept-aside copy: what it is, what it has, and the choice. `name`: whether to say what it is. */
+const asideRow = (entry, again, name) => h('li', { class: 'aside-row' },
+  h('p', { class: 'sheet-note' },
+    name && h('strong', { text: asideName(entry) }), name && ' — ',
+    t('changed here {when}, then on another device later', { when: agoText(entry.mine.modified || entry.at) }),
+    asideWhat(entry) && h('small', { text: ` (${t('yours differs in: {what}', { what: asideWhat(entry) })})` })),
+  h('div', { class: 'btn-row' },
+    h('button', { class: 'btn btn-outline', type: 'button', text: t('Use mine'), onclick: () => useMine(entry, again) }),
+    h('button', { class: 'btn btn-quiet', type: 'button', text: t('Keep the newer one'), onclick: () => keepTheirs(entry, again) })));
+
+/** On a book's page: what was changed here and overruled, until you choose. */
+function asideNote(book, again) {
+  const kept = asideFor('book', book.id);
+  if (!kept.length) return null;
+  return h('div', { class: 'sheet-section aside-note' },
+    h('p', { class: 'sheet-note', text: t('This book was also changed on another device, later; that change is shown. What you changed here is kept aside:') }),
+    h('ul', { class: 'aside-list' }, kept.map((entry) => asideRow(entry, again, false))));
+}
+
+/** Under Account: every copy kept aside. */
+function asideSection() {
+  if (!sync.aside.length) return null;
+  return h('div', { class: 'sheet-note account-status' },
+    h('p', { text: t('Changed here and, later, on another device. The later change is kept; yours waits here until you choose:') }),
+    h('ul', { class: 'aside-list' }, sync.aside.map((entry) => asideRow(entry, renderAccount, true))));
+}
+
 async function signIn(username, password) {
   const res = await api('login', { username, password });
   sync.user = res.user;
@@ -1027,9 +1193,12 @@ async function signIn(username, password) {
   sync.error = '';
   store.set('logoutPending', false);   // a new session: the old one is not to be ended over it
   // Offer everything on this device; books the server has newer copies of come back from it.
-  for (const b of [...books, ...trash]) sync.dirty[b.id] ??= b.modified || b.added;
-  for (const l of lists) sync.dirtyLists[l.id] ??= l.modified || EPOCH;
-  for (const term of terms) sync.dirtyTerms[term.id] ??= term.modified || EPOCH;
+  // What wasn't changed here since is offered quietly: a newer copy on the server just replaces it.
+  sync.quiet = { book: {}, list: {}, term: {} };
+  const offer = (dirty, kind, id, at) => { if (!(id in dirty)) { dirty[id] = at; sync.quiet[kind][id] = at; } };
+  for (const b of [...books, ...trash]) offer(sync.dirty, 'book', b.id, b.modified || b.added);
+  for (const l of lists) offer(sync.dirtyLists, 'list', l.id, l.modified || EPOCH);
+  for (const term of terms) offer(sync.dirtyTerms, 'term', term.id, term.modified || EPOCH);
   saveSyncState();
   renderAccount();
   await runSync();
@@ -1051,6 +1220,10 @@ async function signOut({ clearShelf }) {
   const waiting = waitingChanges();
   if (clearShelf && waiting) {
     toast(t('{n} haven’t reached the server yet — sync before clearing this device', { n: plural(waiting, 'change') }));
+    return;
+  }
+  if (clearShelf && sync.aside.length) {
+    toast(t('{n} kept aside on this device — choose under Account before clearing it', { n: plural(sync.aside.length, 'change') }), { action: t('Show'), onAction: openSettings });
     return;
   }
   // Two things to do, each said for itself: end the session on the server, and (asked) empty this device.
@@ -1194,6 +1367,7 @@ function renderAccount() {
     h('p', { class: 'account-line' }, t('Signed in as '), h('strong', { text: sync.user })),
     h('p', { class: 'sheet-note account-status' + (sync.error ? ' is-error' : ''), text: status }),
     refusedNote(),
+    asideSection(),
     h('div', { class: 'stack account-actions' },
       h('button', { class: 'btn btn-outline btn-block', type: 'button', disabled: !!sync.running, onclick: () => runSync({ loud: true }) }, icon('sync'), t('Sync now')),
       h('div', { class: 'btn-row' },
@@ -6846,6 +7020,7 @@ function openBook(book, rows) {
       h('div', { class: 'page-corner' },
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Close'), onclick: () => sheet.close() }, icon('x')),
         (before || after) && h('div', { class: 'page-turn' }, turn(before, 'back', t('Previous book')), turn(after, 'forward', t('Next book'))))),
+    !VISITING && asideNote(book, again),
     !VISITING && sourceNote(book, false, again),
     progressBox(book, again),
     !VISITING && bookActions(book, again),
@@ -8157,6 +8332,7 @@ function accountAbout() {
   if (!sync.user) return t('Not signed in · sync your shelf between devices');
   if (sync.error) return t('Signed in as {user} · {error}', { user: sync.user, error: sync.error });
   if (refusedCount()) return t('Signed in as {user} · {n} not accepted', { user: sync.user, n: plural(refusedCount(), 'change') });
+  if (sync.aside.length) return t('Signed in as {user} · {n} kept aside', { user: sync.user, n: plural(sync.aside.length, 'change') });
   return t('Signed in as {user}', { user: sync.user }) + (sync.last ? ` · ${t('synced {when}', { when: agoText(sync.last) })}` : '');
 }
 function languageAbout() {
