@@ -62,7 +62,8 @@ class Command(BaseCommand):
                 highest = max((v['n'] for v in fresh['volumes'] if isinstance(v.get('n'), int)), default=0)
                 if highest > (data.get('total') or 0):
                     data['total'] = highest
-                term.data = data
-                term.changed = timezone.now()
-                term.save(update_fields=['data', 'changed'])
+                # The series as read at the start, a second per series ago: only if it wasn't
+                # changed in the app meanwhile (marked complete, its length, …); else next month.
+                if not term.store_unedited(data=data):
+                    self.stdout.write(f'{data.get("value")}: changed in the app meanwhile; left for the next check')
         self.stdout.write(f'Checked {checked} series: {news_total} new volumes.' + ('' if write else ' Nothing was kept (--write).'))

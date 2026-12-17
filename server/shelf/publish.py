@@ -1299,6 +1299,13 @@ def _by_id(base, published, mine):
     return out
 
 
+def forget_drop(row):
+    """A dropped book's page is gone: its tombstone keeps nothing. Only if it is still that
+    tombstone: a book put back meanwhile (synced again, not deleted) keeps what it holds."""
+    from .models import Book
+    Book.objects.filter(pk=row.pk, modified=row.modified, deleted=True).update(data={})
+
+
 def save_row(row, data):
     """Store what publishing made of a book (`data`, from `row.data` as this run read it). The app
     may have saved the book since (a review finished while the run was busy committing): then
@@ -1418,14 +1425,12 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                     commit(repo, plan)
                     groups, taken = load()   # rereads of what went may have a new first read
             if not dry_run:
-                row.data = {}
-                row.save(update_fields=['data'])
+                forget_drop(row)
         except Exception as err:
             counts['failed'] += 1
             say(f'NOT removed: {row.data["drop"].get("title")}: {str(err).strip()[:300]}')
             if not dry_run:
-                row.data = {}   # said once; the book is gone from the shelf either way
-                row.save(update_fields=['data'])
+                forget_drop(row)   # said once; the book is gone from the shelf either way
 
     # Books on To read dropped into the Trash: their posts go now, and the book is unlinked. It
     # stays in the Trash; put back, the app asks for it to be published again.

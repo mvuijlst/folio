@@ -12,6 +12,19 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.51.1 · 2026-12-17
+
+- **The server's own jobs never write over what you saved.** A review of *Spread Me*, edited
+  and rated on the phone right after *Mark as read*, was lost: the booklog published the book
+  seconds later, and its import stored the book back with its own time as the book's
+  `modified`. The phone's edit, saved before that but sent after it, then counted as the older
+  change, and the phone took the server's copy in its place. A job of the server's own (the
+  booklog import, covers, the monthly series check, the hand-run fixes) now keeps a record's
+  `modified`, as nobody edited it, and stores what it did only if no device saved the record
+  since the job read it; otherwise it leaves it for its next run (`Record.store_unedited`).
+  Emptying the record of a book dropped from the booklog checks the same. Tests replay the
+  afternoon. See [server.md](server.md#accounts-and-sync-optional).
+
 ## 2.51.0 · 2026-12-16
 
 - **A book shared from Goodreads is the book on that page.** Sharing *Spread Me* from Goodreads

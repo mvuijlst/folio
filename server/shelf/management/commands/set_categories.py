@@ -56,9 +56,8 @@ class Command(BaseCommand):
                     data['categories'] = to
                 else:
                     data.pop('categories', None)
-                row.data = data
-                row.changed = now
-                row.save(update_fields=['data', 'changed'])
+                if not row.store_unedited(data=data):
+                    skipped.append(f'{row.title}: changed in the app meanwhile')
         self.stdout.write(f'{"Changed" if write else "Would change"} {done} books.')
         for line in skipped:
             self.stdout.write(f'  skipped {line}')

@@ -320,9 +320,12 @@ def adopt(user, limit=4):
     books = Book.shelf(user).annotate(text=Cast('data', TextField()))
 
     def save(fresh):
-        fresh.changed = timezone.now()   # `modified` stays: nobody edited the book
-        fresh.save(update_fields=['data', 'changed'])
-        changed[fresh.pk] = fresh
+        # `modified` stays: nobody edited the book. Written only if the app didn't save it since
+        # `fresh` was read (a sync from another device): then the cover waits for the next round.
+        if fresh.store_unedited(data=fresh.data):
+            changed[fresh.pk] = fresh
+        else:
+            changed.pop(fresh.pk, None)
 
     # A few at random each time, so covers that can't be fetched never hold up the rest.
     pending = books.filter(text__contains='"cover": "https://')

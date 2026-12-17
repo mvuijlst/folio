@@ -87,7 +87,10 @@ venv/bin/python manage.py sync_boeken --user NAME             # fetch, publish, 
   (`--delay`), so a tap on the wrong list can be undone before it is public.
 - **Never over a newer change.** A run reads the books, publishes, then stores what it did
   (`save_row` in shelf/publish.py). A book saved in the app meanwhile is not overwritten: what
-  publishing did is laid over the newer copy, which waits for the next run.
+  publishing did is laid over the newer copy, which waits for the next run. The import that
+  follows keeps the book's `modified` and stores the booklog's copy only if the app didn't save
+  the book meanwhile; else it waits for the next run too (2.51.1: a review edited on the phone
+  just after *Mark as read* was lost to the import's copy).
 - **A read keeps its id.** When the import brings back the post of a read published from the
   app, the read keeps the id it had in the app. A device that changed the book before it heard
   it was published sends it back as it knew it; the server finds the read again by that id and

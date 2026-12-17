@@ -55,9 +55,8 @@ class Command(BaseCommand):
                 edition['coverPhoto'] = True
             marked.append(row.title or row.uid)
             if not dry_run:
-                row.data = data
-                row.changed = timezone.now()
-                row.save(update_fields=['data', 'changed'])
+                if not row.store_unedited(data=data):
+                    marked[-1] += ' (changed in the app meanwhile: not marked)'
         self.stdout.write(('Would be: ' if dry_run else 'Done: ') + f'{len(marked)} books with a cover photographed in the scanner')
         for title in marked:
             self.stdout.write(f'  {title}')

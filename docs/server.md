@@ -20,6 +20,13 @@ there. Changes sync a moment after you make them, when the app comes back to the
 and when you're back online; if two devices change the same book or the same list, the newest
 change wins. *Sign out & clear* removes the shelf from that device only.
 
+"Newest" is a record's `modified`, which only a device sets, when you change something. The
+server's own jobs (the booklog import, covers, the series check, the hand-run commands) keep it
+and set only `changed`, so devices fetch what they did; and they store it only if no device saved
+the record since they read it (`Record.store_unedited` in shelf/models.py), else the record waits
+for their next run. A job that stamped its own time made an edit saved on a device before it,
+but sent after it, lose to the server's copy (2.51.1).
+
 *Synced* means both sides kept everything. The server answers each sync with what it refused
 (`refused`: per books, lists and terms, `{id, reason}` with `too large` above 300 kB or `not
 valid`); the device keeps those waiting, names them under *Account*, and offers them again at
@@ -262,7 +269,8 @@ most-read book's readers unless it isn't out yet; a small series (comics) keeps 
 
 `manage.py check_series --user NAME [--write]` asks again about the series neither marked *Finished*
 nor *Done with it* and keeps their new volumes on the series' record (`news`), which the app shows until
-seen; the series' length grows with them. Installed
+seen; the series' length grows with them. A series changed in the app during the run is left
+for the next one. Installed
 once a month (the 1st, 04:30 UTC) by:
 
 ```bash

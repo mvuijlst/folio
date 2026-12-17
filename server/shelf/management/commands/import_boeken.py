@@ -177,7 +177,7 @@ class Command(BaseCommand):
                                      if l.data.get('group') == READING_GROUP}
         counts = {'books in the booklog': len(incoming), 'added': 0, 'joined with a scanned book': 0,
                   'updated': 0, 'unchanged': 0, 'left deleted': 0,
-                  'waiting to be published': 0,
+                  'waiting to be published': 0, 'saved in the app meanwhile': 0,
                   'reviews': sum(1 for b in incoming for p in b['posts'] if p['review']), 'reviews kept as edited in the app': 0}
 
         # A book combined or split in the app waits for its posts to be regrouped (publish.py):
@@ -212,9 +212,15 @@ class Command(BaseCommand):
                                     modified=now, changed=now)
                 counts['added'] += 1
             elif data != row.data:
-                row.data, row.title, row.modified, row.changed = data, data['title'][:300], now, now
-                row.save()
-                counts['joined with a scanned book' if joined else 'updated'] += 1
+                # `modified` stays, as nobody edited the book: sync keeps the copy with the later
+                # `modified`, so stamping the import's own time on it made an edit a device saved
+                # before this run, but sent after it, lose to the server's copy (Spread Me, 2.51.1).
+                # Written only if the app didn't save the book while this run was busy; then the
+                # next run brings the booklog in over that newer copy.
+                if row.store_unedited(data=data, title=data['title'][:300]):
+                    counts['joined with a scanned book' if joined else 'updated'] += 1
+                else:
+                    counts['saved in the app meanwhile'] += 1
             else:
                 counts['unchanged'] += 1
 

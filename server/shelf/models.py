@@ -25,6 +25,20 @@ class Record(models.Model):
         ordering = ['-changed']
         constraints = [models.UniqueConstraint(fields=['user', 'uid'], name='unique_%(class)s_per_user')]
 
+    def store_unedited(self, **fields):
+        """For the server's own jobs: store `fields` with a new `changed`, only if no device saved
+        the record since it was read (the same `modified`). `modified` stays, as nobody edited it:
+        a later stamp would make an edit a device saved earlier, but sent later, lose (Spread Me,
+        2.51.1). → False when a device did save it: the caller leaves it as the app has it."""
+        from django.utils import timezone
+        when = timezone.now()
+        if not type(self).objects.filter(pk=self.pk, modified=self.modified, deleted=False).update(changed=when, **fields):
+            return False
+        for key, value in fields.items():
+            setattr(self, key, value)
+        self.changed = when
+        return True
+
     def as_change(self):
         return {
             'id': self.uid,

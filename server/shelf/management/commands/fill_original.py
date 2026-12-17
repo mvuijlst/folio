@@ -202,7 +202,6 @@ class Command(BaseCommand):
             if olid and original.OLID.fullmatch(olid) and not data.get('olid') and not data.get('boeken'):
                 data['olid'] = olid
             if data != row.data:
-                row.data, row.changed = data, now
-                row.save(update_fields=['data', 'changed'])
-                stored += 1
+                if row.store_unedited(data=data):
+                    stored += 1
         self.stdout.write(f'Stored for {stored} books.')

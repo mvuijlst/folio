@@ -17,6 +17,7 @@ from django.utils.dateparse import parse_datetime
 from django.test import override_settings
 
 from shelf import boeken, covers, publish, works
+from shelf.management.commands.import_boeken import Command
 from shelf.models import Book, List
 
 POSTS = {
@@ -278,6 +279,63 @@ class ImportTests(TestCase):
         self.run_import()
         self.assertNotIn('progressUnit', self.book('katabasis'))
         self.assertNotIn('percentRead', self.book('katabasis'))
+
+    def test_an_edit_saved_before_a_run_and_sent_after_it_still_wins(self):
+        # Spread Me, 2026-12-17: Mark as read on the phone, the booklog publishes it and the import
+        # brings the post back; the review the phone saved meanwhile reached the server only after
+        # that, and lost to the import's copy, which had the import's own time as `modified`.
+        # The book's note (the assistant's sentence) is its review until a real one is written.
+        reading = POSTS['katabasis'] + 'A sentence about the book.\n'
+        make_repo(self.tmp.name, {**POSTS, 'katabasis': reading})
+        self.run_import()
+        row = Book.objects.get(uid='boeken-katabasis')
+        typed = parse_datetime('2026-12-17T14:49:30Z')                 # the phone's Save
+        Book.objects.filter(pk=row.pk).update(modified=typed - timezone.timedelta(minutes=4))
+        known = Book.objects.get(pk=row.pk).modified
+        make_repo(self.tmp.name, {**POSTS, 'katabasis': reading.replace('status: "reading"\n', '')})
+        self.assertIn('1 updated', self.run_import())                  # the run, after the Save
+        row.refresh_from_db()
+        self.assertEqual(row.modified, known)                          # nobody edited the book
+        self.assertIn('read', row.data['lists'])
+        self.assertGreater(row.changed, typed)                         # devices still get it
+
+        # On the phone the sentence was edited into the review and rated, not a new review.
+        self.client.force_login(self.user)
+        note = row.data['reviews'][0]
+        mine = {**row.data, 'reviews': [{**note, 'rating': 9, 'text': 'My own words.'}]}
+        res = self.client.post('/api/sync', json.dumps({'schema': 3, 'since': None, 'changes': [
+            {'id': row.uid, 'modified': typed.isoformat().replace('+00:00', 'Z'), 'deleted': False, 'book': mine}]}),
+            content_type='application/json')
+        self.assertEqual(res.status_code, 200, res.content)
+        saved = Book.objects.get(pk=row.pk).data['reviews'][0]
+        self.assertEqual((saved['id'], saved['rating'], saved['text']), (note['id'], 9, 'My own words.'))
+
+    def test_a_book_saved_while_the_import_runs_is_left_for_the_next_run(self):
+        self.run_import()
+        make_repo(self.tmp.name, {**POSTS, 'katabasis': POSTS['katabasis'].replace('status: "reading"\n', 'rating: 8\n')})
+        real = Command.merged
+        def save_meanwhile(command, old, book, *args):
+            if old and old.get('boeken') == 'katabasis':
+                Book.objects.filter(uid='boeken-katabasis').update(
+                    data={**old, 'reviews': [{'id': 'r1', 'date': '', 'rating': None, 'text': 'Typed during the run.'}]},
+                    modified=timezone.now())
+            return real(command, old, book, *args)
+        with mock.patch.object(Command, 'merged', save_meanwhile):
+            self.assertIn('1 saved in the app meanwhile', self.run_import())
+        self.assertEqual(Book.objects.get(uid='boeken-katabasis').data['reviews'][0]['text'], 'Typed during the run.')
+
+    def test_the_servers_jobs_never_write_over_a_save_from_the_app(self):
+        # Every job of the server's own (covers, series check, hand-run fixes) writes this way.
+        self.run_import()
+        row = Book.objects.get(uid='boeken-dune')
+        read = Book.objects.get(pk=row.pk)                             # what a job read
+        Book.objects.filter(pk=row.pk).update(data={**row.data, 'tags': ['typed']}, modified=timezone.now())
+        self.assertFalse(read.store_unedited(data={**read.data, 'tags': ['job']}))
+        self.assertEqual(Book.objects.get(pk=row.pk).data['tags'], ['typed'])
+        again = Book.objects.get(pk=row.pk)
+        self.assertTrue(again.store_unedited(data={**again.data, 'tags': ['job']}))
+        stored = Book.objects.get(pk=row.pk)
+        self.assertEqual((stored.data['tags'], stored.modified), (['job'], again.modified))
 
     def test_running_it_again_changes_nothing(self):
         self.run_import()

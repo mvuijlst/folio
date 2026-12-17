@@ -73,9 +73,8 @@ class Command(BaseCommand):
                 if changed:
                     books.append(row.pk)
                     if write:
-                        row.data = data
-                        row.changed = timezone.now()
-                        row.save(update_fields=['data', 'changed'])
+                        if not row.store_unedited(data=data):
+                            self.stdout.write(f'{row.title or row.uid}: changed in the app meanwhile, left')
             if write:
                 now = timezone.now()
                 the_list.data, the_list.deleted, the_list.modified, the_list.changed = {}, True, now, now

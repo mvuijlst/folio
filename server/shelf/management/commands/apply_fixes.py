@@ -89,11 +89,9 @@ class Command(BaseCommand):
                         put(works.edition_of(data, ed), field, new)
                 changed += 1
                 if write:
-                    row.data = data
-                    if data.get('title'):
-                        row.title = str(data['title'])[:300]
-                    row.changed = now
-                    row.save(update_fields=['data', 'title', 'changed'])
+                    title = str(data['title'])[:300] if data.get('title') else row.title
+                    if not row.store_unedited(data=data, title=title):
+                        skipped.append(f'{row.title}: changed in the app meanwhile')
 
             for pair in plan.get('combine') or []:
                 absorbed, survivor = books.get(pair['absorbed']), books.get(pair['survivor'])
