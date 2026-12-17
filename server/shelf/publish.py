@@ -529,8 +529,16 @@ def plan_book(repo, data, group, taken, now):
         if closing or target == 'read':
             front = edit(latest)['front']
             front.update(status=None, pagesRead=None, durationLeft=None)
-            day = closing['date'] if closing else today
+            # Without a new review, the read is the one the post already has (its note on To read,
+            # made the review): its reading date, not the day this runs (Light from Uncommon Stars).
+            own = next((r for r in reviews if r.get('boeken') == latest['slug'] and r.get('date')), None)
+            day = (closing or own or {}).get('date') or today
             front['date'] = local(now) if day == today else on_day(day, time(20))
+            if day[:7] != latest['_day'][:7]:   # the address has the month in it: keep the old one
+                old = f'/{latest["_day"][:4]}/{latest["_day"][5:7]}/{latest["slug"]}/'
+                front['aliases'] = list(dict.fromkeys([*(latest.get('aliases') or []), old]))
+            if own and not closing and day != latest['_day']:
+                plan.links.append((own.get('id'), latest['slug'], address(latest['slug'], day)))
             if closing:
                 set_text(latest, closing.get('text') or '')
                 set_rating(latest, closing.get('rating'))

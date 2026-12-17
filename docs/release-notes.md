@@ -12,6 +12,16 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.52.2 · 2026-12-17
+
+- **A book finished from To read keeps its reading date on the booklog.** When a book whose post
+  on the booklog was on *To read* with a note went to *Read* with that note dated as its review
+  (*Light from Uncommon Stars*, read in 2021, brought over from Goodreads), the post was
+  finished with the day it was published instead of the reading date, and the import then
+  carried that day back into the app. Publishing now uses the date of the review that belongs to
+  the post, and a post whose month changes keeps its old address as an alias, as moving a read's
+  date already did. Tests in test_publish.py.
+
 ## 2.52.1 · 2026-12-17
 
 - **Mark as read opens the book's sentence instead of finishing it as the review.** The one dry

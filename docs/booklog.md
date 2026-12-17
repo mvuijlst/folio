@@ -58,7 +58,7 @@ venv/bin/python manage.py sync_boeken --user NAME             # fetch, publish, 
 | the people of an edition change | `authors` and `roles` of the posts of its reads; someone new gets an author page, and people who didn't change keep the page they had |
 | *To read* → *Reading* | the post's status, with progress started |
 | the page reached changes (on the book's page) | `pagesRead` and a line in `progressLog` |
-| a book being read moves to *Read* (*Mark as read*) | the post is finished: no status, the reading date, rating and text |
+| a book being read moves to *Read* (*Mark as read*) | the post is finished: no status, the reading date, rating and text; a book finished straight from *To read* with its note made the review keeps that review's reading date (since 2.52.2; before, the day it was published), and a post that moves to another month keeps its old address as an alias |
 | a review is written while the book is still on *Reading* | nothing yet: it is the read in progress, and goes along when the book is marked as read (since 2.49.1; before, a date said on it finished the post) |
 | a read book gets another dated review | a new post, a reread of the first, with the edition read that time |
 | a read book goes back to *To read* or *Reading* | a new post, a reread of the first, with the facts and cover of the edition to be read (the audiobook, after the e-book); the posts of the reads before are left exactly as they are |

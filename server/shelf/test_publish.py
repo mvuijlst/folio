@@ -252,6 +252,40 @@ class PublishTests(BooklogCase):
         self.assertEqual([(r['id'], r['date'], r['rating']) for r in book['reviews']], [('r1', '2026-11-10', 8)])   # its own id still
         self.assertFalse(publish.is_pending(book))
 
+    def test_a_book_to_read_finished_with_its_note_keeps_the_reading_date(self):
+        # Light from Uncommon Stars: the note it had on the booklog while To read became the
+        # review of a read finished years ago; the post was dated the day it was published.
+        def finish(data):
+            del data['lists']['to-read']
+            data['lists']['read'] = {'at': '2026-11-12T19:00:00.000Z'}
+            data['reviews'][0].update(date='2026-11-12', rating=7, text='Read it after all.')
+        self.change('gilgamesh', finish)
+        self.publish()
+        self.assertEqual(self.log()[0], 'Uitgelezen: Gilgamesh')
+        post = self.post('gilgamesh')
+        self.assertIn('date: 2026-11-12T20:00:00+01:00\n', post)
+        self.assertNotIn('status:', post)
+        self.assertNotIn('aliases:', post)   # same month: same address
+        self.assertTrue(post.endswith('Read it after all.\n'))
+        self.import_booklog()
+        book = self.flat('gilgamesh')
+        self.assertEqual([(r['date'], r['rating']) for r in book['reviews']], [('2026-11-12', 7)])
+        self.assertFalse(publish.is_pending(book))
+
+    def test_a_book_to_read_finished_in_another_month_keeps_its_old_address(self):
+        def finish(data):
+            del data['lists']['to-read']
+            data['lists']['read'] = {'at': '2021-11-24T19:00:00.000Z'}
+            data['reviews'][0].update(date='2021-11-24', rating=6)
+        self.change('gilgamesh', finish)
+        self.publish()
+        post = self.post('gilgamesh')
+        self.assertIn('date: 2021-11-24T20:00:00+01:00\n', post)
+        self.assertIn('aliases: ["/2026/11/gilgamesh/"]\n', post)
+        self.assertEqual(self.book('gilgamesh').data['reviews'][0]['url'], f'{boeken.SITE}/2021/11/gilgamesh/')
+        self.import_booklog()
+        self.assertFalse(publish.is_pending(self.flat('gilgamesh')))
+
     def test_another_review_of_a_read_book_is_a_reread(self):
         self.change('gilgamesh', lambda data: None)   # (untouched books stay out of it)
         self.change('dune', lambda data: data['reviews'].append({'id': 'r2', 'date': '2026-06-01', 'rating': 10, 'text': 'Third time.'}))
