@@ -67,7 +67,8 @@ Every book can be on any number of lists. The app starts with *Library*, *To rea
     and mean to read again offers **Not after all** instead, which puts it back on *Read*;
   - on *Reading*: how far along you are, **Mark as read** (which asks for the reading date, a
     rating and a review, all optional; a review you already wrote while reading is simply finished,
-    dated today, with Undo) or **Did not finish**. Progress is the page reached (for
+    dated today, with Undo; the book's sentence opens in the form, to make it your review or leave
+    it) or **Did not finish**. Progress is the page reached (for
     an audiobook: the time left) or a percentage. The two fields follow each other through the
     book's length, and the one you typed in is the one that read goes by from then on: it comes
     first, and its figure is kept exactly as typed. The booklog always gets pages or time left;
@@ -378,7 +379,9 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   shown in lists is that of the latest review that gives one. Reviews are searched too.
   A review written while the book is still on *Reading* has no reading date: it stays with that
   read, *Mark as read* finishes it (dated today, with Undo) without asking again, and only then
-  does it go to the booklog.
+  does it go to the booklog. The book's sentence (from the assistant, or typed when it was added
+  to the booklog: the text of its page until it is reviewed) is not such a review: *Mark as
+  read* opens the form on it, to change it into your review and rate it, or save it as it is.
   Once you have typed in a review (or any other form), a tap beside it leaves it open, and
   Cancel, ×, Escape or Back first ask *Throw away what you wrote?*; only Save closes it straight away.
   A new version of Folio never reloads over it: the offer to reload waits until the form is

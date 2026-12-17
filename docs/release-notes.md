@@ -12,6 +12,17 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.52.1 · 2026-12-17
+
+- **Mark as read opens the book's sentence instead of finishing it as the review.** The one dry
+  sentence a book gets when it is added (from the assistant, or typed for the booklog) is stored
+  as an undated review, like a review begun while reading, so since 2.49.6 *Mark as read* took
+  it for one and finished it as it was: *Spread Me* went to Read with the assistant's sentence
+  as its review and no form to change it. Now only a review begun in the review form while
+  reading (marked `begun`) is finished as it is; otherwise the form opens on the sentence, to
+  make it your review and rate it, or save it as it is (Cancel leaves the book on Reading). The
+  booklog import keeps the mark while the read is undated. Tests in test_boeken.py.
+
 ## 2.52.0 · 2026-12-17
 
 - **A change overruled by another device is kept aside, never dropped.** When two devices change

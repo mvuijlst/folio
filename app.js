@@ -17,7 +17,7 @@ import * as N from './national.js';
 import * as S from './site.js';
 import * as Sync from './sync.js';
 
-const APP_VERSION = '2.52.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.52.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -6634,16 +6634,19 @@ function bookActions(book, again) {
 }
 
 /**
- * Mark as read. With a review already written while reading, that one is finished as it is: it
- * gets today as its reading date and the book goes to Read, with Undo (editing it is on the
- * book's page). With none, the review form opens to write one (Save with nothing in it just
- * finishes the book).
+ * Mark as read. With a review begun in the review form while reading (`begun`), that one is
+ * finished as it is: it gets today as its reading date and the book goes to Read, with Undo
+ * (editing it is on the book's page). Otherwise the review form opens: on the book's sentence
+ * (the text of its booklog page until it is reviewed, from the assistant or typed when it was
+ * added), to make it the review or leave it, or empty, to write one (Save with nothing in it
+ * just finishes the book).
  */
 async function finishRead(book, again) {
   const written = inProgress(book);
-  if (!written) { openReviewForm(book, null, again, { finish: true }); return; }
+  if (!written?.begun) { openReviewForm(book, written, again, { finish: true }); return; }
   const before = structuredClone(book);
   written.date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  delete written.begun;   // finished
   book.lists = place({ ...book.lists }, 'read');
   settleRating(book);
   await saveBook(book);
@@ -7077,7 +7080,7 @@ function editionRow(book, e, again) {
     !VISITING && icon('chevron'));
 }
 
-/** The review written while reading the book (it has no reading date yet), which finishing it completes. */
+/** The book's undated review: one begun while reading (`begun`), or its sentence. Finishing the read completes it. */
 const inProgress = (book) => sortedReviews(book).find((r) => !r.date && !r.dnf) || null;
 
 /** Write a review, or change one. `back` shows the book's page again. */
@@ -7138,7 +7141,11 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
     if (review && !target) reviews.push(target = { ...review });
     if (!target && !blank) reviews.push(target = { id: newId() });
     if (finish) live.lists = place({ ...live.lists }, 'read');
-    if (target) Object.assign(target, data);
+    if (target) {
+      Object.assign(target, data);
+      // Saved undated while reading: a review begun, which Mark as read finishes as it is (finishRead).
+      if (midway && !data.date) target.begun = true; else delete target.begun;
+    }
     settleRating(live);
     await saveBook(live);
     // Read back from the shelf: only once the text is there as typed is the draft let go.
@@ -7186,6 +7193,7 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
       !midway && h('label', { class: 'field' }, h('span', { text: t('Read on') }), date),
       h('label', { class: 'field' }, h('span', { text: t('Rating (0–10)') }), rating)),
     midway && h('p', { class: 'sheet-note', text: t('You are still reading it: the review stays with this read, and goes along when you mark the book as read.') }),
+    finish && review && !review.begun && h('p', { class: 'sheet-note', text: t('This is the book’s sentence, the text of its page until you review it. Make it your review, or save it as it is.') }),
     box,
     error,
     unpublish,

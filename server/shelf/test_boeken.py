@@ -324,6 +324,24 @@ class ImportTests(TestCase):
             self.assertIn('1 saved in the app meanwhile', self.run_import())
         self.assertEqual(Book.objects.get(uid='boeken-katabasis').data['reviews'][0]['text'], 'Typed during the run.')
 
+    def test_a_review_begun_while_reading_stays_begun_until_the_read_is_dated(self):
+        # Mark as read finishes a review begun in the review form as it is, and opens the form on
+        # the book's sentence (app.js finishRead): the import must not forget which it is.
+        reading = POSTS['katabasis'] + 'Halfway, and loving it.\n'
+        make_repo(self.tmp.name, {**POSTS, 'katabasis': reading})
+        self.run_import()
+        row = Book.objects.get(uid='boeken-katabasis')
+        row.data['reviews'][0]['begun'] = True
+        row.save()
+        make_repo(self.tmp.name, {**POSTS, 'katabasis': reading.replace('pagesRead: 95', 'pagesRead: 120')})
+        self.run_import()
+        self.assertTrue(self.book('katabasis')['reviews'][0].get('begun'))
+        make_repo(self.tmp.name, {**POSTS, 'katabasis': reading.replace('status: "reading"\n', 'rating: 8\n')})
+        self.run_import()
+        review = self.book('katabasis')['reviews'][0]
+        self.assertTrue(review['date'])
+        self.assertNotIn('begun', review)
+
     def test_the_servers_jobs_never_write_over_a_save_from_the_app(self):
         # Every job of the server's own (covers, series check, hand-run fixes) writes this way.
         self.run_import()

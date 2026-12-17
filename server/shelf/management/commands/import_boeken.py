@@ -42,6 +42,7 @@ from shelf import boeken, covers, publish, works
 from shelf.models import Book, List
 
 READING_GROUP = 'Reading status'
+APP_REVIEW_KEYS = ('begun',)   # said of a read in the app only; the booklog's post doesn't hold it
 READING_LISTS = set(boeken.STATUS_LISTS.values())
 # What the booklog owns in an edition: on every run set from its post, or removed.
 EDITION_OWNED = (*boeken.EDITION, 'coverRatio', 'coverSource')
@@ -56,6 +57,11 @@ def merged_reviews(old, incoming, dropped=(), held=()):
     previous = {r['boeken']: r for r in old if r.get('boeken')}
     out, kept = [r for r in old if not r.get('boeken')], 0
     theirs = {r.get('id') for r in incoming} | {r.get('id') for r in out}
+
+    def app_only(before, review):
+        """What only the app says of a read, kept while the booklog has it undated: a review begun
+        while reading (`begun`, which Mark as read finishes as it is)."""
+        return {k: before[k] for k in APP_REVIEW_KEYS if k in before} if before and not review.get('date') else {}
     for review in incoming:
         if review['boeken'] in dropped:
             continue
@@ -70,9 +76,9 @@ def merged_reviews(old, incoming, dropped=(), held=()):
         elif before and before.get('id') and before['id'] not in theirs:
             # The read the app published keeps its id: a device that still has it from before
             # publishing (views.kept_from_publishing) finds it again by that id.
-            out.append({**review, 'id': before['id']})
+            out.append({**review, 'id': before['id'], **app_only(before, review)})
         else:
-            out.append(review)
+            out.append({**review, **app_only(before, review)})
     # Oldest read first; what has no reading date comes last.
     out = sorted(out, key=lambda r: (not r.get('date'), r.get('date') or '', r.get('id') or ''))
     return [{k: v for k, v in r.items() if k != 'edition'} for r in out], kept

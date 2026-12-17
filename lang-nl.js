@@ -1020,6 +1020,7 @@ export default {
   'Added {date}': 'Toegevoegd {date}',
   'Stopped {date}': 'Gestopt {date}',
   'by': 'door',
+  'This is the book’s sentence, the text of its page until you review it. Make it your review, or save it as it is.': 'Dit is de zin over het boek, de tekst van zijn pagina tot je het bespreekt. Maak er je bespreking van, of bewaar hem zoals hij is.',
   '{title} was also changed on another device, later. What you changed here is kept aside.': '{title} is later ook op een ander toestel gewijzigd. Wat je hier wijzigde, staat apart.',
   '{n} made here were overruled by later ones on another device. Yours are kept aside.': '{n} hier werden overschreven door latere op een ander toestel. De jouwe staan apart.',
   'deleted on the other device': 'verwijderd op het andere toestel',

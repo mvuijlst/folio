@@ -95,6 +95,9 @@ venv/bin/python manage.py sync_boeken --user NAME             # fetch, publish, 
   app, the read keeps the id it had in the app. A device that changed the book before it heard
   it was published sends it back as it knew it; the server finds the read again by that id and
   keeps its link to the post, so the next import makes no second edition or read of it.
+- **Begun, or the sentence.** A review begun in the app while reading is marked `begun`, which
+  the post doesn't hold; the import keeps the mark while the read is undated, so *Mark as read*
+  still finishes it as it is rather than opening the form as for the book's sentence.
 - **Not yet:** a review without a reading date on a book that is already read stays in the app.
 
 ## Adding a book to the booklog
