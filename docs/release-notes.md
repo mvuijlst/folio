@@ -12,6 +12,17 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.3.0 · 2026-12-18
+
+- **Your pace, as a curve.** A new card in Your year in books draws the year's share of its
+  books finished by each day, January to December, with every other year (15 books or more)
+  faint behind it, and says the strongest of three things in amber: the day this year was
+  further ahead or behind than any other year (*69% van je boeken had je al uit op 16 april.
+  Meestal is dat dan 22%.*), a sprint of six weeks, or a long silence. It replaces the separate
+  sprint and silence cards, which were seldom strong enough to be shown. Books only; days with
+  five or more finished are left out, as are years logged only in part (all in a few months),
+  and a year says nothing about its pace before December.
+
 ## 3.2.0 · 2026-12-18
 
 - **Your year in books, drawn** (first of [the year visuals](plans/year-visuals-plan.md)). The

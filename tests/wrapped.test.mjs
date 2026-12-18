@@ -132,7 +132,7 @@ test('comics are counted apart: a summary of both, and no share or sprint made o
   const books = [...comics, ...filler(2025, 14)];
   assert.deepEqual(W.summary(W.readsOf(books), 2025), { books: 14, comics: 12, pages: 14 * 300, minutes: 0 });
   // Twelve comics in March would be a sprint of 12 of 26; among the books alone there is none.
-  assert.ok(!kinds(books, 2025).includes('burst'));
+  assert.ok(!W.findings(W.readsOf(books), 2025).some((c) => c.kind === 'rhythm' && c.way === 'burst'));
 });
 
 test('a binge of comics says comics, in Dutch too', () => {
@@ -289,3 +289,61 @@ test('the close carries the year as a shelf, and short month names in both langu
   assert.equal(W.describe(close, 'nl').months[2], 'mrt');
   assert.equal(W.describe(close, 'en').months[2], 'Mar');
 });
+
+/* ───────────── The rhythm card and its curve ───────────── */
+
+// Six ordinary years to measure against, sixteen books each, spread over the year.
+const usualYears = () => [2015, 2016, 2017, 2018, 2019, 2020].flatMap((y) => filler(y, 16));
+// A year with most of its books by early March, and the rest spread to December.
+const early = (year) => [
+  ...Array.from({ length: 12 }, (_, i) => book({ author: `Early ${i}`, reads: [{ date: `${year}-0${1 + Math.floor(i / 5)}-${String(2 + (i % 5) * 5).padStart(2, '0')}`, rating: 7 }] })),
+  ...['06', '08', '10', '12'].map((m) => book({ author: `Late ${m}`, reads: [{ date: `${year}-${m}-10`, rating: 7 }] })),
+];
+
+test('curveOf: the share of the year finished by each day, one step a day', () => {
+  const reads = W.readsOf([book({ reads: ['2025-01-01', '2025-01-01', '2025-07-02', '2025-12-31'] })]);
+  assert.deepEqual(W.curveOf(reads, 2025), [[0, 0.5], [182, 0.75], [364, 1]]);
+  assert.equal(W.shareAt(W.curveOf(reads, 2025), 100), 0.5);
+});
+
+test('rhythm: ahead of every other year, said against the usual share, with the curve to draw', () => {
+  const c = card([...usualYears(), ...early(2025)], 2025, 'rhythm');
+  assert.equal(c.way, 'ahead');
+  assert.ok(c.share - c.usual >= 0.25);
+  assert.equal(c.curve.others.length, 6);
+  assert.equal(c.curve.line.at(-1)[1], 1);
+  assert.ok(c.mark.day >= 29 && c.mark.day <= 303);
+  assert.match(W.describe(c, 'nl').text, /^van je boeken had je al uit op \d+ \w+\. Meestal is dat dan \d+%\.$/);
+  assert.equal(W.describe(c, 'nl').months.length, 12);
+});
+
+test('rhythm: not ahead when another year was further ahead on every such day', () => {
+  // 2017 was just as front-loaded (and not a leap year, so its days fall the same): 2025 is not the most of anything.
+  const books = [...usualYears().filter((b) => !b.reviews[0].date.startsWith('2017')), ...early(2017), ...early(2025)];
+  const c = card(books, 2025, 'rhythm');
+  assert.ok(!c || c.way !== 'ahead');
+});
+
+test('rhythm: silent before December of its year, for a year logged in part, and from bulk days', () => {
+  const books = [...usualYears(), ...early(2025)];
+  assert.ok(!W.findings(W.readsOf(books), 2025, { today: '2025-11-30' }).some((c) => c.kind === 'rhythm'));
+  assert.ok(W.findings(W.readsOf(books), 2025, { today: '2025-12-01' }).some((c) => c.kind === 'rhythm'));
+  // Sixteen books, all in April and May: the rest of the year was not logged.
+  const part = Array.from({ length: 16 }, (_, i) => book({ author: `Part ${i}`, reads: [`2025-0${4 + (i % 2)}-${String(1 + i).padStart(2, '0')}`] }));
+  assert.equal(card([...usualYears(), ...part], 2025, 'rhythm'), undefined);
+  // Twelve books logged on two evenings in January are no early year.
+  const bulk = [...Array.from({ length: 12 }, (_, i) => book({ author: `Bulk ${i}`, reads: [`2025-01-${i < 6 ? '05' : '06'}`] })), ...filler(2025, 14)];
+  const c = card([...usualYears(), ...bulk], 2025, 'rhythm');
+  assert.ok(!c || c.way !== 'ahead');
+});
+
+test('rhythm: a sprint of six weeks, and the silence, when nothing else is stronger', () => {
+  const sprint = [...Array.from({ length: 8 }, (_, i) => book({ author: `Sprint ${i}`, reads: [`2025-05-${String(1 + i * 4).padStart(2, '0')}`] })), ...filler(2025, 12)];
+  const c = W.findings(W.readsOf([...usualYears(), ...sprint]), 2025).find((x) => x.kind === 'rhythm');
+  assert.ok(c);
+  assert.ok([c.way, ...c.also].includes('burst'));
+  const words = W.describe({ ...c, way: 'burst', count: 8, of: 20, from: '2025-05-01', to: '2025-05-29' }, 'nl');
+  assert.equal(words.big, '8 van 20');
+  assert.equal(W.describe({ ...c, way: 'silence', days: 59, after: 'A', afterDate: '2025-07-19', until: 'B', untilDate: '2025-09-16' }, 'en').big, '59 days');
+});
+

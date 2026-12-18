@@ -188,6 +188,75 @@ function drawTimeline(ctx, tl, top) {
   return y;
 }
 
+/**
+ * The year's curve (wrapped.js rhythm): January to December across, the share of the year's
+ * books finished up; the other years faint, this one strong, the part the sentence is about in
+ * amber. `months`: their short names. → nothing; it fills `top` to `bottom`.
+ */
+function drawCurve(ctx, card, months, top, bottom) {
+  const { line, others } = card.curve;
+  const left = PAD + 78, right = WIDTH - PAD, base = bottom - 56;
+  const x = (d) => left + (Math.min(d, 365) / 365) * (right - left), y = (share) => base - share * (base - top);
+  // Scale: 0, half and all of the year, and the months beneath.
+  ctx.font = `400 26px ${SANS}`;
+  for (const share of [0, 0.5, 1]) {
+    ctx.fillStyle = C.tile;
+    ctx.fillRect(left, y(share) - 1, right - left, 2);
+    ctx.fillStyle = C.faint;
+    ctx.textAlign = 'right';
+    ctx.fillText(`${share * 100}%`, left - 16, y(share) + 9);
+  }
+  ctx.textAlign = 'left';
+  const starts = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  months.forEach((m, i) => ctx.fillText(m, x(starts[i]) + 2, base + 42));
+  const path = (curve) => {
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(0));
+    let last = 0;
+    for (const [d, share] of curve) { ctx.lineTo(x(d), y(last)); ctx.lineTo(x(d), y(share)); last = share; }
+    ctx.lineTo(x(365), y(last));
+  };
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(160, 154, 208, 0.3)';
+  for (const curve of others) { path(curve); ctx.stroke(); }
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = C.text;
+  path(line);
+  ctx.stroke();
+  // What the sentence says, in amber: the stretch up to the day, the six weeks, or the silence.
+  const m = card.mark || {};
+  const [from, to] = m.day != null ? [0, m.day] : [m.from, m.to];
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x(from) - 4, top - 30, x(to) - x(from) + 8, base - top + 60);
+  ctx.clip();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = C.accent;
+  path(line);
+  ctx.stroke();
+  ctx.restore();
+  if (m.day != null) {
+    // The day: this year's share against the usual one.
+    const at = x(m.day);
+    ctx.fillStyle = C.tile;
+    ctx.fillRect(at - 1, Math.min(y(card.share), y(card.usual)), 2, Math.abs(y(card.share) - y(card.usual)));
+    ctx.beginPath(); ctx.arc(at, y(card.usual), 10, 0, Math.PI * 2); ctx.fillStyle = C.faint; ctx.fill();
+    ctx.beginPath(); ctx.arc(at, y(card.share), 13, 0, Math.PI * 2); ctx.fillStyle = C.accent; ctx.fill();
+    // Each figure on its open side: ahead, this year's above the line it climbed; behind, beneath it.
+    const ahead = card.share > card.usual;
+    ctx.font = `600 36px ${SANS}`;
+    ctx.fillStyle = C.accent;
+    ctx.textAlign = ahead ? 'right' : 'left';
+    ctx.fillText(`${Math.round(card.share * 100)}%`, ahead ? at - 22 : at + 22, ahead ? y(card.share) - 20 : y(card.share) + 46);
+    ctx.font = `400 30px ${SANS}`;
+    ctx.fillStyle = C.faint;
+    ctx.textAlign = ahead ? 'left' : 'right';
+    ctx.fillText(`${Math.round(card.usual * 100)}%`, ahead ? at + 22 : at - 22, ahead ? y(card.usual) + 40 : y(card.usual) - 18);
+    ctx.textAlign = 'left';
+  }
+}
+
 /** The colour a cover would give its spine: the commonest that is not near white or black. Null when it can't be read. */
 export function spineColour(img) {
   if (!img) return null;
@@ -338,6 +407,7 @@ export async function drawSlide(slide, words, coverOf, { foot = '', kickerOf = (
   let y = writeBig(ctx, words.big, 250);
   y = write(ctx, words.text, PAD, y + 50, WIDTH - 2 * PAD, { font: `400 46px ${SANS}`, color: C.muted, height: 66 });
   if (card.timeline) y = drawTimeline(ctx, card.timeline, y + 40);
+  if (card.curve) { drawCurve(ctx, card, words.months, y + 110, bottom - 20); return canvas; }
   const books = arts(card.books);
 
   if (card.kind === 'slide' && books.length) {

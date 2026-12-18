@@ -88,6 +88,24 @@ export function timelineOf(reads, rows, year, marks = [year]) {
   return { from, to: year, marks: [...new Set(marks)].filter((y) => y >= from && y <= year), rows: out };
 }
 
+const doy = (date) => dayOf(date) - dayOf(`${date.slice(0, 4)}-01-01`);
+const dateOf = (year, d) => new Date((dayOf(`${year}-01-01`) + d) * DAY).toISOString().slice(0, 10);
+const middle = (xs) => { const s = xs.slice().sort((a, b) => a - b); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
+
+/**
+ * A year's reads as its share finished by each day: [[day of the year (0 = 1 January), share]],
+ * one step for each day something was finished.
+ */
+export function curveOf(rs, year) {
+  const days = rs.filter((r) => r.year === year).map((r) => doy(r.date)).sort((a, b) => a - b);
+  const out = [];
+  days.forEach((d, i) => { if (out.length && out.at(-1)[0] === d) out.at(-1)[1] = (i + 1) / days.length; else out.push([d, (i + 1) / days.length]); });
+  return out;
+}
+
+/** The share finished by day `d` (curveOf). */
+export const shareAt = (curve, d) => { let s = 0; for (const [x, v] of curve) { if (x > d) break; s = v; } return s; };
+
 /** An audiobook's length in pages: about 9,000 words an hour, 300 to a page. */
 export const PAGES_AN_HOUR = 30;
 
@@ -253,28 +271,60 @@ const RULES = {
     return best;
   },
 
-  /** 6. The longest time with nothing finished, when it stands out from the other years. */
-  silence({ done, bulk, others }) {
-    const gapOf = (rs) => { let g = null; for (let i = 1; i < rs.length; i++) { const d = rs[i].day - rs[i - 1].day; if (!g || d > g.days) g = { days: d, after: rs[i - 1], until: rs[i] }; } return g; };
-    const gap = gapOf(done.filter((r) => !bulk.has(r.date)));
-    if (!gap || gap.days < 45) return null;
-    const usual = others.map((rs) => gapOf(rs)?.days).filter(Boolean).sort((a, b) => a - b);
-    const median = usual.length ? usual[usual.length >> 1] : gap.days;
-    if (gap.days < median * 1.3) return null;
-    return { kind: 'silence', family: 'pace', score: clamp(0.4 + (gap.days / median - 1) / 4), days: gap.days, after: gap.after.title, afterDate: gap.after.date, until: gap.until.title, untilDate: gap.until.date, books: [gap.until.key] };
-  },
-
-  /** 7. Six weeks that held a large part of the year. */
-  burst({ done, bulk }) {
+  /**
+   * 6 and 7, and the curve (year-visuals plan): the year's pace against the other years. The
+   * strongest of: ahead or behind (the day this year's share of its books is furthest from the
+   * usual), a sprint (six weeks holding much of the year), a silence (the longest stretch with
+   * nothing finished, against the usual longest). Books only, and never from bulk days. Silent
+   * until December of the year: before that the year's share of itself means nothing.
+   */
+  rhythm({ year, done, bulk, byYear, today }) {
+    if (today < `${year}-12-01`) return null;
     const rs = done.filter((r) => !bulk.has(r.date));
-    if (rs.length < 12) return null;
-    let best = null;
-    for (let i = 0; i < rs.length; i++) {
-      const n = rs.filter((r) => r.day >= rs[i].day && r.day < rs[i].day + 42).length;
-      if (!best || n > best.count) best = { count: n, from: rs[i].date, to: rs.filter((r) => r.day >= rs[i].day && r.day < rs[i].day + 42).at(-1).date };
+    // A year logged only in part (all its reads in a few months) has no pace to speak of.
+    if (rs.length < 12 || new Set(rs.map((r) => r.date.slice(5, 7))).size < 6) return null;
+    const line = curveOf(rs, year);
+    const others = [...byYear].filter(([y]) => y !== year).map(([y, all]) => [y, all.filter((r) => !bulk.has(r.date))])
+      .filter(([, xs]) => xs.length >= 15 && new Set(xs.map((r) => r.date.slice(5, 7))).size >= 6).map(([y, xs]) => curveOf(xs, y));
+    const ways = [];
+    // Ahead or behind: from 30 January to 31 October, against the middle of the other years, and
+    // only on a day no other year was as far ahead (or behind): his years are all lumpy, so being
+    // off the middle alone says little.
+    if (others.length >= 5) {
+      let best = null;
+      for (let d = 29; d <= 303; d++) {
+        const share = shareAt(line, d), theirs = others.map((o) => shareAt(o, d)), usual = middle(theirs);
+        const most = share > usual ? share > Math.max(...theirs) : share < Math.min(...theirs);
+        if (most && (!best || Math.abs(share - usual) > Math.abs(best.share - best.usual))) best = { d, share, usual };
+      }
+      const diff = best ? best.share - best.usual : 0;
+      if (Math.abs(diff) >= 0.25) ways.push({ way: diff > 0 ? 'ahead' : 'behind', score: clamp(0.35 + Math.abs(diff)), date: dateOf(year, best.d), share: best.share, usual: best.usual, mark: { day: best.d } });
     }
-    const share = best.count / rs.length;
-    return share >= 0.35 ? { kind: 'burst', family: 'pace', score: clamp(0.25 + share * 0.7), ...best, of: rs.length } : null;
+    // A sprint: six weeks holding a large part of the year.
+    {
+      let best = null;
+      for (const r of rs) {
+        const six = rs.filter((x) => x.day >= r.day && x.day < r.day + 42);
+        if (!best || six.length > best.count) best = { count: six.length, from: r.date, to: six.at(-1).date };
+      }
+      const share = best.count / rs.length;
+      if (share >= 0.35) ways.push({ way: 'burst', score: clamp(0.25 + share * 0.7), ...best, of: rs.length, mark: { from: doy(best.from), to: doy(best.to) } });
+    }
+    // A silence: the longest stretch with nothing finished, when it stands out.
+    {
+      const gapOf = (xs) => { let g = null; for (let i = 1; i < xs.length; i++) { const d = xs[i].day - xs[i - 1].day; if (!g || d > g.days) g = { days: d, after: xs[i - 1], until: xs[i] }; } return g; };
+      const gap = gapOf(rs);
+      const usual = [...byYear].filter(([y, xs]) => y !== year && xs.length >= 8).map(([, xs]) => gapOf(xs.filter((r) => !bulk.has(r.date)))?.days).filter(Boolean).sort((a, b) => a - b);
+      const median = usual.length ? usual[usual.length >> 1] : gap?.days;
+      if (gap && gap.days >= 45 && gap.days >= median * 1.3) {
+        ways.push({ way: 'silence', score: clamp(0.4 + (gap.days / median - 1) / 4), days: gap.days, after: gap.after.title, afterDate: gap.after.date, until: gap.until.title, untilDate: gap.until.date, mark: { from: doy(gap.after.date), to: doy(gap.until.date) } });
+      }
+    }
+    if (!ways.length) return null;
+    ways.sort((a, b) => b.score - a.score);
+    // A year that was all three at once is the more striking.
+    return { kind: 'rhythm', family: 'pace', ...ways[0], score: clamp(ways[0].score + 0.05 * (ways.length - 1)), also: ways.slice(1).map((w) => w.way), books: [],
+      curve: { year, line, others } };
   },
 
   /** 8. The weekday books were finished on, when it is far ahead. (A date is when the read was logged.) */
@@ -455,7 +505,7 @@ const RULES = {
 // Comics are counted apart (Michel, 2026-12-05): a year of 140 comics would make every other year
 // look thin, and a share or a sprint of comics says little. Only these rules, about time and
 // series rather than amounts, look at comics as well as books.
-const WITH_COMICS = new Set(['toTheDay', 'longWait', 'binge', 'silence', 'hours', 'wrote']);
+const WITH_COMICS = new Set(['toTheDay', 'longWait', 'binge', 'hours', 'wrote']);
 
 /** What a year holds, comics apart: { books, comics, pages, minutes } (pages of the books). */
 export function summary(reads, year) {
@@ -464,22 +514,22 @@ export function summary(reads, year) {
   return { books, comics: done.length - books, pages: done.filter((r) => !r.comic).reduce((s, r) => s + r.pages, 0), minutes: done.reduce((s, r) => s + r.minutes, 0) };
 }
 
-function contextOf(reads, year, bulk) {
+function contextOf(reads, year, bulk, today) {
   const all = reads.filter((r) => !r.dnf);
   const done = all.filter((r) => r.year === year);
   const byYear = new Map();
   for (const r of all) (byYear.get(r.year) || byYear.set(r.year, []).get(r.year)).push(r);
   const before = all.filter((r) => r.year < year);
   const others = [...byYear].filter(([y, rs]) => y !== year && rs.length >= 8).map(([, rs]) => rs.filter((r) => !bulk.has(r.date)));
-  return { year, all, done, before, byYear, bulk, others };
+  return { year, all, done, before, byYear, bulk, others, today };
 }
 
-/** The cards a year could have, best first. `reads`: readsOf(all books). */
-export function findings(reads, year) {
+/** The cards a year could have, best first. `reads`: readsOf(all books); `today` (YYYY-MM-DD) for a year not yet over. */
+export function findings(reads, year, { today = new Date().toISOString().slice(0, 10) } = {}) {
   const bulk = bulkDays(reads);
-  const everything = contextOf(reads, year, bulk);
+  const everything = contextOf(reads, year, bulk, today);
   if (!everything.done.length) return [];
-  const books = contextOf(reads.filter((r) => !r.comic), year, bulk);
+  const books = contextOf(reads.filter((r) => !r.comic), year, bulk, today);
   const cards = [];
   for (const [name, rule] of Object.entries(RULES)) {
     try {
@@ -522,7 +572,7 @@ export function bestOf(rs, most = 6) {
  * books, and the whole year as one picture to close. → [{ kind: 'open' | 'finding' | 'best' |
  * 'close', … }], empty for a year with nothing finished. Reads are named by `key` (readsOf).
  */
-export function slides(reads, year) {
+export function slides(reads, year, options) {
   const done = reads.filter((r) => !r.dnf && r.year === year);
   if (!done.length) return [];
   const seen = new Set();
@@ -531,7 +581,7 @@ export function slides(reads, year) {
   const [writer, times] = top(tally(books.flatMap((r) => r.writers.slice(0, 1)))) || [];
   const best = bestOf(books);
   const s = summary(reads, year);
-  const cards = deck(findings(reads, year));
+  const cards = deck(findings(reads, year, options));
   // Where the lowest ratings meet in the year's thread, the thread is told first.
   const thread = cards.findIndex((c) => c.kind === 'thread'), lowest = cards.findIndex((c) => c.kind === 'lowest');
   if (thread >= 0 && lowest >= 0 && lowest < thread && cards[lowest].theme === cards[thread].theme) cards.splice(thread + 1, 0, ...cards.splice(lowest, 1));
@@ -580,6 +630,14 @@ export function describe(c, lang = 'nl') {
         `You read ${c.thread} from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}. Each one you liked less than the last (${c.ratings.join(', ')}). You kept going.`) };
     case 'silence': return { kicker: S('Stilte', 'Quiet'), big: S(`${c.days} dagen`, `${c.days} days`),
       text: S(`zonder een boek uit, na ${c.after} (${day(c.afterDate, lang, false)}). ${c.until} brak de stilte, op ${day(c.untilDate, lang, false)}.`, `without finishing a book, after ${c.after} (${day(c.afterDate, lang, false)}). ${c.until} broke the silence, on ${day(c.untilDate, lang, false)}.`) };
+    case 'rhythm': {
+      const months = SHORT_MONTHS[lang] || SHORT_MONTHS.en;
+      if (c.way === 'ahead' || c.way === 'behind') return { kicker: S('Je ritme', 'Your pace'), big: pct(c.share), months,
+        text: c.way === 'ahead'
+          ? S(`van je boeken had je al uit op ${day(c.date, lang, false)}. Meestal is dat dan ${pct(c.usual)}.`, `of your books you had finished by ${day(c.date, lang, false)}. Usually it is ${pct(c.usual)} by then.`)
+          : S(`van je boeken had je pas uit op ${day(c.date, lang, false)}. Meestal is dat dan al ${pct(c.usual)}.`, `of your books you had finished by ${day(c.date, lang, false)}. Usually it is ${pct(c.usual)} by then.`) };
+      return { ...describe({ ...c, kind: c.way }, lang), months };
+    }
     case 'burst': return { kicker: S('Een sprint', 'A sprint'), big: S(`${c.count} van ${c.of}`, `${c.count} of ${c.of}`), text: S(`boeken las je in zes weken, van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}.`, `books you read in six weeks, from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}.`) };
     case 'weekday': return { kicker: S('Je dag', 'Your day'), big: WEEKDAYS[lang][c.weekday], text: S(`${c.count} van je ${c.of} boeken las je uit op een ${WEEKDAYS.nl[c.weekday]}.`, `You finished ${c.count} of your ${c.of} books on a ${WEEKDAYS.en[c.weekday]}.`) };
     case 'thread': return { kicker: S('Een rode draad', 'A thread'), big: `${c.count} ${S('van', 'of')} ${c.of}`,

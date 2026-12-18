@@ -272,7 +272,10 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   read most), then tells what the year says that you might not notice, chosen from all your reads
   and set against your other years: a series picked up again on the day it was left, years
   later; the longest wait between two reads; a binge of one series, and whether the ratings slid
-  as you went; a subject running through separate books, and where your lowest ratings meet; no
+  as you went; your pace against your other years, drawn as the year's curve with every other
+  year faint behind it (ahead or behind them all on some day, a sprint of six weeks, or a long
+  silence; only once the year has reached December, and never from days when many books were
+  logged at once); a subject running through separate books, and where your lowest ratings meet; no
   paper; where the listening hours went; your kindest or hardest year of all. Only what is
   surprising that year gets a card, so a quiet year has fewer. A return or a long wait shows the
   writer's, series' or book's years as a row of dots, so the gap is seen (a reread shows its
