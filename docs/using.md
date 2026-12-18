@@ -292,6 +292,9 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   the one before (arrow keys and Space too); Back, Escape or the × close it. Each card can be
   saved as a picture or shared; nothing is sent anywhere. Comics are counted apart and only count
   in the cards about time and series.
+
+  ![Four cards from a 2024 deck: the year's pace as a curve, a good run among the ratings, old friends as rows of dots, and the year as a bookshelf](screenshots/year-deck.webp)
+
 - **Covers keep their own proportions**: a square audiobook cover is square, everywhere.
 - **Tapping a book opens its page**: cover, details, the lists it is on and its reads: each
   time you read it or are reading it, newest first, with when it started and ended (*Reading

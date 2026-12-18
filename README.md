@@ -52,6 +52,9 @@ has not.
   as a row of dots, the year's pace as a curve against your other years, its ratings as dots,
   the writers you were already reading ten years before), ending on the year as a bookshelf of spines in their covers' colours; drawn
   on the device, to keep or share.
+
+  ![Four cards from a 2024 deck: the year's pace, a good run, old friends and the year as a bookshelf](docs/screenshots/year-deck.webp)
+
 - **Covers.** Taken from the catalogues, photographed and straightened, pasted or shared in;
   a queue goes through the books that have none.
 - **Safe.** Deleting puts a book in the Trash; a backup file of the whole shelf can be saved

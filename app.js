@@ -18,7 +18,7 @@ import * as S from './site.js';
 import * as Sync from './sync.js';
 import { merge3 } from './merge.js';
 
-const APP_VERSION = '3.4.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.4.2'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 

@@ -9,7 +9,9 @@ bookshelf) live as 3.2.0 since 2026-12-18. Release 2 (the rhythm card) live as 3
 part (reads in fewer than 6 months). Release 3 (ups and downs, old friends, deck up to 10) live as 3.4.0
 since 2026-12-18: a jump is said from 8 points (7 happened in most years, so it was no news);
 a low run needs three different series or writers (one series falling is a slide); old friends
-leave out the long wait's writer, and go when fewer than three remain. This follows [year-wrapped-plan.md](year-wrapped-plan.md), whose deck
+leave out the long wait's writer, and go when fewer than three remain. Release 4 (docs) done as
+3.4.2: `docs/screenshots/year-deck.webp`, four 2024 cards, in the README and `docs/using.md`.
+Nothing of the plan is left. This follows [year-wrapped-plan.md](year-wrapped-plan.md), whose deck
 (`wrapped.js`, `wrapcards.js`) is live since 2.49.0.
 
 ## Why

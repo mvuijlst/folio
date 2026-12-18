@@ -12,6 +12,12 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.4.2 · 2026-12-18
+
+- The README and the guide show Your year in books: four cards of a 2024 deck (the pace as a
+  curve, a good run among the ratings, old friends, and the year as a bookshelf), drawn from
+  Folio's own data. Nothing in the app changed.
+
 ## 3.4.1 · 2026-12-18
 
 - **A change made offline no longer overwrites another device's because its time is later.**
