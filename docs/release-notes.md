@@ -12,6 +12,27 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.3.1 · 2026-12-18
+
+Five fixes from an outside review of 3.0.1.
+
+- **Add review while rereading** writes about the read going on. It used to open an earlier read
+  that had only its date, so a reread's review went to the read of years before (and would have
+  been published to that read's post). Each earlier read that ended without a review now has its
+  own pencil to add one.
+- **Did not finish with a review begun** keeps one read: the review becomes that of the read you
+  gave up, with its start and end day, as *Mark as read* finishes one. It used to leave a
+  finished read with the review beside the one given up. *Undo* puts the review back as it was.
+- **A rating in a review still being written stays home**: the public library works out a
+  book's rating from the reviews visitors are shown, so a provisional rating no longer shows
+  there on its own.
+- **A read starts on the day it started where you are.** The start day was the day in UTC, so a
+  book started before one in the morning in Belgium (two in summer) started the day before.
+  *Start reading* now keeps the calendar day with the read.
+- **An edition added to a book gets an id of its own** (not *e2*, *e3*, …), so two devices that
+  each add an edition to the same book keep two editions when their changes are put together,
+  instead of one made of both. Existing editions keep their ids.
+
 ## 3.3.0 · 2026-12-18
 
 - **Your pace, as a curve.** A new card in Your year in books draws the year's share of its

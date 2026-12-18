@@ -85,7 +85,7 @@ class ToWorksTests(TestCase):
         self.assertIn('merged, another version: "Dune" (s1) into "Dune" (boeken-dune)', said)
         merged = Book.objects.get(uid='boeken-dune').data
         self.assertEqual([e.get('format') for e in merged['editions']], ['ebook', 'audiobook'])
-        self.assertEqual((merged['lists'], merged['main'], merged['durationLeft']), (audio['lists'] and {'reading': audio['lists']['reading']}, 'e2', '20u'))
+        self.assertEqual((merged['lists'], merged['main'], merged['durationLeft']), (audio['lists'] and {'reading': audio['lists']['reading']}, merged['editions'][1]['id'], '20u'))
         self.assertEqual(merged['editions'][1]['lists'], {'library': {'at': '2026-11-14T10:00:00.000Z'}})
         self.assertNotIn('versionOf', json.dumps(merged))
         gone = Book.objects.get(uid='s1')

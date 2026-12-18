@@ -83,7 +83,8 @@ test('newWork and addEdition split a flat proposal', () => {
   assert.deepEqual(work.lists, { 'to-read': { at: 'now' } });
   assert.deepEqual(work.editions, [{ id: 'e1', format: 'paper', isbn: '978', publisher: 'Gollancz', lists: { library: { at: 'now' } }, added: 'now' }]);
   const audio = addEdition(work, { title: 'Ash', format: 'audiobook', duration: '50u', lists: { 'to-read': { at: 'x' }, lent: { at: 'x' } } });
-  assert.deepEqual(audio, { id: 'e2', format: 'audiobook', duration: '50u', title: 'Ash', lists: { lent: { at: 'x' } } });
+  assert.notEqual(audio.id, 'e1');
+  assert.deepEqual(audio, { id: audio.id, format: 'audiobook', duration: '50u', title: 'Ash', lists: { lent: { at: 'x' } } });
 });
 
 test('findWork: the same olid, or the same title by the same first writer', () => {
@@ -163,8 +164,11 @@ test('combine and split are each other\'s undoing for a read edition', () => {
   assert.deepEqual(piece.lists, { read: { at: '2019-07-06T12:00:00.000Z' } });
   assert.equal(piece.rating, 8);
   const again = combine(work, piece);
-  assert.deepEqual(again.editions.map((e) => e.id), ['e1', 'e2']);
-  assert.deepEqual(again.reviews.map((r) => [r.id, r.ed]), before.reviews.map((r) => [r.id, r.ed]));
+  // The edition comes back under an id of its own (nextEditionId), and its reads go with it.
+  const back = again.editions[1].id;
+  assert.equal(again.editions[0].id, 'e1');
+  assert.notEqual(back, 'e1');
+  assert.deepEqual(again.reviews.map((r) => [r.id, r.ed]), before.reviews.map((r) => [r.id, r.ed === 'e2' ? back : r.ed]));
 });
 
 test('combine: a read planned of the absorbed book wins over none', () => {
@@ -173,7 +177,7 @@ test('combine: a read planned of the absorbed book wins over none', () => {
   planned.pagesRead = 10;
   combine(read, planned);
   assert.deepEqual(Object.keys(read.lists), ['to-read']);
-  assert.equal(read.main, 'e3');
+  assert.equal(read.main, read.editions[2].id);
   assert.equal(read.editions[2].publisher, 'HarperCollins');
   assert.equal(read.pagesRead, 10);
   assert.deepEqual(shelves(read).read.at, '2026-03-01T12:00:00.000Z');
@@ -324,10 +328,28 @@ test('placeEdition: a place goes on the paper copy where the e-book is shown', (
   assert.equal(placeEdition({ editions: [other, paper] }, other), other);                        // not said to be digital: as shown
 });
 
-test('nextEditionId: an edition in the book\'s own trash keeps its id', async () => {
+test('nextEditionId: an id of its own, never one the book or its trash holds', async () => {
   const { nextEditionId } = await import('../works.js');
-  assert.equal(nextEditionId({ editions: [{ id: 'e1' }] }), 'e2');
-  assert.equal(nextEditionId({ editions: [{ id: 'e1' }], trash: [{ at: '2026', edition: { id: 'e2' } }, { at: '2026', review: { id: 'r' } }] }), 'e3');
+  const work = { editions: [{ id: 'e1' }], trash: [{ at: '2026', edition: { id: 'e2' } }, { at: '2026', review: { id: 'r' } }] };
+  const ids = new Set(Array.from({ length: 50 }, () => nextEditionId(work)));
+  assert.equal(ids.size, 50);
+  for (const id of ids) { assert.match(id, /^e[0-9a-z]{10}$/); assert.ok(id !== 'e1' && id !== 'e2'); }
+});
+
+test('two devices adding an edition to one book keep two editions (review of 3.0.1)', async () => {
+  const { nextEditionId } = await import('../works.js');
+  const { merge3 } = await import('../merge.js');
+  const base = { id: 'b', title: 'T', editions: [{ id: 'e1', format: 'paper' }], modified: '2026-12-18T10:00:00.000Z' };
+  const mine = structuredClone(base), theirs = structuredClone(base);
+  mine.editions.push({ id: nextEditionId(mine), format: 'audiobook', language: 'en', duration: 180 });
+  theirs.editions.push({ id: nextEditionId(theirs), format: 'paper', language: 'nl', pages: 320, isbn: '9789000000000' });
+  const { book, conflicts } = merge3(base, mine, theirs);
+  assert.deepEqual(conflicts, []);
+  assert.equal(book.editions.length, 3);
+  assert.deepEqual(book.editions.map((e) => e.format).sort(), ['audiobook', 'paper', 'paper']);
+  const audio = book.editions.find((e) => e.format === 'audiobook');
+  assert.equal(audio.pages, undefined);
+  assert.equal(audio.isbn, undefined);
 });
 
 test('sameTitle: brackets and subtitles, but not two subtitles of one title', () => {
@@ -366,4 +388,21 @@ test('an edition carries where its details came from into a new edition', () => 
   const work = newWork({ title: 'Spare', author: 'X', isbn: '9780000000001', pages: 300, from: { pages: 'hardcover' } });
   assert.deepEqual(mainEdition(work).from, { pages: 'hardcover' });
   assert.equal(work.from, undefined);
+});
+
+test('localDay: the calendar day where you are, not in UTC (review of 3.0.1)', async () => {
+  const { localDay, toReads } = await import('../works.js');
+  const tz = process.env.TZ;
+  process.env.TZ = 'Europe/Brussels';
+  try {
+    assert.equal(localDay('2026-12-17T23:30:00.000Z'), '2026-12-18');   // 00:30 in Belgium, winter
+    assert.equal(localDay('2026-07-17T22:30:00.000Z'), '2026-07-18');   // 00:30 in Belgium, summer
+    assert.equal(localDay('2026-12-18T12:00:00.000Z'), '2026-12-18');
+    assert.equal(localDay('not a time'), '');
+  } finally {
+    if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+  }
+  // The day said when the read began is the one its read has.
+  const book = { id: 'b', title: 'T', editions: [{ id: 'e1' }], lists: { reading: { at: '2026-12-17T23:30:00.000Z', started: '2026-12-18' } } };
+  assert.equal(toReads(book).reads.find((r) => r.state === 'reading').started, '2026-12-18');
 });

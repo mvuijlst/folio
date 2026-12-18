@@ -90,7 +90,8 @@ tests/merge.test.mjs): `sync.bases` remembers, per waiting book, the `modified` 
 its first unsent change started from (noteBase, from touch and saveBooks; cleared once the server
 has the change), the aside entry carries it as `base`, and after the sync `mergeAside` asks
 `api/history` for that copy (the first one the server kept with that `modified`) and merges field
-by field: reviews and editions by id, tags and categories as sets, either-or lists one per group,
+by field: reviews and editions by id (an edition added to a book gets an id of its own,
+works.js nextEditionId, so two devices' new editions are never taken for one), tags and categories as sets, either-or lists one per group,
 the booklog's fields and `rating` from the newer copy. Without conflicts it is saved as a change
 stamped after the other (beat) and the copy aside goes; with them it stays, with `conflicts`, and
 Use mine merges preferring yours. Offline, or without the base, Use mine takes your copy whole as

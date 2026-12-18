@@ -18,7 +18,7 @@ import * as S from './site.js';
 import * as Sync from './sync.js';
 import { merge3 } from './merge.js';
 
-const APP_VERSION = '3.3.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.3.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -501,7 +501,8 @@ function place(on, id, at = new Date().toISOString()) {
   const list = listById(id);
   if (!list) return on;
   if (list.group) for (const other of lists) if (other.group === list.group && other.id !== id) delete on[other.id];
-  on[id] ??= { at };
+  // A read begun keeps the day it began as it was here, a calendar day (endRead takes it along).
+  on[id] ??= { at, ...(id === 'reading' && W.localDay(at) && { started: W.localDay(at) }) };
   return on;
 }
 
@@ -7013,10 +7014,18 @@ function bookActions(book, again) {
   const on = book.lists || {};
   const move = async (id, message, at) => {
     const before = book.lists, main = book.main, said = { progressUnit: book.progressUnit, percentRead: book.percentRead, pagesRead: book.pagesRead, durationLeft: book.durationLeft };
+    const reviews = structuredClone(book.reviews), rating = book.rating;
     // A read begun starts at the beginning: how far an earlier read got is not this one's (3.0, progress per read).
     if (id === 'reading') { delete book.pagesRead; delete book.durationLeft; delete book.percentRead; }
-    // Given up: the read keeps the day it started (endRead); any other move is a move between lists.
-    if (id === 'abandoned' && book.lists?.reading) endRead(book, id, null); else book.lists = place({ ...book.lists }, id, at);
+    if (id === 'abandoned' && book.lists?.reading) {
+      // Given up: the read keeps the day it started (endRead). A review begun while reading is this
+      // read's, given up today, as Mark as read finishes one (finishRead): one read, not a finished
+      // one besides it (review of 3.0.1).
+      const written = (book.reviews || []).find((r) => r.begun && !r.date);
+      if (written) { written.date = W.localDay(); written.dnf = true; delete written.begun; }
+      endRead(book, id, written || null);
+      settleRating(book);
+    } else book.lists = place({ ...book.lists }, id, at);
     // The read begun is of the edition it was meant to be of.
     if (id === 'reading' && several(book)) book.main = W.mainEdition({ ...book, main }).id;
     await saveBook(book);
@@ -7025,6 +7034,8 @@ function bookActions(book, again) {
       action: t('Undo'),
       onAction: async () => {
         book.lists = before || {};
+        if (reviews) book.reviews = reviews; else delete book.reviews;
+        if (rating != null) book.rating = rating; else delete book.rating;
         if (main) book.main = main; else delete book.main;
         for (const key in said) if (said[key] != null) book[key] = said[key];
         await saveBook(book);
@@ -7061,7 +7072,7 @@ async function finishRead(book, again) {
   const written = inProgress(book);
   if (!written?.begun) { openReviewForm(book, written, again, { finish: true }); return; }
   const before = structuredClone(book);
-  written.date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  written.date = W.localDay();
   delete written.begun;   // finished
   endRead(book, 'read', written);
   settleRating(book);
@@ -7420,7 +7431,11 @@ function openBook(book, rows) {
         h('div', { class: 'review-what' },
           h('span', { text: readText(read) }),
           line && h('small', { text: line })),
-        !VISITING && review && read.review && h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Edit review'), onclick: () => openReviewForm(book, review, again) }, icon('pencil'))),
+        // A read with a review has it edited here; a read that ended without one (marked as read, nothing said) has one added here.
+        !VISITING && review && (read.review || (read.date && read.state !== 'reading' && read.state !== 'planned')) && h('button', {
+          class: 'icon-btn', type: 'button', 'aria-label': read.review ? t('Edit review') : t('Add review'), title: read.review ? null : t('Add review'),
+          onclick: () => openReviewForm(book, review, again),
+        }, icon('pencil'))),
       text && h('div', { class: 'prose' }, renderMarkdown(text)));
   };
   const order = (x) => (x.state === 'reading' || x.state === 'planned' ? '9' : x.date ? `5${x.date}` : '1');
@@ -7475,8 +7490,7 @@ function openBook(book, rows) {
     (!VISITING || shownReads.length > 0 || synopsisEl) && h('div', { class: 'sheet-section reads' },
       h('div', { class: 'section-head' },
         h('h3', { text: t('Reads') }),
-        // A read that has only its date yet (marked as read, nothing said) is the one a review is for.
-        !VISITING && h('button', { class: 'link-btn', type: 'button', onclick: () => openReviewForm(book, sortedReviews(book).find((r) => r.date && !r.text && r.rating == null) || null, again) }, icon('plus'), t('Add review'))),
+        !VISITING && h('button', { class: 'link-btn', type: 'button', onclick: () => openReviewForm(book, reviewTarget(book), again) }, icon('plus'), t('Add review'))),
       synopsisEl,
       shownReads.length ? shownReads.map(readEl) : !synopsisEl && h('p', { class: 'sheet-note', text: t('No reads yet.') })),
     VISITING ? keepForMyself(book)
@@ -7527,8 +7541,22 @@ function editionRow(book, e, again) {
 
 /** The book's undated review: one begun while reading (`begun`), or its sentence. Finishing the read completes it. */
 const inProgress = (book) => sortedReviews(book).find((r) => !r.date && !r.dnf) || null;
+/**
+ * The review Add review is for. While a book is being read (again), the read going on: the review
+ * begun for it, else a new one, never an earlier read (review of 3.0.1: a reread's review went to the
+ * read of 2023, and would have been published to that post). Otherwise the latest read that has
+ * only its date (marked as read, nothing said), else a new one. Each earlier read has its own.
+ */
+function reviewTarget(book) {
+  if (book.lists?.reading) return (book.reviews || []).find((r) => r.begun) || null;
+  return sortedReviews(book).find((r) => r.date && !r.text && r.rating == null) || null;
+}
 /** The day the read being finished started: when the book went to Reading (3.0 keeps it with the read). */
-const startedDay = (book) => (typeof book.lists?.reading?.at === 'string' ? book.lists.reading.at.slice(0, 10) : '');
+// The day the read began: as said when it began, else (begun before 3.2) the day of its time here.
+const startedDay = (book) => {
+  const entry = book.lists?.reading;
+  return typeof entry?.started === 'string' && entry.started ? entry.started : typeof entry?.at === 'string' ? W.localDay(entry.at) : '';
+};
 /**
  * The read ends on `id` (read, abandoned): the book goes there, and the day it started stays with the
  * read, on its review when it has one, else on the list entry (works.js toReads reads both).
@@ -7544,7 +7572,7 @@ function endRead(book, id, review) {
 /** `finish`: this review is of the read just finished; saving it also puts the book on Read. */
 function openReviewForm(book, review, back, { finish = false, draft = null } = {}) {
   const isNew = !review;
-  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const today = W.localDay();
   const text = h('textarea', { name: 'text', rows: 9, class: 'review-text', autocapitalize: 'sentences' });
   // What is typed is kept on this device as it is typed (reviewDraft), until a save of it is
   // read back from the shelf: nothing written is lost to a closed tab, a crash or a save that

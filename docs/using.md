@@ -292,8 +292,11 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   time you read it or are reading it, newest first, with when it started and ended (*Reading
   since 3 December*, *1–10 December 2026*), whether you gave it up, its edition when there are
   several, its rating and review. The book's sentence, or a note of yours without a date, is at
-  the top as a *Note*. *Mark as read* and *Did not finish* keep the day the book went to
-  *Reading*; *Start reading* a book read before starts again at the first page.
+  the top as a *Note*. *Add review* writes about the read going on when you are reading the book
+  (again), else about the latest read that has only its date; a read that ended without a review
+  has its own pencil to add one. *Mark as read* and *Did not finish* keep the day the book went to
+  *Reading* (the calendar day where you were), and a review begun while reading becomes that
+  read's review; *Start reading* a book read before starts again at the first page.
   *Edit details* leads to the form with its fields and lists. From there, swiping left or
   right (on a desktop: the arrow keys, or the two arrows on the page) goes to the next or previous book
   of the list it was opened from.
@@ -622,7 +625,8 @@ introduction (each in English and Dutch) are yours to choose on the same page.
 
 Visitors see a book when it, or one of its copies, is on a public list, and only what public
 lists say: reviews, ratings and read dates when *Read* or *Did not finish* is public, progress
-when *Reading* is (a review begun while reading stays home until you finish the book). A list that is not public does not exist for them, a copy that is only on
+when *Reading* is (a review begun while reading stays home until you finish the book, and so
+does its rating: a book's rating there is worked out from the reviews visitors see). A list that is not public does not exist for them, a copy that is only on
 private lists is left out, and the notes on lists ("lent to …") never go along. They can search,
 filter, order, see the statistics and the series and author pages, and with *Add to my own
 Folio* a book is proposed for their own shelf. Tapping a book's cover shows it large.

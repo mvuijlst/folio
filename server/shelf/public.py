@@ -101,8 +101,6 @@ def book(data, public):
 
     if status:
         # The reading list the book is on is public: what it says goes along.
-        if data.get('rating') is not None:
-            out['rating'] = data['rating']
         reviews = []
         for r in data.get('reviews') or []:
             # A review begun while reading is still being written: it waits until the read is done (review of 2.52.2).
@@ -114,9 +112,26 @@ def book(data, public):
             reviews.append(review)
         if reviews:
             out['reviews'] = reviews
+        rating = public_rating(data, reviews)
+        if rating is not None:
+            out['rating'] = rating
         if READING in status:
             out.update(pick(data, PROGRESS))
     return out
+
+
+def public_rating(data, shown):
+    """The book's rating as visitors may see it: worked out from the reviews they are shown (`shown`)
+    as the app does (app.js settleRating: the latest dated one with a rating, else an undated one),
+    so a rating given in a review still being written stays home with it (review of 3.0.1). A
+    rating no review holds (an old one, imported) is the book's own and goes as it is."""
+    rated = [r for r in shown if r.get('rating') is not None]
+    if rated:
+        dated = [r for r in rated if r.get('date')]
+        return max(dated, key=lambda r: r['date'])['rating'] if dated else rated[0]['rating']
+    if any(isinstance(r, dict) and r.get('rating') is not None for r in data.get('reviews') or []):
+        return None
+    return data.get('rating')
 
 
 def library(lib):

@@ -17,6 +17,17 @@ export const SOURCED = ['publisher', 'date', 'pages', 'language'];
 export const WORK_SOURCED = ['originalLanguage', 'categories'];
 export const YOU = 'you';
 /** Whether a lookup may fill `key` of `x` (an edition; a book with field 'workFrom'): empty, and not left empty by hand. */
+/**
+ * The calendar day of a moment (an ISO time, a Date, now) where you are: 'YYYY-MM-DD'. Not the first
+ * ten characters of the ISO time, which is the day in UTC: a book started at half past midnight in
+ * Belgium would have started the day before (review of 3.0.1).
+ */
+export function localDay(when = new Date()) {
+  const d = new Date(when);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export const mayFill = (x, key, field = 'from') => empty(x?.[key]) && x?.[field]?.[key] !== YOU;
 /** Notes that `key` of `x` now holds what `source` said (nothing when no source is known). */
 export function cameFrom(x, key, source, field = 'from') {
@@ -222,13 +233,19 @@ export function shelves(work) {
   return on;
 }
 
-/** The next free id for an edition: e1, e2, … */
+/**
+ * An id for an edition added to a book: one of its own, not the next number (e2, e3, …), because
+ * two devices adding an edition to the same book would both take the same next number, and putting
+ * their changes together (merge.js) would make one edition of the two (review of 3.0.1). A book's
+ * first edition is e1, and ids given before stay as they are.
+ */
 export function nextEditionId(work) {
   // An edition in the book's own trash keeps its id: it may be put back, with its reads.
   const used = new Set([...(work.editions || []), ...(work.trash || []).map((x) => x?.edition).filter(Boolean)].map((e) => e.id));
-  let n = (work.editions || []).length + 1;
-  while (used.has(`e${n}`)) n += 1;
-  return `e${n}`;
+  const random = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID().replace(/-/g, '') : Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 10);
+  let id;
+  do id = `e${random()}`; while (used.has(id));
+  return id;
 }
 
 /**

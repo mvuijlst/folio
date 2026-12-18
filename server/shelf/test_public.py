@@ -160,6 +160,19 @@ class PublicLibraryTests(TestCase):
         self.book({'id': 'now', 'title': 'Now', 'lists': {'reading': {'at': '2026'}}, 'editions': [edition('e1')], 'reviews': reviews})
         self.assertEqual([r['id'] for r in self.by_id(self.fetch())['now']['reviews']], ['r0'])
 
+    def test_a_rating_begun_while_reading_stays_home(self):
+        # Review of 3.0.1: the book's rating came from the review still being written.
+        begun = [{'id': 'r1', 'date': '', 'rating': 7, 'text': 'Halfway', 'begun': True}]
+        self.book({'id': 'now', 'title': 'Now', 'rating': 7, 'lists': {'reading': {'at': '2026'}}, 'editions': [edition('e1')], 'reviews': begun})
+        again = [{'id': 'r0', 'date': '2020-05-01', 'rating': 6, 'text': 'First time'}, {**begun[0], 'rating': 9}]
+        self.book({'id': 'reread', 'title': 'Reread', 'rating': 6, 'lists': {'reading': {'at': '2026'}}, 'editions': [edition('e1')], 'reviews': again})
+        self.book({'id': 'old', 'title': 'Old', 'rating': 8, 'lists': {'read': {'at': '2026'}}, 'editions': [edition('e1')]})
+        books = self.by_id(self.fetch())
+        self.assertNotIn('rating', books['now'])
+        self.assertNotIn('reviews', books['now'])
+        self.assertEqual(books['reread']['rating'], 6)
+        self.assertEqual(books['old']['rating'], 8)   # a rating no review holds goes as it is
+
     def list_private(self, lid):
         data = next(l for l in lists() if l['id'] == lid)
         self.put(List, {**data, 'public': False}, name=data['name'])

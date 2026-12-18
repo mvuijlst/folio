@@ -11,6 +11,7 @@ level and each review carrying its edition. `flat` gives them that view of a new
 import copy
 import json
 import re
+import secrets
 
 from .boeken import fold, tidy_people
 
@@ -82,11 +83,14 @@ def main_edition(data):
 
 
 def next_edition_id(data):
-    used = {e.get('id') for e in data.get('editions') or []}
-    n = len(data.get('editions') or []) + 1
-    while f'e{n}' in used:
-        n += 1
-    return f'e{n}'
+    """An id of its own for an edition added to a book, not the next number: two devices adding an
+    edition to one book would take the same one (works.js nextEditionId, review of 3.0.1)."""
+    used = {e.get('id') for e in data.get('editions') or [] if isinstance(e, dict)}
+    used |= {x['edition'].get('id') for x in data.get('trash') or [] if isinstance(x, dict) and isinstance(x.get('edition'), dict)}
+    while True:
+        new = f'e{secrets.token_hex(5)}'
+        if new not in used:
+            return new
 
 
 def settle(data, status=None):

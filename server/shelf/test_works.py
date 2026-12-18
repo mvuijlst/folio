@@ -80,6 +80,6 @@ class UpgradeTests(SimpleTestCase):
         planned['pagesRead'] = 10
         works.combine(read, planned)
         self.assertEqual(list(read['lists']), ['to-read'])
-        self.assertEqual(read['main'], 'e3')
+        self.assertEqual(read['main'], read['editions'][2]['id'])
         self.assertEqual(read['editions'][2]['publisher'], 'HarperCollins')
         self.assertEqual(read['pagesRead'], 10)
