@@ -2,7 +2,7 @@
 
 **Status, 2026-12-18:** planned on Michel's "Plan those four", from an outside proposal of 14
 visualisations for the year deck (kept beside the repo as `Folio-year-in-review-visualisations.md`,
-not committed). Nothing built. This follows [year-wrapped-plan.md](year-wrapped-plan.md), whose deck
+not committed). His three questions answered the same day. Nothing built. This follows [year-wrapped-plan.md](year-wrapped-plan.md), whose deck
 (`wrapped.js`, `wrapcards.js`) is live since 2.49.0.
 
 ## Why
@@ -160,18 +160,20 @@ to `main`.
 2. **The rhythm card and the curve.** `burst` and `silence` become `rhythm`. Shown per year with
    which of the three it says and its score, beside the picture, as the findings were tuned in
    December.
-3. **Ups and downs, and old friends.** The two new rules, tuned the same way.
+3. **Ups and downs, and old friends.** The two new rules, tuned the same way; the deck takes up
+   to 10 findings from here.
 4. **Docs:** `docs/using.md` (Statistics), a screenshot, the release notes, the README.
 
 **Done when:** each of the four, on his 2025 and 2026, shows something before the sentence says
 it, and every card still saves as a picture.
 
-## Questions for Michel
+## Questions for Michel, answered (2026-12-18)
 
-1. **Comics on the shelf:** a flat pile at the end, as above, or left off the shelf altogether?
-2. **Shares or counts** for the curve: shares compare the shape of years (proposed); counts
-   would show how much more one year held, but a 222-book 2021 would flatten every other line.
-3. **Deck length:** three more kinds of card compete for the same 7 places. Keep 7, or allow 8?
+1. **Comics on the shelf:** a flat pile at the end, as above. *Michel: "Comics in flat pile is OK."*
+2. **Shares or counts** for the curve: shares of the year, as above (a 222-book 2021 would
+   flatten every other line in counts). *Michel: "shares of the year."*
+3. **Deck length:** up to 10 findings, from 7 (`deck()`'s `most`). The floor stays, so a quiet
+   year still gets fewer cards, never filler. *Michel: "I'm fine with up to 10."*
 
 ## Left for later, from the proposal
 
