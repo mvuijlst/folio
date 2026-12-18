@@ -6,7 +6,10 @@ not committed). His three questions answered the same day. Release 1 (timelines 
 bookshelf) live as 3.2.0 since 2026-12-18. Release 2 (the rhythm card) live as 3.3.0 since
 2026-12-18: tightened on his data to speak only where no other year was as far ahead or behind
 (not merely 25 points off the middle: that fired in 13 of 22 years), and silent for years logged in
-part (reads in fewer than 6 months). This follows [year-wrapped-plan.md](year-wrapped-plan.md), whose deck
+part (reads in fewer than 6 months). Release 3 (ups and downs, old friends, deck up to 10) built as 3.4.0 on
+branch `year-visuals`: a jump is said from 8 points (7 happened in most years, so it was no news);
+a low run needs three different series or writers (one series falling is a slide); old friends
+leave out the long wait's writer, and go when fewer than three remain. This follows [year-wrapped-plan.md](year-wrapped-plan.md), whose deck
 (`wrapped.js`, `wrapcards.js`) is live since 2.49.0.
 
 ## Why

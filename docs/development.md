@@ -15,7 +15,7 @@
 | `site.js` | the export as a website: a page per read as Markdown for Hugo or Eleventy, or a whole HTML website (a page per book, author, series, list, category and tag, and pages of covers), and the zip they go in; the app hands it the books and the covers |
 | `corners.js` | finds a book's four corners in a photograph of its cover, for *Straighten*, and the proportions it comes out in |
 | `screensaver.js` | the cover wall; loaded only when asked for |
-| `wrapped.js` | your year in books: the pure rules that find what a year of reading says (against the other years), score it and choose the cards, and their words in both languages; also the numbers behind the cards' pictures (`timelineOf`, `curveOf`, `shelfOf`, `shelve`), so `wrapcards.js` only draws; tested in `tests/wrapped.test.mjs` |
+| `wrapped.js` | your year in books: the pure rules that find what a year of reading says (against the other years), score it and choose the cards, and their words in both languages; also the numbers behind the cards' pictures (`timelineOf`, `curveOf`, `shelfOf`, `shelve`; the ratings card carries its points), so `wrapcards.js` only draws; tested in `tests/wrapped.test.mjs` |
 | `wrapcards.js` | draws that year's cards on a canvas (1080 × 1920) and shows them full screen, with save and share; loaded only when asked for |
 | `lang-nl.js` | the app's text in Dutch |
 | `sw.js`, `manifest.webmanifest`, `icons/` | offline support and install metadata |

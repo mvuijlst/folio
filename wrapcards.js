@@ -257,6 +257,81 @@ function drawCurve(ctx, card, months, top, bottom) {
   }
 }
 
+/** The year's ratings: a dot a book across the year, his average a level line, what the sentence says in amber. */
+async function drawRatings(ctx, card, { months, level }, top, bottom, arts) {
+  const m = card.mark || {};
+  const named = m.at || (m.from != null ? [m.from, m.to] : []);
+  // The covers the sentence names stand in a strip above the dots, each over its own point.
+  const w = 96, h = 144, strip = named.length && arts.length ? h + 50 : 0;
+  const left = PAD + 78, right = WIDTH - PAD, base = bottom - 56, high = top + strip;
+  // From the lowest rating given (and never above 4) to 10: the empty bottom says nothing.
+  const lo = Math.min(4, ...card.points.map(([, r]) => Math.floor(r)));
+  const x = (d) => left + (Math.min(d, 365) / 365) * (right - left), y = (r) => base - ((r - lo) / (10 - lo)) * (base - high);
+  ctx.font = `400 26px ${SANS}`;
+  for (const r of [lo, 10]) {
+    ctx.fillStyle = C.tile;
+    ctx.fillRect(left, y(r) - 1, right - left, 2);
+    ctx.fillStyle = C.faint;
+    ctx.textAlign = 'right';
+    ctx.fillText(`★ ${r}`, left - 16, y(r) + 9);
+  }
+  // His own average, across every year: the level the dots rise above or fall below.
+  ctx.setLineDash([10, 12]);
+  ctx.strokeStyle = C.faint;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(left, y(card.average)); ctx.lineTo(right, y(card.average)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillText(level, left - 16, y(card.average) + 9);
+  ctx.textAlign = 'left';
+  const starts = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  months.forEach((mo, i) => ctx.fillText(mo, x(starts[i]) + 2, base + 42));
+  const marked = new Set(m.at || (m.from != null ? Array.from({ length: m.to - m.from + 1 }, (_, k) => m.from + k) : []));
+  // Books with one rating a few days apart step aside (never up or down: height is the rating), so
+  // each stays a dot of its own; in a crowded year the dots are smaller.
+  const r = card.points.length > 80 ? 7 : 9, pts = [];
+  for (const [d, rating] of card.points) {
+    const py = y(rating), free = (px) => !pts.some(([qx, qy]) => Math.abs(qx - px) < r * 2 && Math.abs(qy - py) < 1);
+    const px = [0, 1, -1, 2, -2, 3, -3].map((k) => x(d) + k * r * 2.1).find(free) ?? x(d);
+    pts.push([px, py, rating]);
+  }
+  if (marked.size > 1) {
+    // The run or the jump joined, so it reads as one stretch.
+    ctx.strokeStyle = C.accent;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    [...marked].sort((a, b) => a - b).forEach((i, k) => (k ? ctx.lineTo : ctx.moveTo).call(ctx, pts[i][0], pts[i][1]));
+    ctx.stroke();
+  }
+  pts.forEach(([px, py, rating], i) => {
+    ctx.beginPath();
+    ctx.arc(px, py, marked.has(i) ? r + 2 : r, 0, Math.PI * 2);
+    ctx.fillStyle = marked.has(i) ? C.accent : rating >= card.average ? C.text : 'rgba(160, 154, 208, 0.55)';
+    ctx.fill();
+  });
+  if (m.halves) {
+    // The two halves: each half's average as a level of its own.
+    const mid = x(181);
+    ctx.strokeStyle = C.accent;
+    ctx.lineWidth = 6;
+    for (const [a, b, v] of [[left, mid - 8, m.halves[0]], [mid + 8, right, m.halves[1]]]) {
+      ctx.beginPath(); ctx.moveTo(a, y(v)); ctx.lineTo(b, y(v)); ctx.stroke();
+    }
+  }
+  if (!strip) return;
+  const pics = await Promise.all(arts.slice(0, named.length).map((a) => coverImage(a, false)));
+  // Side by side when their points are close; never past the edges.
+  let xs = named.map((i) => pts[i][0] - w / 2);
+  if (xs.length === 2 && xs[1] - xs[0] < w + 24) { const mid = (xs[0] + xs[1]) / 2; xs = [mid - w / 2 - 12, mid + w / 2 + 12]; }
+  xs = xs.map((cx) => Math.max(left - 40, Math.min(right - w, cx)));
+  named.forEach((i, k) => {
+    if (!arts[k]) return;
+    ctx.strokeStyle = 'rgba(253, 181, 99, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(xs[k] + w / 2, top + h + 6); ctx.lineTo(pts[i][0], pts[i][1] - r - 4); ctx.stroke();
+    drawCover(ctx, pics[k], arts[k].title, xs[k], top, w, h, 5);
+  });
+}
+
 /** The colour a cover would give its spine: the commonest that is not near white or black. Null when it can't be read. */
 export function spineColour(img) {
   if (!img) return null;
@@ -408,6 +483,7 @@ export async function drawSlide(slide, words, coverOf, { foot = '', kickerOf = (
   y = write(ctx, words.text, PAD, y + 50, WIDTH - 2 * PAD, { font: `400 46px ${SANS}`, color: C.muted, height: 66 });
   if (card.timeline) y = drawTimeline(ctx, card.timeline, y + 40);
   if (card.curve) { drawCurve(ctx, card, words.months, y + 110, bottom - 20); return canvas; }
+  if (card.kind === 'ratings') { await drawRatings(ctx, card, words, y + 130, bottom - 20, arts(card.books)); return canvas; }
   const books = arts(card.books);
 
   if (card.kind === 'slide' && books.length) {

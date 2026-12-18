@@ -12,6 +12,21 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.4.0 · 2026-12-18
+
+- **Ups and downs.** A new card in Your year in books puts every rated book of the year as a dot
+  across the months, its height the rating, against a dashed line at your own average, and says
+  the strongest of three things in amber: a run of books at ★ 8 or more (or ★ 6 or less) as long
+  as any year's (*12 op rij*: 2026, 10 May to 15 July), a jump of 8 points or more from one book
+  to the next (*★ 9 → ★ 1*), or a second half of the year a point better or worse than the first.
+  The covers of the books it names stand above their dots. Books only, 12 rated at least; not
+  beside a slide card about the same books.
+- **Old friends.** A card for the year's writers you were already reading ten years or more
+  before, three at least, each with their years as a row of dots (*6 schrijvers van dit jaar las
+  je al vóór 2016. Terry Pratchett al sinds 1988.*). A writer the long wait already tells of is
+  left out of it.
+- A year's deck now holds up to ten findings instead of seven.
+
 ## 3.3.1 · 2026-12-18
 
 Five fixes from an outside review of 3.0.1.

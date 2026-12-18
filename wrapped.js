@@ -499,6 +499,57 @@ const RULES = {
     const rank = others.filter((w) => w > words).length + 1;
     return { kind: 'wrote', family: 'books', score: clamp(0.3 + words / 40000 + (rank === 1 ? 0.2 : 0)), words, most: most.title, mostWords: most.words, rank, years: others.length + 1, books: [most.key] };
   },
+
+  /** Year visuals: the year's writers you had read ten years or more before, each as a row of dots. */
+  oldFriends({ year, done, before }) {
+    const firsts = new Map();
+    for (const r of before) for (const w of r.writers) if (!firsts.has(w)) firsts.set(w, r.year);
+    const old = [...new Set(done.flatMap((r) => r.writers))].filter((w) => firsts.get(w) <= year - 10)
+      .sort((a, b) => firsts.get(a) - firsts.get(b) || a.localeCompare(b));
+    if (old.length < 3) return null;
+    const since = firsts.get(old[0]);
+    const shown = old.slice(0, 7);
+    return { kind: 'oldFriends', family: 'time', score: clamp(0.35 + old.length / 25 + (year - since) / 200), count: old.length, first: old[0], since, before: year - 9, writers: old, books: [],
+      timeline: timelineOf([...before, ...done], shown.map((w) => ({ name: w, of: (r) => r.writers.includes(w) })), year, [year]) };
+  },
+
+  /**
+   * Year visuals: the year's ratings, one point a book, against his own average. The strongest of:
+   * a run of books at 8 or more (or 6 or less) as long as any year's, a jump of 7 points from one
+   * book to the next, or a second half a point better or worse than the first.
+   */
+  ratings({ year, done, bulk, byYear }) {
+    const rated = (rs) => rs.filter((r) => r.rating != null && !bulk.has(r.date));
+    const rs = rated(done);
+    if (rs.length < 12) return null;
+    const all = [...byYear.values()].flatMap(rated);
+    const average = mean(all.map((r) => r.rating));
+    const runOf = (xs, good) => { let best = null, from = 0; xs.forEach((r, i) => { if (good(r.rating)) { if (i === 0 || !good(xs[i - 1].rating)) from = i; if (!best || i - from + 1 > best.n) best = { n: i - from + 1, from, to: i }; } }); return best; };
+    const ways = [];
+    for (const [way, good] of [['goodRun', (x) => x >= 8], ['badRun', (x) => x <= 6]]) {
+      const run = runOf(rs, good);
+      if (!run || run.n < 8) continue;
+      const part = rs.slice(run.from, run.to + 1);
+      if (way === 'badRun' && new Set(part.map(groupOf)).size < 3) continue;   // one series going down is a slide
+      const theirs = [...byYear].filter(([y]) => y !== year).map(([, xs]) => runOf(rated(xs), good)?.n || 0);
+      const record = run.n > Math.max(0, ...theirs);
+      if (run.n < Math.max(0, ...theirs) - 1) continue;
+      ways.push({ way, score: clamp(0.5 + (run.n - 8) / 20 + (record ? 0.1 : 0)), count: run.n, record, from: part[0].date, to: part.at(-1).date, mark: { from: run.from, to: run.to }, books: [part[0].key, part.at(-1).key] });
+    }
+    let jump = null;
+    for (let i = 1; i < rs.length; i++) { const d = rs[i].rating - rs[i - 1].rating; if (Math.abs(d) >= 7 && (!jump || Math.abs(d) > Math.abs(jump.d))) jump = { d, i }; }
+    // Seven points apart happens most years; eight or nine is a card.
+    if (jump) ways.push({ way: 'jump', score: clamp(0.45 + (Math.abs(jump.d) - 7) / 10), before: rs[jump.i - 1].title, after: rs[jump.i].title, from: rs[jump.i - 1].rating, to: rs[jump.i].rating, mark: { at: [jump.i - 1, jump.i] }, books: [rs[jump.i - 1].key, rs[jump.i].key] });
+    const first = rs.filter((r) => r.date < `${year}-07-01`), second = rs.filter((r) => r.date >= `${year}-07-01`);
+    if (first.length >= 8 && second.length >= 8 && Math.abs(mean(second.map((r) => r.rating)) - mean(first.map((r) => r.rating))) >= 1) {
+      const a = mean(first.map((r) => r.rating)), b = mean(second.map((r) => r.rating));
+      ways.push({ way: 'turn', score: clamp(0.45 + Math.abs(b - a) / 5), first: a, second: b, mark: { halves: [a, b] }, books: [] });
+    }
+    if (!ways.length) return null;
+    ways.sort((a, b) => b.score - a.score);
+    return { kind: 'ratings', family: 'years', ...ways[0], also: ways.slice(1).map((w) => w.way), average,
+      points: rs.map((r) => [doy(r.date), r.rating]) };
+  },
 };
 
 /** The cards a year could have, best first. `reads`: readsOf(all books). */
@@ -542,11 +593,25 @@ export function findings(reads, year, { today = new Date().toISOString().slice(0
       cards.push({ rule: name, kind: 'error', family: 'error', score: 0, error: String(err?.message || err) });
     }
   }
-  return cards.filter((c) => c.kind !== 'error' || c.error).sort((a, b) => b.score - a.score);
+  // Two cards about the same books or writer: one says it. Ups and downs are not told beside a
+  // slide of the same books; old friends leave out the writer a long wait is about.
+  const slide = cards.find((c) => c.kind === 'slide'), wait = cards.find((c) => c.kind === 'longWait' && c.what === 'writer');
+  const out = cards.filter((c) => !(c.kind === 'ratings' && slide && c.books.some((k) => slide.books.includes(k))));
+  const friends = out.findIndex((c) => c.kind === 'oldFriends');
+  if (friends >= 0 && wait && out[friends].writers.includes(wait.writer)) {
+    const writers = out[friends].writers.filter((w) => w !== wait.writer);
+    if (writers.length < 3) out.splice(friends, 1);
+    else {
+      const f = out[friends];
+      out[friends] = { ...f, writers, count: writers.length, first: writers[0], since: f.timeline.rows.find((r) => r.name === writers[0])?.years[0]?.[0] ?? f.since,
+        timeline: { ...f.timeline, rows: f.timeline.rows.filter((r) => r.name !== wait.writer) } };
+    }
+  }
+  return out.filter((c) => c.kind !== 'error' || c.error).sort((a, b) => b.score - a.score);
 }
 
 /** The cards to show: those above `floor`, at most `most`, strongest first but never two of one family in a row. */
-export function deck(cards, { floor = 0.5, most = 7 } = {}) {
+export function deck(cards, { floor = 0.5, most = 10 } = {}) {
   const left = cards.filter((c) => c.kind !== 'error' && c.score >= floor).sort((a, b) => b.score - a.score);
   const out = [];
   // The strongest card that is not of the family just shown; only when none is left, one that is.
@@ -600,6 +665,7 @@ const MONTHS = {
   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
 };
 // Under the shelves of the close.
+const rateWords = (c, lang) => describe({ ...c, kind: 'ratingsWords' }, lang);
 const SHORT_MONTHS = {
   nl: ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'],
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
@@ -637,6 +703,19 @@ export function describe(c, lang = 'nl') {
           ? S(`van je boeken had je al uit op ${day(c.date, lang, false)}. Meestal is dat dan ${pct(c.usual)}.`, `of your books you had finished by ${day(c.date, lang, false)}. Usually it is ${pct(c.usual)} by then.`)
           : S(`van je boeken had je pas uit op ${day(c.date, lang, false)}. Meestal is dat dan al ${pct(c.usual)}.`, `of your books you had finished by ${day(c.date, lang, false)}. Usually it is ${pct(c.usual)} by then.`) };
       return { ...describe({ ...c, kind: c.way }, lang), months };
+    }
+    case 'oldFriends': return { kicker: S('Oude vrienden', 'Old friends'), big: S(`${c.count} schrijvers`, `${c.count} writers`),
+      text: S(`van dit jaar las je al vóór ${c.before}. ${c.first} al sinds ${c.since}.`, `of this year you were reading before ${c.before}. ${c.first} since ${c.since}.`) };
+    case 'ratings': return { ...rateWords(c, lang), months: SHORT_MONTHS[lang] || SHORT_MONTHS.en, level: `★ ${c.average.toFixed(1).replace('.', nl ? ',' : '.')}` };
+    case 'ratingsWords': {
+      const f = (x) => x.toFixed(1).replace('.', nl ? ',' : '.');
+      if (c.way === 'goodRun' || c.way === 'badRun') return { kicker: c.way === 'goodRun' ? S('Een goede reeks', 'A good run') : S('Een mindere reeks', 'A bad patch'), big: S(`${c.count} op rij`, `${c.count} in a row`),
+        text: S(`boeken kregen ${c.way === 'goodRun' ? 'een 8 of meer' : 'een 6 of minder'}, van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}.${c.record ? ' Zo lang nog nooit.' : ''}`,
+          `books got ${c.way === 'goodRun' ? '8 or more' : '6 or less'}, from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}.${c.record ? ' Never for so long.' : ''}`) };
+      if (c.way === 'jump') return { kicker: S('Van het ene naar het andere', 'From one to the next'), big: `★ ${c.from} → ★ ${c.to}`,
+        text: S(`Na ${c.before} kwam meteen ${c.after}.`, `After ${c.before} came ${c.after}.`) };
+      return { kicker: S('Twee helften', 'Two halves'), big: `★ ${f(c.first)} → ★ ${f(c.second)}`,
+        text: S(`gemiddeld, van de eerste helft van het jaar naar de tweede.`, `on average, from the first half of the year to the second.`) };
     }
     case 'burst': return { kicker: S('Een sprint', 'A sprint'), big: S(`${c.count} van ${c.of}`, `${c.count} of ${c.of}`), text: S(`boeken las je in zes weken, van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}.`, `books you read in six weeks, from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}.`) };
     case 'weekday': return { kicker: S('Je dag', 'Your day'), big: WEEKDAYS[lang][c.weekday], text: S(`${c.count} van je ${c.of} boeken las je uit op een ${WEEKDAYS.nl[c.weekday]}.`, `You finished ${c.count} of your ${c.of} books on a ${WEEKDAYS.en[c.weekday]}.`) };

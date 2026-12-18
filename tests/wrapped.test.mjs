@@ -184,14 +184,17 @@ test('an empty year has no cards, and a thin one no filler', () => {
   assert.ok(W.deck(W.findings(W.readsOf(filler(2025, 3)), 2025)).length <= 2);
 });
 
-test('the deck: above the floor, at most seven, never two of one family in a row', () => {
+test('the deck: above the floor, at most ten (seven asked), never two of one family in a row', () => {
   const cards = [
     { kind: 'a', family: 'time', score: 1 }, { kind: 'b', family: 'time', score: 0.9 }, { kind: 'c', family: 'pace', score: 0.8 },
     { kind: 'd', family: 'time', score: 0.7 }, { kind: 'e', family: 'years', score: 0.6 }, { kind: 'f', family: 'books', score: 0.55 },
     { kind: 'g', family: 'books', score: 0.52 }, { kind: 'h', family: 'pace', score: 0.51 }, { kind: 'i', family: 'years', score: 0.3 },
   ];
-  const deck = W.deck(cards);
+  const deck = W.deck(cards, { most: 7 });
   assert.equal(deck.length, 7);
+  // Ten at most by default (Michel, 2026-12-18: "I'm fine with up to 10").
+  const many = Array.from({ length: 14 }, (_, i) => ({ kind: `k${i}`, family: ['time', 'pace', 'years', 'books'][i % 4], score: 1 - i / 100 }));
+  assert.equal(W.deck(many).length, 10);
   assert.ok(!deck.some((c) => c.kind === 'i'));
   for (let i = 1; i < deck.length; i++) assert.notEqual(deck[i].family, deck[i - 1].family, `${deck[i - 1].kind} then ${deck[i].kind}`);
 });
@@ -347,3 +350,87 @@ test('rhythm: a sprint of six weeks, and the silence, when nothing else is stron
   assert.equal(W.describe({ ...c, way: 'silence', days: 59, after: 'A', afterDate: '2025-07-19', until: 'B', untilDate: '2025-09-16' }, 'en').big, '59 days');
 });
 
+
+/* ───────────── Old friends ───────────── */
+
+// A writer first read in `first`, again in 2020 (so no long wait), and in 2025.
+const friend = (author, first) => [first, 2020, 2025].map((y) => book({ author, reads: [`${y}-03-0${1 + (y % 5)}`] }));
+
+test('oldFriends: writers of the year first read ten years or more before, the oldest first, with their timelines', () => {
+  const books = [...friend('Terry Pratchett', 1988), ...friend('Joe Abercrombie', 2009), ...friend('Ann Leckie', 2015), ...filler(2025, 10)];
+  const c = card(books, 2025, 'oldFriends');
+  assert.equal(c.count, 3);
+  assert.equal(c.first, 'Terry Pratchett');
+  assert.equal(c.since, 1988);
+  assert.deepEqual(c.timeline.rows.map((r) => r.name), ['Terry Pratchett', 'Joe Abercrombie', 'Ann Leckie']);
+  assert.equal(W.describe(c, 'nl').text, 'van dit jaar las je al vóór 2016. Terry Pratchett al sinds 1988.');
+  assert.equal(W.describe(c, 'en').big, '3 writers');
+});
+
+test('oldFriends: nine years is not ten, and two are not enough', () => {
+  const books = [...friend('Terry Pratchett', 1988), ...friend('Joe Abercrombie', 2009), ...friend('Ann Leckie', 2016), ...filler(2025, 10)];
+  assert.equal(card(books, 2025, 'oldFriends'), undefined);
+});
+
+test('oldFriends gives way to the long wait for the writer it is about', () => {
+  // Iain Banks: 2010, then nothing until 2025: the long wait's writer.
+  const banks = [2010, 2025].map((y) => book({ author: 'Iain Banks', reads: [`${y}-05-01`] }));
+  const books = [...friend('Terry Pratchett', 1988), ...friend('Joe Abercrombie', 2009), ...friend('Ann Leckie', 2015), ...banks, ...filler(2025, 10)];
+  assert.equal(card(books, 2025, 'longWait').writer, 'Iain Banks');
+  const c = card(books, 2025, 'oldFriends');
+  assert.ok(!c.writers.includes('Iain Banks'));
+  assert.equal(c.count, 3);
+  assert.ok(!c.timeline.rows.some((r) => r.name === 'Iain Banks'));
+  // With only two others left, there is no old-friends card at all.
+  const fewer = [...friend('Terry Pratchett', 1988), ...friend('Joe Abercrombie', 2009), ...banks, ...filler(2025, 10)];
+  assert.equal(card(fewer, 2025, 'oldFriends'), undefined);
+});
+
+/* ───────────── Ups and downs ───────────── */
+
+// One book a week from 6 January, each by a writer of its own, with these ratings.
+const rated = (ratings, year = 2025) => ratings.map((rating, i) => {
+  const d = new Date(Date.UTC(year, 0, 6 + i * 7)).toISOString().slice(0, 10);
+  return book({ author: `Rated ${year}-${i}`, reads: [{ date: d, rating }] });
+});
+
+test('ratings: a run of books at 8 or more, the longest of any year, with every point to draw', () => {
+  const c = card(rated([5, 6, 5, 6, 5, 6, 9, 8, 9, 8, 9, 8, 9, 8, 9, 6, 5]), 2025, 'ratings');
+  assert.equal(c.way, 'goodRun');
+  assert.equal(c.count, 9);
+  assert.equal(c.record, true);
+  assert.deepEqual(c.mark, { from: 6, to: 14 });
+  assert.equal(c.points.length, 17);
+  const words = W.describe(c, 'nl');
+  assert.equal(words.big, '9 op rij');
+  assert.match(words.text, /^boeken kregen een 8 of meer, van \d+ \w+ tot \d+ \w+\. Zo lang nog nooit\.$/);
+  assert.equal(words.months.length, 12);
+  assert.match(words.level, /^★ \d,\d$/);
+});
+
+test('ratings: seven in a row is no run; a run well short of another year\'s is not said', () => {
+  assert.equal(card(rated([5, 6, 5, 6, 5, 6, 9, 8, 9, 8, 9, 8, 9, 6, 5, 6]), 2025, 'ratings'), undefined);
+  const books = [...rated(Array(16).fill(9), 2024), ...rated([5, 6, 5, 6, 5, 6, 9, 8, 9, 8, 9, 8, 9, 8, 9, 6, 5])];
+  assert.equal(card(books, 2025, 'ratings'), undefined);
+});
+
+test('ratings: a jump of eight from one book to the next, and the year that turned', () => {
+  const jump = card(rated([7, 6, 7, 6, 7, 1, 9, 7, 6, 7, 6, 7]), 2025, 'ratings');
+  assert.equal(jump.way, 'jump');
+  assert.deepEqual([jump.from, jump.to], [1, 9]);
+  assert.deepEqual(jump.mark, { at: [5, 6] });
+  assert.equal(W.describe(jump, 'nl').big, '★ 1 → ★ 9');
+  // Ten books at 5 to 6 in the first half, ten at 7 to 8 in the second.
+  const halves = [...rated([5, 6, 5, 6, 5, 6, 5, 6, 5, 6]), ...rated([7, 8, 7, 8, 7, 8, 7, 8, 7, 7], 2025).map((b, i) => ({ ...b, reviews: [{ ...b.reviews[0], date: `2025-${String(7 + Math.floor(i / 2)).padStart(2, '0')}-${10 + (i % 2) * 10}` }] }))];
+  const turn = card(halves, 2025, 'ratings');
+  assert.ok([turn.way, ...turn.also].includes('turn'));
+});
+
+test('ratings: silent beside a slide of the same books, and with fewer than 12 rated', () => {
+  // A series read in a week, falling from 10 to 1: a slide, which already tells it.
+  const slide = [10, 3, 3, 3, 2, 1].map((rating, i) => book({ series: 'Cast in Time', number: i + 1, reads: [{ date: `2025-03-0${2 + i}`, rating }] }));
+  const books = [...rated([7, 6, 7, 6, 7, 6, 7, 6]), ...slide];
+  assert.ok(card(books, 2025, 'slide'));
+  assert.equal(card(books, 2025, 'ratings'), undefined);
+  assert.equal(card(rated([7, 6, 7, 1, 9, 7, 6, 7, 6, 7, 6]), 2025, 'ratings'), undefined);
+});

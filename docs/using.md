@@ -275,9 +275,14 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   as you went; your pace against your other years, drawn as the year's curve with every other
   year faint behind it (ahead or behind them all on some day, a sprint of six weeks, or a long
   silence; only once the year has reached December, and never from days when many books were
-  logged at once); a subject running through separate books, and where your lowest ratings meet; no
-  paper; where the listening hours went; your kindest or hardest year of all. Only what is
-  surprising that year gets a card, so a quiet year has fewer. A return or a long wait shows the
+  logged at once); your ratings across the year, every rated book a dot against your own
+  average (a run of books at 8 or more, or 6 or less, as long as any year's; a jump of 8 points
+  or more from one book to the next; or a second half a point better or worse than the first),
+  with the covers of the books it names; your old friends, the year's writers you were already
+  reading ten years before, each with their years as a row of dots; a subject running through
+  separate books, and where your lowest ratings meet; no paper; where the listening hours went;
+  your kindest or hardest year of all. Only what is surprising that year gets a card, so a quiet
+  year has fewer, and a full one up to ten. A return or a long wait shows the
   writer's, series' or book's years as a row of dots, so the gap is seen (a reread shows its
   writer's years beneath it). It ends on the best books and the whole year as a bookshelf: every
   book a spine in the order read, as thick as its pages (an audiobook as its hours, about 30
