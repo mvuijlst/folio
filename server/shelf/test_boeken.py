@@ -342,6 +342,22 @@ class ImportTests(TestCase):
         self.assertTrue(review['date'])
         self.assertNotIn('begun', review)
 
+    def test_the_day_a_read_started_is_kept_through_an_import(self):
+        # 3.0: the post doesn't hold it (fill_started, Mark as read); importing the booklog again must not drop it.
+        self.run_import()
+        row = Book.objects.get(uid='boeken-dune')
+        dated = [r for r in row.data['reviews'] if r.get('date')]
+        dated[0]['started'] = '2001-01-01'
+        on = next(k for k in ('read', 'abandoned') if k in row.data['lists'])
+        row.data['lists'][on]['started'] = '2001-01-01'
+        row.save()
+        Book.objects.filter(pk=row.pk).update(changed=timezone.now() - timezone.timedelta(days=1))   # an import changes it again
+        make_repo(self.tmp.name, {**POSTS, 'dune': POSTS['dune'] + 'One more line.\n'})
+        self.run_import()
+        data = Book.objects.get(uid='boeken-dune').data
+        self.assertEqual([r.get('started') for r in data['reviews'] if r.get('id') == dated[0]['id']], ['2001-01-01'])
+        self.assertEqual(data['lists'][on].get('started'), '2001-01-01')
+
     def test_the_servers_jobs_never_write_over_a_save_from_the_app(self):
         # Every job of the server's own (covers, series check, hand-run fixes) writes this way.
         self.run_import()

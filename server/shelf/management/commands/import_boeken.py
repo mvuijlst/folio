@@ -43,6 +43,7 @@ from shelf.models import Book, List
 
 READING_GROUP = 'Reading status'
 APP_REVIEW_KEYS = ('begun',)   # said of a read in the app only; the booklog's post doesn't hold it
+KEPT_REVIEW_KEYS = ('started',)   # the same, kept whatever the post says (3.0: the day the read started)
 READING_LISTS = set(boeken.STATUS_LISTS.values())
 # What the booklog owns in an edition: on every run set from its post, or removed.
 EDITION_OWNED = (*boeken.EDITION, 'coverRatio', 'coverSource')
@@ -61,7 +62,8 @@ def merged_reviews(old, incoming, dropped=(), held=()):
     def app_only(before, review):
         """What only the app says of a read, kept while the booklog has it undated: a review begun
         while reading (`begun`, which Mark as read finishes as it is)."""
-        return {k: before[k] for k in APP_REVIEW_KEYS if k in before} if before and not review.get('date') else {}
+        undated = {k: before[k] for k in APP_REVIEW_KEYS if k in before} if before and not review.get('date') else {}
+        return {**undated, **({k: before[k] for k in KEPT_REVIEW_KEYS if k in before} if before else {})}
     for review in incoming:
         if review['boeken'] in dropped:
             continue
@@ -298,6 +300,10 @@ class Command(BaseCommand):
         # Reading status is the book's: the latest read's, unless the app changed it.
         on = {k: v for k, v in (old or {}).get('lists', {}).items() if k not in either_or}
         on[book['list']] = {'at': book['at']}
+        # The day the read started (3.0), which the post doesn't hold, stays on its list entry.
+        was = ((old or {}).get('lists') or {}).get(book['list'])
+        if isinstance(was, dict) and was.get('started') and str(was['started']) <= str(book['at'] or '')[:10]:
+            on[book['list']]['started'] = was['started']
         data['lists'] = on
         if book['open']:
             data['main'] = posts[book['open']]

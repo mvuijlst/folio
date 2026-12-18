@@ -18,7 +18,7 @@ import * as S from './site.js';
 import * as Sync from './sync.js';
 import { merge3 } from './merge.js';
 
-const APP_VERSION = '3.0.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.0.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -6209,6 +6209,9 @@ function settleRating(book) {
 }
 
 const longDate = (day) => new Date(`${day}T12:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+/** Two days as one span, saying only what differs: "16–17 December 2026", "16 November – 2 December 2026". */
+const dayRange = (from, to) => new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })
+  .formatRange(new Date(`${from}T12:00:00`), new Date(`${to}T12:00:00`));
 
 /**
  * For a book that is in the booklog: the link to its page there, and that changes made here
@@ -7403,7 +7406,7 @@ function openBook(book, rows) {
     const day = (d) => d && longDate(d);
     const when = read.state === 'reading' ? (read.started ? t('Reading since {day}', { day: day(read.started) }) : t('Reading'))
       : read.state === 'planned' ? t('To read')
-      : [read.started && read.date && read.started < read.date ? `${day(read.started)} – ${day(read.date)}` : day(read.date), read.state === 'abandoned' && t('Did not finish')].filter(Boolean).join(' · ') || t('Read');
+      : [read.started && read.date && read.started < read.date ? dayRange(read.started, read.date) : day(read.date), read.state === 'abandoned' && t('Did not finish')].filter(Boolean).join(' · ') || t('Read');
     return [when, read.review?.rating != null && `★ ${read.review.rating}`, read.review?.draft && t('review begun')].filter(Boolean).join(' · ');
   };
   const readEl = (read) => {

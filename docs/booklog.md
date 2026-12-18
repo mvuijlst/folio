@@ -98,6 +98,8 @@ venv/bin/python manage.py sync_boeken --user NAME             # fetch, publish, 
 - **Begun, or the sentence.** A review begun in the app while reading is marked `begun`, which
   the post doesn't hold; the import keeps the mark while the read is undated, so *Mark as read*
   still finishes it as it is rather than opening the form as for the book's sentence.
+- **When a read started** (3.0) isn't in the post either: the import keeps a review's `started`,
+  and the `started` of the list entry of a read finished without a review.
 - **Not yet:** a review without a reading date on a book that is already read stays in the app.
 
 ## Adding a book to the booklog

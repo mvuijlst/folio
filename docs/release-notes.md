@@ -12,6 +12,14 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.0.1 · 2026-12-18
+
+- **The booklog import keeps the day a read started.** The post doesn't hold it, and importing
+  the booklog again would have dropped it from the review and from the list entry (found right
+  after 3.0.0, before any import ran: the 43 start days filled on production stayed).
+- **A read's dates as one span**, saying only what differs: *16–17 December 2026*, *16 November –
+  2 December 2026*, *26 December 2026 – 2 January 2027*.
+
 ## 3.0.0 · 2026-12-18
 
 - **Reading records.** A book is now kept as its reads ([plan](plans/reading-records-plan.md)):
@@ -20,7 +28,7 @@ Add an entry here with each release (see [development.md](development.md#releasi
   its review; the book's sentence is apart from them. The server stores books so (migration
   0007, which changes no book: every book on production comes back exactly as it was), and sync
   carries them so (schema 4).
-- **A book's page lists its reads**, newest first: *Reading since 3 December*, *1 – 10 December
+- **A book's page lists its reads**, newest first: *Reading since 3 December*, *1–10 December
   2026 · ★ 8*, *Did not finish*, each with its edition when there are several and its review; a
   review begun while reading says so. The sentence stays at the top as a *Note*.
 - **When a read started is kept.** *Mark as read* and *Did not finish* keep the day the book went to
