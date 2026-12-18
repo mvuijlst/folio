@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.7.0 · 2026-12-18
+
+- **The journal and the calendar are part of Statistics**, not a view of their own: they are only
+  about reads. A switch at the top of Statistics chooses *Charts*, *Journal* or *Calendar*, and it
+  is there only when the books shown include one read or given up (on *To read*, say, it is just
+  the charts). The calendar says "1 day", not "1 days".
+
 ## 3.6.1 · 2026-12-18
 
 - **What happens to a read is one module of its own** (`reading.js`; section 7 of the outside

@@ -248,10 +248,10 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
 
 ## Views, covers and reviews
 
-- **Five views** of every list, chosen with the buttons beside the search box: the *list*
+- **Four views** of every list, chosen with the buttons beside the search box: the *list*
   (as it always was), *covers* (a shelf of covers with their ratings, grouped by year),
-  *cards* (larger cover, details, lists and the start of the latest review, grouped by month),
-  *statistics* and the *journal*.
+  *cards* (larger cover, details, lists and the start of the latest review, grouped by month)
+  and *statistics*.
 - **Statistics** count what the place shows with its filters and search on, so an author's
   books, *Read* in Dutch or one year each get their own: how many books and reads, pages read,
   hours listened, writers and the average rating; reads per year by format, in books or in
@@ -266,8 +266,9 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   go; a span of years is chosen with the filter's slider). A read counts in the year it is dated, of the edition it was of: with a filter
   on copies (format, language) only reads of an edition that passes it count, and with a span
   of years only the reads within it. Reads given up are counted apart and are in no chart.
-- **The journal** (the calendar button) tells your reads in time, of what the place shows with
-  its filters and search, as the statistics do. *Journal* lists what happened, newest first and
+- **The journal and the calendar** are in Statistics, chosen at the top (*Charts*, *Journal*,
+  *Calendar*) when the books shown include one read or given up; they tell your reads in time, of
+  what the place shows with its filters and search, as the charts do. *Journal* lists what happened, newest first and
   by month: a book started, finished (with its rating) or given up, each opening its book;
   *Everything* or only one of the three. *Calendar* draws a year of reads as bars from the day
   each started to the day it ended, so reads that overlapped stand one above the other, with

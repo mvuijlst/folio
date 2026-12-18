@@ -601,6 +601,7 @@ export default {
 
   // Statistics
   'Statistics': 'Statistieken',
+  'Charts': 'Grafieken',
   'Journal': 'Dagboek',
   'Calendar': 'Kalender',
   'What happened': 'Wat er gebeurde',
@@ -610,11 +611,10 @@ export default {
   'No reads with their days yet for these books.': 'Nog geen lezingen met hun dagen voor deze boeken.',
   'Year before': 'Jaar ervoor',
   'Year after': 'Jaar erna',
-  '{n} days': '{n} dagen',
   'Started: not known': 'Begonnen: niet bekend',
   '{n} with both days known': '{n} met beide dagen bekend',
   'at most {n} at once ({day})': 'hoogstens {n} tegelijk ({day})',
-  'longest: {title}, {n} days': 'langst: {title}, {n} dagen',
+  'longest: {title}, {days}': 'langst: {title}, {days}',
   'Read, from the day it started to the day it ended': 'Gelezen, van de dag dat het begon tot de dag dat het eindigde',
   'Ended that day; when it started is not known ({n})': 'Die dag geëindigd; wanneer het begon is niet bekend ({n})',
   'No books here yet.': 'Hier staan nog geen boeken.',

@@ -20,7 +20,7 @@ import { merge3 } from './merge.js';
 import * as J from './journal.js';
 import * as R from './reading.js';
 
-const APP_VERSION = '3.6.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.7.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -108,8 +108,8 @@ function t(text, values) {
 }
 
 const COUNTED = {
-  en: { book: ['book', 'books'], change: ['change', 'changes'], hour: ['hour', 'hours'], read: ['read', 'reads'], writer: ['writer', 'writers'], person: ['person', 'people'], role: ['role', 'roles'], word: ['word', 'words'], tag: ['tag', 'tags'], category: ['category', 'categories'], list: ['list', 'lists'], cover: ['cover', 'covers'] },
-  nl: { book: ['boek', 'boeken'], change: ['wijziging', 'wijzigingen'], hour: ['uur', 'uur'], read: ['lezing', 'lezingen'], writer: ['schrijver', 'schrijvers'], person: ['persoon', 'personen'], role: ['rol', 'rollen'], word: ['woord', 'woorden'], tag: ['tag', 'tags'], category: ['categorie', 'categorieën'], list: ['lijst', 'lijsten'], cover: ['cover', 'covers'] },
+  en: { book: ['book', 'books'], change: ['change', 'changes'], hour: ['hour', 'hours'], read: ['read', 'reads'], day: ['day', 'days'], writer: ['writer', 'writers'], person: ['person', 'people'], role: ['role', 'roles'], word: ['word', 'words'], tag: ['tag', 'tags'], category: ['category', 'categories'], list: ['list', 'lists'], cover: ['cover', 'covers'] },
+  nl: { book: ['boek', 'boeken'], change: ['wijziging', 'wijzigingen'], hour: ['uur', 'uur'], read: ['lezing', 'lezingen'], day: ['dag', 'dagen'], writer: ['schrijver', 'schrijvers'], person: ['persoon', 'personen'], role: ['rol', 'rollen'], word: ['woord', 'woorden'], tag: ['tag', 'tags'], category: ['categorie', 'categorieën'], list: ['lijst', 'lijsten'], cover: ['cover', 'covers'] },
 };
 const plural = (n, word) => `${n} ${COUNTED[lang][word][n === 1 ? 0 : 1]}`;
 
@@ -442,12 +442,12 @@ const FIXED = new Map(STANDARD_LISTS.filter((l) => l.group === READING).map((l) 
 /** The user's lists, in their order. */
 let lists = [];
 /** What the library shows: one list, or every book when `list` is null. */
-const VIEWS = ['list', 'covers', 'cards', 'stats', 'journal'];
+const VIEWS = ['list', 'covers', 'cards', 'stats'];
 // Where you are (the scope): every book, a list (`list`), all series (`seriesIndex`), one
 // series (`series`, its name) or one person's books (`author`, the name). Within it, `filters`
 // narrow what is shown ({facet: [values]}, see facetsOf) and `sort` orders it ({key, dir};
 // null: the order kept for this scope, or its own default, see sortOf).
-const view = { list: null, series: null, seriesIndex: false, author: null, filters: {}, sort: null, mode: VIEWS.includes(store.get('view', 'list')) ? store.get('view', 'list') : 'list' };
+const view = { list: null, series: null, seriesIndex: false, author: null, filters: {}, sort: null, mode: store.get('view', 'list') === 'journal' ? 'stats' : VIEWS.includes(store.get('view', 'list')) ? store.get('view', 'list') : 'list' };   // 3.6 had the journal as a view of its own
 
 // The standard lists (and their group and note) are stored under their English names, so
 // they are the same list on a Dutch and an English device. Until they are renamed, they
@@ -3754,7 +3754,7 @@ function renderLibrary() {
   for (const button of $('viewSeg').children) button.setAttribute('aria-pressed', String(button.dataset.view === view.mode));
   renderNav();
   $('viewSeg').hidden = $('filterBtn').hidden = view.seriesIndex;
-  $('pickBtn').hidden = view.seriesIndex || view.mode === 'stats' || view.mode === 'journal' || !!VISITING;
+  $('pickBtn').hidden = view.seriesIndex || view.mode === 'stats' || !!VISITING;
   $('activeFilters').hidden = true;
   if (view.seriesIndex) { renderSeriesIndex(query); drawPicking(); return; }
 
@@ -3771,7 +3771,7 @@ function renderLibrary() {
   // 3. In order. A series has its own; anything else the one chosen for the place. Books
   //    without what is sorted by come last, whichever way the order runs.
   const sort = sortOf(), by = SORTS[sort.key];
-  $('sortBtn').hidden = !!view.series || view.mode === 'stats' || view.mode === 'journal';
+  $('sortBtn').hidden = !!view.series || view.mode === 'stats';
   $('sortName').textContent = by.name();
   let rowsInOrder;
   if (view.series) rowsInOrder = [...found].sort(bySeriesOrder);
@@ -3824,14 +3824,8 @@ function renderLibrary() {
     // A list that is a filter elsewhere, opened by its address: say where you are.
     $('library').append(h('div', { class: 'series-head' }, h('h2', { text: listName(current) })));
   }
-  if (view.mode === 'journal') {
-    $('library').append(found.length ? journalOf(found)
-      : h('p', { class: 'no-results', text: query || Object.keys(view.filters).length ? t('No books match that.') : t('No books here yet.') }));
-    drawPicking();
-    return;
-  }
   if (view.mode === 'stats') {
-    $('library').append(found.length ? statsOf(found, faces, facets)
+    $('library').append(found.length ? statsPage(found, faces, facets)
       : h('p', { class: 'no-results', text: query || Object.keys(view.filters).length ? t('No books match that.') : t('No books here yet.') }));
     drawPicking();
     return;
@@ -4295,24 +4289,32 @@ function statsOf(rows, faces, facets) {
 
 /* ───────────────────────── The journal: your reads in time ─────────────────────────
 
-   The fifth view (an idea from the outside review of 3.0.1), of the books the place shows with its
-   filters and search, as the statistics are. *Journal* lists what happened, newest first: a read
-   started, finished or given up, by month. *Calendar* draws a year of reads as periods side by side,
-   so reads that overlapped stand one above the other; a read that only says when it ended is a mark
-   on that day, never a span made up for it. journal.js works it out. */
-const journal = { form: store.get('journalForm', 'events'), kind: store.get('journalKind', 'all'), shown: 300, year: null };
+   Part of Statistics (an idea from the outside review of 3.0.1; a view of its own in 3.6.0, but it
+   is about reads only), of the books the place shows with its filters and search, as the charts are.
+   A switch at the top chooses the *Charts*, the *Journal* or the *Calendar*. The journal lists what
+   happened, newest first: a read started, finished or given up, by month. The calendar draws a year
+   of reads as periods side by side, so reads that overlapped stand one above the other; a read that
+   only says when it ended is a mark on that day, never a span made up for it. journal.js works it out. */
+const STATS_FORMS = ['charts', 'events', 'calendar'];
+const journal = { form: STATS_FORMS.includes(store.get('statsForm', 'charts')) ? store.get('statsForm', 'charts') : 'charts', kind: store.get('journalKind', 'all'), shown: 300, year: null };
 const EVENT_TEXT = () => ({ started: t('Started'), finished: t('Finished it'), abandoned: t('Did not finish') });
 
-function journalOf(rows) {
+/** The Statistics view: its charts, the journal or the calendar, chosen at the top. */
+function statsPage(rows, faces, facets) {
   const seg = (label, options, current, set) => h('div', { class: 'seg', role: 'group', 'aria-label': label },
     options.map(([value, text]) => h('button', { type: 'button', 'aria-pressed': String(value === current), text, onclick: () => { set(value); renderLibrary(); } })));
   const kinds = EVENT_TEXT();
-  return h('div', { class: 'journal' },
-    h('div', { class: 'journal-head' },
-      seg(t('Journal'), [['events', t('Journal')], ['calendar', t('Calendar')]], journal.form, (v) => { journal.form = v; store.set('journalForm', v); }),
-      journal.form === 'events' && seg(t('What happened'), [['all', t('Everything')], ...J.KINDS.map((k) => [k, kinds[k]])], journal.kind,
+  // The journal and the calendar are about reads: offered only when the books shown include one
+  // finished or given up. Otherwise just the charts (the choice made stays for when there are).
+  const read = J.eventsOf(rows).some((e) => e.kind !== 'started');
+  const form = read ? journal.form : 'charts';
+  return h('div', { class: 'stats-page' },
+    read && h('div', { class: 'stats-head' },
+      seg(t('Statistics'), [['charts', t('Charts')], ['events', t('Journal')], ['calendar', t('Calendar')]], form, (v) => { journal.form = v; store.set('statsForm', v); }),
+      form === 'events' && seg(t('What happened'), [['all', t('Everything')], ...J.KINDS.map((k) => [k, kinds[k]])], journal.kind,
         (v) => { journal.kind = v; journal.shown = 300; store.set('journalKind', v); })),
-    journal.form === 'calendar' ? readingCalendar(rows) : journalEvents(rows));
+    form === 'charts' ? statsOf(rows, faces, facets)
+      : h('div', { class: 'journal' }, form === 'calendar' ? readingCalendar(rows) : journalEvents(rows)));
 }
 
 /** 'YYYY-MM' as "December 2026", 'YYYY' as itself. */
@@ -4357,7 +4359,7 @@ function readingCalendar(rows) {
   const bar = (p) => {
     const left = pos(p.known ? p.from : p.to), right = pos(p.to, 1);
     const days = p.known ? J.daysBetween(p.from, p.to) + 1 : 0;
-    const about = [displayTitle(p.book), when(p), p.known && t('{n} days', { n: days }), p.read.state === 'abandoned' && t('Did not finish'), !p.known && t('Started: not known')].filter(Boolean).join(' · ');
+    const about = [displayTitle(p.book), when(p), p.known && plural(days, 'day'), p.read.state === 'abandoned' && t('Did not finish'), !p.known && t('Started: not known')].filter(Boolean).join(' · ');
     const cls = ['cal-period', p.known ? 'known' : 'mark', p.read.state === 'abandoned' && 'abandoned', p.open && 'open',
       p.known && p.from < `${year}-01-01` && 'from-before', p.to > `${year}-12-31` && 'goes-on'].filter(Boolean).join(' ');
     return h('button', {
@@ -4372,7 +4374,7 @@ function readingCalendar(rows) {
   const facts = [
     t('{n} with both days known', { n: plural(known.length, 'read') }),
     most.n > 1 && t('at most {n} at once ({day})', { n: most.n, day: longDate(most.day) }),
-    long && t('longest: {title}, {n} days', { title: displayTitle(long.period.book), n: long.days }),
+    long && t('longest: {title}, {days}', { title: displayTitle(long.period.book), days: plural(long.days, 'day') }),
   ].filter(Boolean).join(' · ');
   const plot = h('div', { class: 'cal-plot' },
     h('div', { class: 'cal-months' }, months),

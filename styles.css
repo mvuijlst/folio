@@ -1653,8 +1653,8 @@ div.list-name { cursor: default; }
 .review.synopsis .prose { color: var(--muted); }
 
 /* The journal (app.js journalOf): what happened by month, and a year of reads side by side. */
-.journal { padding: 6px 0 40px; }
-.journal-head { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 4px; }
+.stats-head { display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 4px 0 14px; }
+.journal { padding: 0 0 40px; }
 .journal-events { list-style: none; margin: 0; padding: 0; }
 .journal-event { display: grid; grid-template-columns: 2.2em 9.5em 1fr; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); }
 .journal-date { color: var(--faint); font-variant-numeric: tabular-nums; text-align: right; }
