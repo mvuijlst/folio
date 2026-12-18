@@ -154,6 +154,12 @@ class PublicLibraryTests(TestCase):
         self.list_private('reading')
         self.assertNotIn('now', self.by_id(self.fetch()))
 
+    def test_a_review_begun_while_reading_stays_home(self):
+        reviews = [{'id': 'r0', 'date': '2020-05-01', 'rating': 7, 'text': 'First time'},
+                   {'id': 'r1', 'date': '', 'rating': 8, 'text': 'Halfway, and', 'begun': True}]
+        self.book({'id': 'now', 'title': 'Now', 'lists': {'reading': {'at': '2026'}}, 'editions': [edition('e1')], 'reviews': reviews})
+        self.assertEqual([r['id'] for r in self.by_id(self.fetch())['now']['reviews']], ['r0'])
+
     def list_private(self, lid):
         data = next(l for l in lists() if l['id'] == lid)
         self.put(List, {**data, 'public': False}, name=data['name'])

@@ -17,7 +17,7 @@ import * as N from './national.js';
 import * as S from './site.js';
 import * as Sync from './sync.js';
 
-const APP_VERSION = '2.52.2'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.53.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -294,6 +294,7 @@ async function saveBooks(changed) {
     if (settle(book)) unwanted += 1;
     book.modified = now;
     sync.dirty[book.id] = now;
+    markGone('book', book.id, false);
   }
   store.set('syncDirty', sync.dirty);
   scheduleSync();
@@ -383,6 +384,26 @@ async function restoreBook(book) {
 const sortBooks = () => books.sort((a, b) => (a.added < b.added ? 1 : -1));
 /** The Trash, what went last first. */
 const byTrashed = (a, b) => (String(a.trashed) < String(b.trashed) ? 1 : -1);
+
+/** Set when the device's storage couldn't be read at the start: then nothing syncs (runSync). */
+let storageBroken = false;
+
+/**
+ * Deletions waiting from before they were marked (`sync.gone`, 2.53.0): a waiting id with no record
+ * at the first start that read the device well. Once, and only then.
+ */
+function markOldDeletions() {
+  if (store.get('syncGoneMarked', false)) return;
+  // An empty shelf with books waiting is more likely storage the browser emptied than deletions: wait.
+  if (!books.length && !trash.length && Object.keys(sync.dirty).length) return;
+  const rows = { book: [...books, ...trash], list: lists, term: terms };
+  for (const [kind, dirty] of [['book', sync.dirty], ['list', sync.dirtyLists], ['term', sync.dirtyTerms]]) {
+    const have = new Set(rows[kind].map((r) => r.id));
+    for (const id of Object.keys(dirty)) if (!have.has(id)) sync.gone[kind][id] = true;
+  }
+  store.set('syncGone', sync.gone);
+  store.set('syncGoneMarked', true);
+}
 
 function storageFailed(err) {
   console.error(err);
@@ -762,6 +783,9 @@ const sync = {
   dirty: store.get('syncDirty', {}),       // book id → `modified` of a change not yet on the server
   listsCursor: store.get('syncListsCursor', null),
   drops: store.get('syncDrops', {}),       // ids of deleted books that were dropped, until the server knows
+  // {book, list, term}: ids deleted here, until the server knows. Only these go as deletions: a waiting
+  // record that just isn't there (storage couldn't read it) is not sent (sync.js).
+  gone: { book: {}, list: {}, term: {}, ...store.get('syncGone', {}) },
   dirtyLists: store.get('syncDirtyLists', {}),
   termsCursor: store.get('syncTermsCursor', null),
   dirtyTerms: store.get('syncDirtyTerms', {}),
@@ -790,6 +814,7 @@ function saveSyncState() {
   store.set('syncDirtyTerms', sync.dirtyTerms);
   store.set('syncLast', sync.last);
   store.set('syncDrops', sync.drops);
+  store.set('syncGone', sync.gone);
   store.set('syncRefused', sync.refused);
   store.set('syncQuiet', sync.quiet);
 }
@@ -808,7 +833,15 @@ function touch(id, book) {
   if (book) book.modified = now;
   sync.dirty[id] = now;
   store.set('syncDirty', sync.dirty);
+  markGone('book', id, !book);
   scheduleSync();
+}
+
+/** Says that a record was deleted here (or, `false`, that it is here again): only that is sent as a deletion. */
+function markGone(kind, id, deleted) {
+  if (!deleted && !sync.gone[kind][id]) return;
+  if (deleted) sync.gone[kind][id] = true; else delete sync.gone[kind][id];
+  store.set('syncGone', sync.gone);
 }
 
 /** The same for a list. */
@@ -818,6 +851,7 @@ function touchList(id, list) {
   if (list) list.modified = now;
   sync.dirtyLists[id] = now;
   store.set('syncDirtyLists', sync.dirtyLists);
+  markGone('list', id, !list);
   scheduleSync();
 }
 
@@ -828,6 +862,7 @@ function touchTerm(id, term) {
   if (term) term.modified = now;
   sync.dirtyTerms[id] = now;
   store.set('syncDirtyTerms', sync.dirtyTerms);
+  markGone('term', id, !term);
   scheduleSync();
 }
 
@@ -866,6 +901,8 @@ const time = (iso) => Date.parse(iso) || 0;
 
 async function runSync({ loud = false } = {}) {
   if (!sync.user || VISITING) return;
+  // What this device holds couldn't be read: syncing now would tell the server it has nothing.
+  if (storageBroken) { if (loud) toast(t('This device’s storage couldn’t be read — reload Folio before syncing')); return; }
   if (navigator.onLine === false) { if (loud) toast(t('You’re offline — changes will sync later')); return; }
   if (sync.running) { sync.again = true; return sync.running; }
   clearTimeout(sync.timer);
@@ -1112,6 +1149,7 @@ async function beat(entry, record, dirty, key, db) {
   record.modified = at;
   dirty[record.id] = at;
   store.set(key, dirty);
+  markGone(entry.kind, record.id, false);
   await db.put(record).catch(storageFailed);
 }
 
@@ -1239,6 +1277,7 @@ async function signOut({ clearShelf }) {
     sync.dirty = {};
     sync.dirtyLists = {};
     sync.dirtyTerms = {};
+    sync.gone = { book: {}, list: {}, term: {} };
     saveSyncState();
     left = await clearFromDevice([...gone.map((b) => [DB, b.id]), ...goneLists.map((l) => [DB.lists, l.id]), ...goneTerms.map((term) => [DB.terms, term.id])]);
     await seedLists().catch(storageFailed);   // back to the lists a new device starts with
@@ -7093,21 +7132,31 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
   // read back from the shelf: nothing written is lost to a closed tab, a crash or a save that
   // didn't take. Opening the review again brings back what was not saved.
   const draftKey = `${book.id}/${review?.id || (finish ? 'finish' : 'new')}`;
+  // What the form opens with when nothing was kept: a kept draft that differs from it in any field
+  // (text, reading date, rating, edition) is brought back whole, not just its text (review of 2.52.2).
+  const base = {
+    text: review?.text || '',
+    date: review?.date || (finish || (!review && book.lists?.read) ? today : ''),
+    rating: String(review?.rating ?? ''),
+    ed: (W.editionOf(book, review?.ed) || W.mainEdition(book))?.id,
+  };
   const kept = !draft && reviewDraft.get(draftKey);
-  const restored = kept && kept.text !== (review?.text || '') ? kept : null;
+  const differs = (k) => Object.keys(base).some((f) => f in k && String(k[f] ?? '') !== String(base[f] ?? ''));
+  const restored = kept && differs(kept) ? kept : null;
   if (kept && !restored) reviewDraft.drop(draftKey);
-  text.value = draft ? draft.text : restored ? restored.text : review?.text || '';
+  const from = draft || (restored && { ...base, ...restored });
+  text.value = from ? from.text : base.text;
   // Reading date and rating are both optional; a book that was just read most likely was read today.
   // Written while still reading (a new review, or one not yet finished): it has no reading date, and
   // stays with the read until that is finished, when Mark as read gives it its date (publish.py
   // holds such a review back from the booklog as well).
   const midway = !finish && !!book.lists?.reading && !review?.date;
-  const date = h('input', { name: 'date', type: 'date', max: today, value: draft ? draft.date : review?.date || (finish || (!review && book.lists?.read) ? today : '') });
-  const rating = h('input', { name: 'rating', type: 'number', min: 0, max: 10, step: 1, inputmode: 'numeric', placeholder: '–', value: draft ? draft.rating : review?.rating ?? '' });
+  const date = h('input', { name: 'date', type: 'date', max: today, value: from ? from.date : base.date });
+  const rating = h('input', { name: 'rating', type: 'number', min: 0, max: 10, step: 1, inputmode: 'numeric', placeholder: '–', value: from ? from.rating : base.rating });
   const error = h('p', { class: 'field-error', hidden: true });
 
   // The edition read: one of the book's (a new read is of its main one), or another one, added on the way.
-  let chosen = W.editionOf(book, draft?.ed ?? review?.ed) || W.mainEdition(book);
+  let chosen = W.editionOf(book, from?.ed ?? review?.ed) || W.mainEdition(book);
   const again = (ed, open = true) => openReviewForm(book, review, back, { finish, draft: { text: text.value, date: date.value, rating: rating.value, ed: (ed || chosen).id, open } });
   const box = h('details', { class: 'edition-box', open: !!draft?.open });
   const current = () => (chosen = W.editionOf(book, chosen?.id) || W.mainEdition(book));
@@ -7148,9 +7197,10 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
     }
     settleRating(live);
     await saveBook(live);
-    // Read back from the shelf: only once the text is there as typed is the draft let go.
+    // Read back from the shelf: only once text, date and rating are there as typed is the draft let go
+    // (the edition may be settled to another one of the same book, works.js).
     const stored = target && (await DB.get(live.id).catch(() => null))?.reviews?.find((r) => r.id === target.id);
-    if (target && (stored?.text ?? null) !== data.text) {
+    if (target && (!stored || ['text', 'date', 'rating'].some((f) => (stored[f] ?? null) !== (data[f] ?? null)))) {
       return fail(t('That didn’t save: your text is still here, and kept on this device. Try Save again, or copy it somewhere safe.'), text);
     }
     reviewDraft.drop(draftKey);
@@ -7202,8 +7252,9 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
       // Cancel and the × get here only once you have said to throw away what was typed (askDiscard).
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: () => { reviewDraft.drop(draftKey); back(); } }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), t('Save'))));
-  const keep = () => reviewDraft.set(draftKey, { text: text.value, date: date.value, rating: rating.value, at: new Date().toISOString() });
+  const keep = () => reviewDraft.set(draftKey, { text: text.value, date: date.value, rating: rating.value, ed: chosen?.id, at: new Date().toISOString() });
   for (const field of [text, date, rating]) field.addEventListener('input', keep);
+  if (draft) keep();   // drawn again for another edition: that choice is kept too
   sheet.open(form, () => reviewDraft.drop(draftKey));   // closed (×, Back) after saying to throw it away
   if (draft || restored) sheet.edited = true;   // what was typed is still there (drawn again, or brought back)
   if (restored) {
@@ -7812,6 +7863,7 @@ function offerFile({ title, about, text, type, name, copied }) {
 
 const RECORD_KIND = { books: () => t('Books'), lists: () => t('Lists'), terms: () => t('Words and series') };
 const RECORD_WORD = { books: 'book', lists: 'list', terms: 'word' };
+const GONE_KIND = { books: 'book', lists: 'list', terms: 'term' };
 /** Where each kind of record is kept, and how its changes are remembered for sync. */
 const KEEP = {
   // Books in the Trash are records too: in the file, compared, restored (each where its `trashed` says).
@@ -7870,6 +7922,7 @@ function putRecord(kind, record) {
   else all.push(row);
   keep.set(all);   // (books: on the shelf or in the Trash, as the record says)
   sync[keep.dirty][row.id] = row.modified;
+  markGone(GONE_KIND[kind], row.id, false);
   return keep.db.put(row);
 }
 /** Takes a record away (undoing a restore that added it), as a deletion to be synced. */
@@ -7878,6 +7931,7 @@ function dropRecord(kind, id, now) {
   const keep = KEEP[kind];
   keep.set(keep.rows().filter((r) => r.id !== id));
   sync[keep.dirty][id] = now;
+  markGone(GONE_KIND[kind], id, true);
   return keep.db.del(id);
 }
 async function settleRecords(writing) {
@@ -10017,7 +10071,11 @@ async function init() {
     books = all.filter((b) => !b.trashed);
     trash = all.filter((b) => b.trashed).sort(byTrashed);
     sortBooks();
+    markOldDeletions();
   } catch (err) {
+    // Nothing more is synced until a reload reads the device (runSync): an empty shelf here
+    // would go to the server as every waiting book deleted (review of 2.52.2).
+    storageBroken = true;
     storageFailed(err);
   }
   readRoute();

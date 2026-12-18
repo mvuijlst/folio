@@ -15,6 +15,13 @@
 // - A change made here that the server's answer overrules (another device changed the record
 //   later, so the newer copy wins) is never just dropped: `overruled` names it before the
 //   record is replaced, and the app keeps its copy aside for you to take back (app.js keepAside).
+// - A deletion is said, never guessed (`gone`: {book, list, term} → id → true, set when the record
+//   is deleted here). A waiting id whose record isn't there and wasn't deleted is not sent: the
+//   device couldn't read it (a storage failure), and sending it as deleted would delete the book
+//   everywhere (review of 2.52.2). It stays waiting until the record can be read again.
+// - A record goes up with its own `modified` when that is older than the change waiting for it:
+//   the newer write never reached the device's storage, and what was read back is the older copy,
+//   which must not pass for the newer one (it would win over what another device did meanwhile).
 
 export const BATCH = 500;                  // changes sent at once
 export const BATCH_BYTES = 4 * 1024 * 1024;  // and about this much
@@ -32,7 +39,8 @@ export const newRun = () => ({ offered: { book: new Map(), list: new Map(), term
 /**
  * The next batch: the waiting changes not yet offered in this run, as many as fit.
  * `rows` gives each kind's records by key ({book: () => [...], …}); a waiting id with no record
- * is a deletion. → {body, sent: {book: {id: modified}, …}, more}: `more` when some had to wait.
+ * is a deletion when `gone` says so, else it isn't sent (see above).
+ * → {body, sent: {book: {id: modified}, …}, more}: `more` when some had to wait.
  */
 export function packBatch(state, rows, run, { count = BATCH, bytes = BATCH_BYTES } = {}) {
   const room = { count, bytes };
@@ -46,7 +54,10 @@ export function packBatch(state, rows, run, { count = BATCH, bytes = BATCH_BYTES
       if (run.offered[kind.key].get(id) === modified) continue;
       if (room.count <= 0) { more = true; break; }
       const row = byId.get(id);
-      const change = { id, modified, deleted: !row, [kind.key]: row || null,
+      if (!row && !state.gone?.[kind.key]?.[id]) continue;   // not deleted, just not there: not a deletion
+      // The copy as it was stored, when the change waiting for it never was (see above).
+      const stamp = row?.modified && Date.parse(row.modified) < Date.parse(modified) ? row.modified : modified;
+      const change = { id, modified: stamp, deleted: !row, [kind.key]: row || null,
         ...(!row && kind.key === 'book' && state.drops?.[id] && { drop: true }) };
       const size = JSON.stringify(change).length;
       if (size > room.bytes && room.count < count) { more = true; continue; }   // too big for what's left: the next batch
@@ -112,6 +123,7 @@ export function acknowledge(state, kind, sent) {
     if (waiting[id] !== modified || refused.has(id)) continue;
     delete waiting[id];
     if (kind.key === 'book' && state.drops?.[id]) delete state.drops[id];
+    if (state.gone?.[kind.key]) delete state.gone[kind.key][id];
   }
 }
 

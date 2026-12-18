@@ -29,10 +29,12 @@ class Record(models.Model):
         """For the server's own jobs: store `fields` with a new `changed`, only if no device saved
         the record since it was read (the same `modified`). `modified` stays, as nobody edited it:
         a later stamp would make an edit a device saved earlier, but sent later, lose (Spread Me,
-        2.51.1). → False when a device did save it: the caller leaves it as the app has it."""
+        2.51.1). Nor another job (the same `changed`): two that read the same copy would otherwise
+        each write over the other (review of 2.52.2). → False when the record was stored since:
+        the caller leaves it as it is now, for its next run."""
         from django.utils import timezone
         when = timezone.now()
-        if not type(self).objects.filter(pk=self.pk, modified=self.modified, deleted=False).update(changed=when, **fields):
+        if not type(self).objects.filter(pk=self.pk, modified=self.modified, changed=self.changed, deleted=False).update(changed=when, **fields):
             return False
         for key, value in fields.items():
             setattr(self, key, value)

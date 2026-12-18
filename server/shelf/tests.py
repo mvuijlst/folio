@@ -214,6 +214,38 @@ class PublishedWhileEditedTests(TestCase):
         self.assertNotIn('boeken', Book.objects.get(uid='b1').data)   # no boekenWanted: not a stale copy
 
 
+class JobsTogetherTests(TestCase):
+    """Two of the server's own jobs read the same copy of a book: neither writes over the other (review of 2.52.2)."""
+    setUp, sync = SyncTests.setUp, SyncTests.sync
+
+    def stored(self):
+        from shelf.models import Book
+        self.sync(changes=[change('b1', '2026-12-18T10:00:00Z', title='Dune')])
+        return Book.objects.get(uid='b1')
+
+    def test_a_job_that_read_an_older_copy_waits(self):
+        from shelf.models import Book
+        row = self.stored()
+        covers = Book.objects.get(pk=row.pk)   # a cover job reads the book, then takes its time
+        published = Book.objects.get(pk=row.pk)
+        self.assertTrue(published.store_unedited(data={**published.data, 'boeken': 'dune'}))
+        self.assertFalse(covers.store_unedited(data={**covers.data, 'cover': 'covers/dune.jpg'}))
+        data = Book.objects.get(pk=row.pk).data
+        self.assertEqual((data.get('boeken'), 'cover' in data), ('dune', False))
+
+    def test_publishing_lays_its_post_over_what_a_job_stored_meanwhile(self):
+        from shelf import publish
+        from shelf.models import Book
+        row = self.stored()
+        publishing = Book.objects.get(pk=row.pk)
+        job = Book.objects.get(pk=row.pk)
+        self.assertTrue(job.store_unedited(data={**job.data, 'cover': 'covers/dune.jpg'}))
+        publish.save_row(publishing, {**publishing.data, 'boeken': 'dune', 'url': 'https://x/dune/'})
+        stored = Book.objects.get(pk=row.pk)
+        self.assertEqual((stored.data.get('boeken'), stored.data.get('cover')), ('dune', 'covers/dune.jpg'))
+        self.assertEqual(stored.modified, row.modified)
+
+
 class LoginTests(TestCase):
     def setUp(self):
         get_user_model().objects.create_user('reader', password='correct horse battery')

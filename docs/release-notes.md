@@ -12,6 +12,28 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.53.0 · 2026-12-18
+
+Four fixes from an outside review of 2.52.2, each with a test that fails without it.
+
+- **A device that can't read its storage no longer deletes books on the server.** A book with a
+  change waiting (a review written offline) was sent as deleted when the device started without
+  being able to read its storage: an empty shelf looked like deletions. Now nothing syncs after a
+  start that couldn't read the device (*reload Folio before syncing*), and only a record deleted
+  here goes up as deleted (`sync.gone`, kept apart from the booklog's `drops`); one that just
+  isn't there stays waiting until it can be read. Deletions waiting from before are marked once,
+  at the first start that reads the device. And a copy read back after a write that failed goes
+  up with its own, older time, so it can't pass for the newer change that never reached storage.
+- **The server's jobs no longer write over each other.** `store_unedited` checked only that no
+  device had saved the record since the job read it; two jobs that read the same copy (a cover
+  and a publish) could each store theirs, and the booklog link went. It now checks `changed` too,
+  and publishing lays its changes over what another job stored meanwhile.
+- **A review begun while reading stays off the public library** until the read is finished;
+  earlier reviews of the book still show.
+- **A review brought back after a closed tab has its rating, date and edition too**, not only its
+  text, also when the text is the same as the saved one; and Save lets the draft go only once
+  text, date and rating are all stored.
+
 ## 2.52.2 · 2026-12-17
 
 - **A book finished from To read keeps its reading date on the booklog.** When a book whose post

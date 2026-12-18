@@ -400,10 +400,11 @@ def library_settings(request):
 
 def shared_version(lib):
     """What changes whenever the public library might: the newest stored change of the owner's
-    books, lists and terms, and of the library itself."""
+    books, lists and terms, and of the library itself; and what it shows, when that changes
+    (2: begun reviews stay home, 2.53.0)."""
     stamps = [lib.changed] + [model.objects.filter(user=lib.user).aggregate(m=Max('changed'))['m'] for model in (Book, List, Term)]
     newest = max(s for s in stamps if s)
-    return f'"{lib.pk}-{int(newest.timestamp() * 1000)}"'
+    return f'"{lib.pk}-{int(newest.timestamp() * 1000)}-2"'
 
 
 NOT_SHARED = 'There is no library at this address.'

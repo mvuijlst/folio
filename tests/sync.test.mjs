@@ -14,7 +14,7 @@ function device(rows = [], { lists = [], terms = [] } = {}) {
     dirty: Object.fromEntries(rows.map((r) => [r.id, r.modified])),
     dirtyLists: Object.fromEntries(lists.map((r) => [r.id, r.modified])),
     dirtyTerms: Object.fromEntries(terms.map((r) => [r.id, r.modified])),
-    drops: {}, refused: {}, again: false,
+    drops: {}, gone: { book: {}, list: {}, term: {} }, refused: {}, again: false,
   };
   const kept = { book: new Map(), list: new Map(), term: new Map() };   // what the device's storage holds
   return { state, rows: { book: () => rows, list: () => lists, term: () => terms }, kept, saves: 0 };
@@ -190,10 +190,43 @@ test('a deletion goes up as one, with its drop', async () => {
   const dev = device();
   dev.state.dirty.gone = T0;
   dev.state.drops.gone = true;
+  dev.state.gone.book.gone = true;
   const srv = server();
   await Sync.syncRounds(dev.state, io(dev, srv));
   assert.deepEqual(srv.bodies[0].changes, [{ id: 'gone', modified: T0, deleted: true, book: null, drop: true }]);
   assert.deepEqual(dev.state.drops, {}, 'the drop is forgotten once the server has it');
+  assert.deepEqual(dev.state.gone.book, {}, 'and so is the deletion');
+});
+
+test('a waiting book the device couldn’t read is not sent as deleted (review of 2.52.2)', async () => {
+  // A review written offline, then a start where storage failed: the book is waiting, but no row came.
+  const dev = device();
+  dev.state.dirty.reviewed = T0;
+  dev.state.dirtyLists.mine = T0;
+  const srv = server();
+  await Sync.syncRounds(dev.state, io(dev, srv));
+  assert.deepEqual(srv.bodies[0].changes, [], 'nothing goes up as deleted');
+  assert.deepEqual(srv.bodies[0].lists, []);
+  assert.equal(srv.stored.size, 0);
+  assert.deepEqual(dev.state.dirty, { reviewed: T0 }, 'it stays waiting');
+
+  // Read again on the next start, it goes up as it is.
+  const back = book('reviewed', { review: 'Good' });
+  dev.rows.book = () => [back];
+  await Sync.syncRounds(dev.state, io(dev, srv));
+  assert.equal(srv.stored.get('reviewed').deleted, false);
+  assert.deepEqual(dev.state.dirty, {});
+});
+
+test('an older copy read back after a write that failed goes up as old as it is (review of 2.52.2)', async () => {
+  // The rating was saved at T2 and waits, but the write to storage failed: after a restart the
+  // device holds the copy from T0. It must not go up stamped T2.
+  const dev = device([book('rated')]);
+  dev.state.dirty.rated = '2026-12-06T12:00:00.000Z';
+  const srv = server();
+  await Sync.syncRounds(dev.state, io(dev, srv));
+  assert.equal(srv.bodies[0].changes[0].modified, T0);
+  assert.deepEqual(dev.state.dirty, {}, 'and it no longer waits');
 });
 
 test('a server from before lists and terms leaves them waiting, cursors and all', async () => {

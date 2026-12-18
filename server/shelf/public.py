@@ -105,7 +105,8 @@ def book(data, public):
             out['rating'] = data['rating']
         reviews = []
         for r in data.get('reviews') or []:
-            if not isinstance(r, dict):
+            # A review begun while reading is still being written: it waits until the read is done (review of 2.52.2).
+            if not isinstance(r, dict) or r.get('begun'):
                 continue
             review = pick(r, REVIEW_FIELDS)
             if review.get('ed') not in ids:

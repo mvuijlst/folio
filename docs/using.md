@@ -388,8 +388,9 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   closed, a *Reload* pressed after you started typing asks the same question, and reloading or
   closing the tab makes the browser ask whether to leave.
   What you type in a review is kept on this device as you type it, until Save has stored it and
-  read it back: open the review again after a closed tab or a crash and it is brought back (and
-  says so). If a save does not take, the form stays open with your text and says so.
+  read it back: open the review again after a closed tab or a crash and it is brought back, with
+  its rating, date and edition (and says so). If a save does not take, the form stays open with
+  your text and says so.
 - **Series.** Books that share a series name form a series: *Series* in the navigation lists
   them all, and a series page shows its books in order. Set the series and its number in a
   book's details; a number such as 4.5 sorts between 4 and 5. Under the head of a series page,
@@ -598,7 +599,7 @@ introduction (each in English and Dutch) are yours to choose on the same page.
 
 Visitors see a book when it, or one of its copies, is on a public list, and only what public
 lists say: reviews, ratings and read dates when *Read* or *Did not finish* is public, progress
-when *Reading* is. A list that is not public does not exist for them, a copy that is only on
+when *Reading* is (a review begun while reading stays home until you finish the book). A list that is not public does not exist for them, a copy that is only on
 private lists is left out, and the notes on lists ("lent to …") never go along. They can search,
 filter, order, see the statistics and the series and author pages, and with *Add to my own
 Folio* a book is proposed for their own shelf. Tapping a book's cover shows it large.
@@ -787,6 +788,8 @@ rename them.
   mine* and *Keep the newer one*; *Sign out & clear* waits until you have chosen.
   Signing out tells you if the server couldn't be reached or the device couldn't be emptied,
   with *Try again*.
+  When Folio starts and can't read the device's storage, it doesn't sync until it is reloaded:
+  an empty shelf must not reach the server as every waiting book deleted.
   Back it up now and then to keep a copy of your own ([Backup and restore](#backup-and-restore)). Once there is a shelf, Folio asks the browser
   to keep it when space runs low (Chrome and Safari decide by themselves, Firefox asks you);
   settings → *About* says whether it agreed. Without that, a browser may clear it, and Safari

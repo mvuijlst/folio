@@ -1317,14 +1317,16 @@ def forget_drop(row):
 def save_row(row, data):
     """Store what publishing made of a book (`data`, from `row.data` as this run read it). The app
     may have saved the book since (a review finished while the run was busy committing): then
-    publishing's changes are laid over that newer copy, so nothing typed is lost. Only `data` and
-    `changed` are written; `modified` stays, as nobody edited the book.
+    publishing's changes are laid over that newer copy, so nothing typed is lost; so are they over
+    what another of the server's jobs stored since (the same `modified`, a later `changed`), which
+    publishing would otherwise write over (review of 2.52.2). Only `data` and `changed` are written;
+    `modified` stays, as nobody edited the book.
     → True when the book had changed meanwhile (it waits for the next run)."""
     from .models import Book
     base, moved = row.data, False
     for _ in range(10):
         when = timezone.now()
-        if Book.kept(row.user_id).filter(pk=row.pk, modified=row.modified).update(data=data, changed=when):
+        if Book.kept(row.user_id).filter(pk=row.pk, modified=row.modified, changed=row.changed).update(data=data, changed=when):
             row.data, row.changed = data, when
             return moved
         fresh = Book.objects.filter(pk=row.pk).first()
@@ -1332,7 +1334,7 @@ def save_row(row, data):
             return True
         moved = True
         data = laid_over(base, data, fresh.data)
-        base, row.modified = fresh.data, fresh.modified
+        base, row.modified, row.changed = fresh.data, fresh.modified, fresh.changed
     raise RuntimeError('the book kept changing while it was published')
 
 

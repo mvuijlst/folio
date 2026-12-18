@@ -42,6 +42,7 @@ export default {
   'Note': 'Notitie',
   'Close': 'Sluiten',
   'Could not save to this device’s storage': 'Opslaan op dit toestel is mislukt',
+  'This device’s storage couldn’t be read — reload Folio before syncing': 'De opslag van dit toestel kon niet gelezen worden — herlaad Folio voor je synchroniseert',
   'Bookscan is now Folio, at {host}. Sign in there and your shelf comes along. This old address will be switched off.':
     'Bookscan heet nu Folio en staat op {host}. Meld je daar aan en je boekenkast komt mee. Dit oude adres verdwijnt.',
   'Open Folio': 'Folio openen',

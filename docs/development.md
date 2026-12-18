@@ -84,14 +84,20 @@ that replaces a record on the device goes through that, so nothing typed is lost
 word; what a sign-in only offers (`sync.quiet`) is the exception. tests/sync.test.mjs and the
 journey test hold it.
 
+A deletion is said, never guessed: deleting a record here marks it in `sync.gone` (touch,
+touchList, touchTerm without a record; dropRecord), and only a marked id with no record goes up
+as deleted. A waiting id whose record isn't there and isn't marked stays waiting (packBatch). A
+start that couldn't read IndexedDB sets `storageBroken`, and runSync does nothing until a reload.
+
 ## Server jobs that change records
 
 A management command or timer that changes a book, list or term stores it with
 `row.store_unedited(data=…)` (shelf/models.py), never `row.save()` or a `modified` of its own:
 `modified` is when you last changed the record on a device, and sync keeps the copy with the
 later one, so a job that stamps its time makes an edit typed before it, but sent after it, lose
-silently. `store_unedited` keeps `modified`, sets `changed` and writes only if no device saved
-the record since the job read it (False: leave it for the next run). Publishing, which must not
+silently. `store_unedited` keeps `modified`, sets `changed` and writes only if nothing stored the
+record since the job read it, neither a device (`modified`) nor another job (`changed`) (False:
+leave it for the next run). Publishing, which must not
 skip, lays its changes over the newer copy instead (`save_row` in shelf/publish.py).
 
 ## Releasing

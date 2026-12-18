@@ -24,8 +24,8 @@ change wins, and the device whose change lost keeps its own copy aside until you
 "Newest" is a record's `modified`, which only a device sets, when you change something. The
 server's own jobs (the booklog import, covers, the series check, the hand-run commands) keep it
 and set only `changed`, so devices fetch what they did; and they store it only if no device saved
-the record since they read it (`Record.store_unedited` in shelf/models.py), else the record waits
-for their next run. A job that stamped its own time made an edit saved on a device before it,
+the record since they read it, nor another job (`Record.store_unedited` in shelf/models.py checks
+both `modified` and `changed`), else the record waits for their next run. A job that stamped its own time made an edit saved on a device before it,
 but sent after it, lose to the server's copy (2.51.1).
 
 *Synced* means both sides kept everything. The server answers each sync with what it refused
