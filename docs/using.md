@@ -666,7 +666,8 @@ export below can't be read back; only a backup can.
 
 Settings → *Your shelf, as a file* has two exports of data and three of a website. Each asks
 which lists go in, and whether the text of reviews does; the file can then be saved or shared
-(the data ones copied too).
+(the data ones copied too). A list left out is left out of the file altogether: a book that goes
+in because it is on another list doesn't carry its name or its note (*Lent to …*) along.
 
 **Export for Goodreads, StoryGraph…** writes a CSV file laid out like a Goodreads export,
 which other reading sites import: [StoryGraph](https://app.thestorygraph.com),

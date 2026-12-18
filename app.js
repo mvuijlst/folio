@@ -17,7 +17,7 @@ import * as N from './national.js';
 import * as S from './site.js';
 import * as Sync from './sync.js';
 
-const APP_VERSION = '2.53.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.53.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -7486,8 +7486,15 @@ async function suggestListWords(back) {
 
 /* ───────────────────────── Export ───────────────────────── */
 
-function exportJson(src = books, { reviews = true } = {}) {
-  const named = (on) => lists.filter((l) => on?.[l.id]).map((l) => ({ list: listName(l), since: on[l.id].at || '', ...(on[l.id].note && { note: on[l.id].note }) }));
+/**
+ * `picked`: the lists chosen to export (a Set of ids; none: all). A list left out is left out of
+ * the file altogether, its name and its notes ("lent to …") too, also for a book that goes in
+ * because it is on another list (review of 2.52.2). The site exports do the same (site.js).
+ */
+const exported = (picked) => (l) => !picked || picked.has(l.id);
+
+function exportJson(src = books, { reviews = true, picked = null } = {}) {
+  const named = (on) => lists.filter((l) => on?.[l.id] && exported(picked)(l)).map((l) => ({ list: listName(l), since: on[l.id].at || '', ...(on[l.id].note && { note: on[l.id].note }) }));
   const rows = [...src].reverse().map((b) => ({
     title: b.title, author: b.author, added: b.added,
     lists: named(b.lists),
@@ -7534,7 +7541,7 @@ function toIsbn10(isbn13) {
   return core + (check === 10 ? 'X' : String(check));
 }
 
-function exportGoodreads(src = books, { reviews = true } = {}) {
+function exportGoodreads(src = books, { reviews = true, picked = null } = {}) {
   const cell = (v) => { const text = String(v ?? ''); return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text; };
   const day = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(iso || '') ? iso.slice(0, 10).replace(/-/g, '/') : '');
   const quoted = (isbn) => (isbn ? `="${isbn}"` : '');   // as Goodreads writes them, so a spreadsheet keeps the zeros
@@ -7548,7 +7555,7 @@ function exportGoodreads(src = books, { reviews = true } = {}) {
       const people = peopleOf(b);
       const writers = writersIn(people);
       const others = [...writers.slice(1), ...people.map((person) => person.name).filter((name) => !writers.includes(name))];
-      const on = listsOf(book, ed).filter(({ list }) => !FIXED.has(list.id));
+      const on = listsOf(book, ed).filter(({ list }) => !FIXED.has(list.id) && exported(picked)(list));
       const isbn13 = toIsbn13(b.isbn) || '';
       const rating = read ? read.rating : b.rating;
       const text = !reviews ? '' : read ? read.text : sortedReviews(book).find((r) => !r.date && r.text?.trim())?.text;
@@ -7792,7 +7799,7 @@ function openExport(kind = 'json') {
       return;
     }
     offerFile({
-      title: t('Export'), about: how.about(plural(chosen.length, 'book')), text: how.make(chosen, { reviews: withReviews }), type: how.type,
+      title: t('Export'), about: how.about(plural(chosen.length, 'book')), text: how.make(chosen, { reviews: withReviews, picked }), type: how.type,
       name: `folio-${new Date().toISOString().slice(0, 10)}.${how.ext}`, copied: how.copied(),
     });
   };

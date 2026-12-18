@@ -14,7 +14,13 @@ Add an entry here with each release (see [development.md](development.md#releasi
 
 ## 2.53.0 · 2026-12-18
 
-Four fixes from an outside review of 2.52.2, each with a test that fails without it.
+Four fixes from an outside review of 2.52.2, each with a test that fails without it, and in
+2.53.1 a fifth.
+
+- **An export leaves out the lists you left out (2.53.1).** A book on *Library* and *Lent out*,
+  exported with only *Library* ticked, still carried *Lent out* and its note ("Lent to …") into
+  the JSON and the Goodreads CSV. The ticked lists now decide what of the lists goes in, not only
+  which books; the website exports already did. Checked in the browser with both files.
 
 - **A device that can't read its storage no longer deletes books on the server.** A book with a
   change waiting (a review written offline) was sent as deleted when the device started without
