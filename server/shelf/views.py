@@ -34,6 +34,13 @@ languages (roles, terms.js) in "terms". A change is {"id", "modified", "deleted"
 "modified") and answers with everything stored after the cursor that the device doesn't
 already have, so every device converges on the same shelf.
 
+A book's change may say which copy it was made on: "base", the "modified" of the server's copy
+the device started from. When the server's copy is another one by now (another device changed
+the book since), the change is not kept, whatever its time: the server's copy goes back and its
+id is named in "behind", and the device puts the two together against that base (app.js
+mergeAside) and sends the result. Without it, the newer "modified" would win and the other
+device's change would be lost when this one's clock says later (review of 3.0.1).
+
 A book is a work with its editions (shelf/works.py, `schema` 2). A copy of the app from before
 editions would write books in the old shape over new ones, so its syncs are refused (409) with
 a sentence it shows under Settings; it updates itself the next time it is opened.
@@ -494,7 +501,8 @@ def clean_change(raw, key):
             # A book comes with its reads (schema 4); the server works on it as kept before
             # (models.Book.data) and stores the reads again, exactly.
             data = works.as_kept(data)
-    return {'uid': uid, 'modified': modified, 'deleted': deleted, 'data': data, 'drop': deleted and bool(raw.get('drop'))}
+    return {'uid': uid, 'modified': modified, 'deleted': deleted, 'data': data, 'drop': deleted and bool(raw.get('drop')),
+            'base': None if deleted else when(raw.get('base'))}
 
 
 # What publishing to the booklog adds to a book and to its reads (shelf/publish.py).
@@ -529,8 +537,9 @@ def kept_from_publishing(old, new):
     return new
 
 
-def merge(model, user, raw_changes, since, now, tombstones_when_fresh=False):
-    """Store the client's changes that are newer than ours; return the rows the client lacks, by uid."""
+def merge(model, user, raw_changes, since, now, tombstones_when_fresh=False, behind=None):
+    """Store the client's changes that are newer than ours; return the rows the client lacks, by uid.
+    `behind`, a set: filled with the uids of changes made on a copy that is no longer ours (`base`)."""
     changes = [c for c in (clean_change(raw, model.KEY) for raw in raw_changes) if c]
     # What isn't kept is said, so the device doesn't take it for stored.
     refused = [{'id': raw['id'], 'reason': why} for raw in raw_changes
@@ -542,6 +551,13 @@ def merge(model, user, raw_changes, since, now, tombstones_when_fresh=False):
         row = existing.get(c['uid'])
         if row and row.modified >= c['modified']:
             stale.add(c['uid'])   # the server has a newer version: send it back
+            continue
+        if row and c['base'] and row.modified != c['base']:
+            # Made on a copy we no longer have: changed elsewhere since, whatever the clocks say.
+            # Ours goes back, and the device puts the two together.
+            stale.add(c['uid'])
+            if behind is not None:
+                behind.add(c['uid'])
             continue
         label = str(c['data'].get(model.LABEL) or '')[:300]
         if c['drop'] and row and not row.deleted and row.data.get('boeken'):
@@ -604,7 +620,8 @@ def sync(request):
     # handed out here are strictly ordered.
     with transaction.atomic():
         now = timezone.now()
-        books, refused_books = merge(Book, user, raw_books, when(data.get('since')), now)
+        behind = set()
+        books, refused_books = merge(Book, user, raw_books, when(data.get('since')), now, behind=behind)
         # Every device starts with the same standard lists, so a fresh one must also hear
         # which of them were deleted elsewhere.
         lists, refused_lists = merge(List, user, raw_lists, when(data.get('listsSince')), now, tombstones_when_fresh=True)
@@ -627,6 +644,8 @@ def sync(request):
         **({'terms': [t.as_change() for t in terms.values()]} if 'terms' in data else {}),
         # Changes not kept, with why ('too large', 'not valid'): the device keeps them waiting.
         'refused': {'books': refused_books, 'lists': refused_lists, 'terms': refused_terms},
+        # Books changed on a copy that is no longer the server's (`base`): their copy is in "changes".
+        'behind': sorted(behind),
         'user': user.get_username(),
         'assistant': bool(settings.OPENAI_API_KEY),   # whether /api/suggest will answer
         'hardcover': bool(settings.HARDCOVER_API_TOKEN) and user.is_staff,   # whether /api/hardcover answers (the token is the owner's)

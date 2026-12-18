@@ -1,7 +1,7 @@
 // A reader's whole journey, end to end, in a real browser against a real sync server:
 // signed in, an ISBN typed while offline, the app reloaded while still offline, the
 // connection back, and the book on a second device; a review written offline and another
-// device's later tag put together, and a review both changed kept aside and taken back. It covers what the unit suites can't:
+// device's later tag put together (and an earlier one, review of 3.0.1), and a review both changed kept aside and taken back. It covers what the unit suites can't:
 // the page, the device's storage, the service worker and the server working together.
 //
 //   node tests/e2e/journey.mjs
@@ -274,11 +274,11 @@ try {
       return c && c.book ? { ...c, book: (await import('/works.js')).asKept(c.book) } : c; })`);
 
   /** B, a device of its own, changes the book on the server a little later than now: `change(book)` → what it changes. */
-  const bChanges = async (change) => {
-    const now = (await onServer()).book;
+  const bChanges = async (change, ahead = 5000) => {
+    const now = await onServer();
     await b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ${csrf} },
-      body: JSON.stringify({ schema: 4, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date(Date.now() + 5000).toISOString(),
-        deleted: false, book: ${JSON.stringify({ ...now, ...change(now) })} }], lists: [], terms: [] }) })
+      body: JSON.stringify({ schema: 4, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: ${ahead === 'just after' ? JSON.stringify(new Date(Date.parse(now.modified) + 1).toISOString()) : `new Date(Date.now() + ${ahead}).toISOString()`},
+        deleted: false, book: ${JSON.stringify({ ...now.book, ...change(now.book) })} }], lists: [], terms: [] }) })
       .then((r) => { if (!r.ok) throw new Error('B could not save: ' + r.status); })`);
   };
   const aside = () => a.eval(`localStorage.getItem('bookscan.syncAside')`);
@@ -325,6 +325,36 @@ try {
   log('A: Use mine brought its review back and kept B’s tag, on the server too');
   await until('[A] the page to close', async () => {
     if (!(await a.text()).includes('And more on A.')) return true;
+    await a.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await sleep(400);
+    return false;
+  });
+
+  // The other way round (review of 3.0.1): B adds a tag first, then A, offline on the copy from
+  // before that, changes the review, later. A's later time must not win over B's tag: the server
+  // says A's change was made on an older copy, and the two are put together all the same.
+  await a.setOffline(true);
+  // B's tag stamped just after what the server has, and A's change made later than that: the
+  // steps before left the server's copy stamped ahead of now (B's +5 s), so wait that out first.
+  await sleep(Math.max(0, Date.parse((await onServer()).modified) - Date.now()) + 1500);
+  await bChanges((book) => ({ tags: [...(book.tags || []), 'first-on-b'] }), 'just after');
+  if (!((await onServer())?.book?.tags || []).includes('first-on-b')) throw new Error('[B] its tag should be on the server');
+  await sleep(600);
+  await a.click('.book-title', TITLE);
+  await a.click('button[aria-label="Edit review"]');
+  await a.eval(`(() => { const t = document.querySelector('textarea[name="text"]'); t.value += ' Later on A.'; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await a.click('button[type="submit"]', 'Save');
+  await sleep(600);
+  await a.setOffline(false);
+  await a.see('both changes are kept');
+  await until('[A] its later review and B’s earlier tag together on the server', async () => {
+    const book = (await onServer())?.book;
+    return (book?.reviews || []).some((r) => r.text === 'Words typed on A. And more on A. Later on A.') && (book?.tags || []).includes('first-on-b');
+  });
+  if ((await aside()) !== '[]') throw new Error('[A] nothing should be kept aside once both are together');
+  log('A: a change made on an older copy, later than B’s, kept B’s tag too');
+  await until('[A] the page to close again', async () => {
+    if (!(await a.text()).includes('Later on A.')) return true;
     await a.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await sleep(400);
     return false;

@@ -12,6 +12,17 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.4.1 · 2026-12-18
+
+- **A change made offline no longer overwrites another device's because its time is later.**
+  Each change to a book now says which copy of it the device started from. When another device
+  changed the book in between, the server keeps its copy and says so, and the device puts the
+  two together as it already did the other way round: your review and the tag added elsewhere
+  both stay, or, where both changed the same thing, yours is kept aside to choose. Before, this
+  only worked when the other device's change was the later one, so it depended on the order of
+  events and on the devices' clocks (found by an outside review of 3.0.1). The earlier copy
+  stayed in the book's history.
+
 ## 3.4.0 · 2026-12-18
 
 - **Ups and downs.** A new card in Your year in books puts every rated book of the year as a dot

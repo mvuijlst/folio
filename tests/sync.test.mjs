@@ -310,6 +310,60 @@ test('a change made here while the batch was out, newer than the answer, is not 
   assert.equal(dev.state.dirty.busy, later, 'it goes up next');
 });
 
+// Review of 3.0.1: a change made on a copy another device has changed since, but with a later
+// time, is not kept: the server answers with its copy and names it `behind`. It counts as
+// overruled (kept aside and put together with theirs by the app), however the clocks stand.
+test('a book goes up with the base it was changed on', () => {
+  const dev = device([book('a', { modified: T2 }), book('new', { modified: T2 })]);
+  dev.state.bases = { a: T1 };
+  const { body } = Sync.packBatch(dev.state, dev.rows, Sync.newRun());
+  assert.deepEqual(body.changes.map((c) => [c.id, c.base]), [['a', T1], ['new', undefined]]);
+});
+
+test('a change the server says is behind is overruled, even with the later time', async () => {
+  const later = '2026-12-17T15:00:00.000Z';
+  const dev = device([book('spread', { modified: later })]);
+  dev.state.bases = { spread: T1 };
+  const send = async (body) => ({ ...(await answering([{ id: 'spread', modified: T2, deleted: false, book: book('spread', { modified: T2, tags: ['b'] }) }])(body)), behind: ['spread'] });
+  const { seen, io: x } = watching(dev, send);
+  await Sync.syncRounds(dev.state, x);
+  assert.deepEqual(seen.book, ['spread']);
+  assert.deepEqual(dev.state.dirty, {}, 'it stops waiting: the app keeps it aside and merges');
+});
+
+test('behind, and changed again while the batch was out: still overruled, as it is now', async () => {
+  const dev = device([book('busy', { modified: T1 })]);
+  dev.state.bases = { busy: T0 };
+  const later = '2026-12-17T15:00:00.000Z';
+  const { seen, io: x } = watching(dev, async (body) => {
+    dev.state.dirty.busy = later;
+    return { ...(await answering([{ id: 'busy', modified: T2, deleted: false, book: book('busy', { modified: T2 }) }])(body)), behind: ['busy'] };
+  });
+  await Sync.syncRounds(dev.state, x);
+  assert.deepEqual(seen.book, ['busy']);
+  assert.deepEqual(dev.state.dirty, {});
+});
+
+test('a change kept while the book changed again meanwhile is the base of what waits', async () => {
+  const dev = device([book('busy', { modified: T1 })]);
+  dev.state.bases = { busy: T0 };
+  const later = '2026-12-17T15:00:00.000Z';
+  const { seen, io: x } = watching(dev, async (body) => { dev.state.dirty.busy = later; return answering([])(body); });
+  await Sync.syncRounds(dev.state, x);
+  assert.deepEqual(seen.book, []);
+  assert.equal(dev.state.dirty.busy, later);
+  assert.equal(dev.state.bases.busy, T1, 'the server has the change it kept: the next one is made on that');
+});
+
+test('a server from before bases names nothing behind', async () => {
+  const dev = device([book('a', { modified: T2 })]);
+  dev.state.bases = { a: T1 };
+  const { seen, io: x } = watching(dev, answering([]));
+  await Sync.syncRounds(dev.state, x);
+  assert.deepEqual(seen.book, []);
+  assert.deepEqual(dev.state.dirty, {});
+});
+
 test('what a sign-in only offers to fill the server is replaced quietly', async () => {
   const dev = device([book('old', { modified: T1 }), book('edited', { modified: T1 })]);
   dev.state.quiet = { book: { old: T1 } };

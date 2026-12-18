@@ -55,6 +55,25 @@ class SyncTests(TestCase):
         res = self.sync(since=None, changes=[change('b1', '2026-11-14T09:00:00Z', 'Old')])
         self.assertEqual(res['changes'][0]['book']['title'], 'New')
 
+    def test_a_change_made_on_an_older_copy_is_behind_whatever_its_time(self):
+        # Review of 3.0.1: B tags the book first; A, offline on the copy before that, writes later.
+        # A's later time must not win over B's tag: the server keeps B's, sends it back, says so.
+        self.sync(changes=[change('b1', '2026-12-18T10:00:00Z', 'Base')])
+        self.sync(changes=[change('b1', '2026-12-18T10:05:00Z', 'Tagged on B')])
+        mine = {**change('b1', '2026-12-18T10:10:00Z', 'Reviewed on A'), 'base': '2026-12-18T10:00:00Z'}
+        res = self.sync(changes=[mine])
+        self.assertEqual(res['behind'], ['b1'])
+        self.assertEqual([(c['id'], c['modified'], c['book']['title']) for c in res['changes']], [('b1', '2026-12-18T10:05:00Z', 'Tagged on B')])
+        self.assertEqual(self.sync()['changes'][0]['book']['title'], 'Tagged on B')
+        # Made on the copy the server has: kept, said behind of nothing.
+        ok = self.sync(changes=[{**change('b1', '2026-12-18T10:11:00Z', 'Both'), 'base': '2026-12-18T10:05:00.000Z'}])
+        self.assertEqual((ok['behind'], ok['changes']), ([], []))
+        # Without a base (a copy of the app from before), the newer time wins, as it did.
+        old = self.sync(changes=[change('b1', '2026-12-18T10:12:00Z', 'Old app')])
+        self.assertEqual((old['behind'], old['changes']), ([], []))
+        # A new book has no copy on the server to be behind of.
+        self.assertEqual(self.sync(changes=[{**change('b2', '2026-12-18T10:00:00Z'), 'base': '2026-12-18T09:00:00Z'}])['behind'], [])
+
     def test_deletion_reaches_other_devices(self):
         first = self.sync(changes=[change('b1', '2026-11-14T10:00:00Z')])
         other = self.sync()

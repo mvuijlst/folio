@@ -21,6 +21,14 @@ and when you're back online; if two devices change the same book or the same lis
 change wins, and the device whose change lost keeps its own copy aside until you choose (sync.js
 `overruled`, app.js `keepAside`). *Sign out & clear* removes the shelf from that device only.
 
+A book's change says which copy it was made on (`base`: the `modified` of the server's copy the
+device started from). When the server's copy is another one by then, because another device
+changed the book in between, the change is not kept even if its time is later: the server answers
+with its copy and names the book in `behind`, and the device puts the two together and sends that
+(below, and docs/development.md). So which change came first, or whose clock runs ahead, no longer
+decides whether a change made offline overwrites another (review of 3.0.1). A copy of the app
+from before 3.4.1 sends no base and is treated as before.
+
 "Newest" is a record's `modified`, which only a device sets, when you change something. The
 server's own jobs (the booklog import, covers, the series check, the hand-run commands) keep it
 and set only `changed`, so devices fetch what they did; and they store it only if no device saved

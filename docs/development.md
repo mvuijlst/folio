@@ -88,12 +88,17 @@ journey test hold it.
 Before a book's copy goes aside, the two are put together (merge.js `merge3`, tests in
 tests/merge.test.mjs): `sync.bases` remembers, per waiting book, the `modified` of the server's copy
 its first unsent change started from (noteBase, from touch and saveBooks; cleared once the server
-has the change), the aside entry carries it as `base`, and after the sync `mergeAside` asks
+has the change; when the book changed again while its batch was out, the copy the server kept
+becomes the base, sync.js acknowledge). Each book goes up with it as `base` (packBatch); the server
+keeps nothing made on a copy it no longer has and names it in `behind`, which counts as overruled
+whatever the clocks say (sync.js `overruled`), so a later change made offline on an older copy is
+put together with the other device's too (review of 3.0.1; the journey test replays it). The aside
+entry carries the base, and after the sync `mergeAside` asks
 `api/history` for that copy (the first one the server kept with that `modified`) and merges field
 by field: reviews and editions by id (an edition added to a book gets an id of its own,
 works.js nextEditionId, so two devices' new editions are never taken for one), tags and categories as sets, either-or lists one per group,
 the booklog's fields and `rating` from the newer copy. Without conflicts it is saved as a change
-stamped after the other (beat) and the copy aside goes; with them it stays, with `conflicts`, and
+stamped after the other (beat, which makes their copy its base) and the copy aside goes; with them it stays, with `conflicts`, and
 Use mine merges preferring yours. Offline, or without the base, Use mine takes your copy whole as
 before. The journey test replays both.
 
