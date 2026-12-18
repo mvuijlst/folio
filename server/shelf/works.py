@@ -16,7 +16,7 @@ from .boeken import fold, tidy_people
 
 # What moved from a book into its editions (v: 2).
 MOVED = ('format', 'language', 'publisher', 'date', 'pages', 'duration', 'isbn', 'asin', 'publication',
-         'cover', 'coverRatio', 'coverSource', 'coverFull', 'thumb', 'coverPhoto', 'coverOriginal', 'coverCrop', 'people')
+         'cover', 'coverRatio', 'coverSource', 'coverFull', 'thumb', 'coverPhoto', 'coverOriginal', 'coverCrop', 'people', 'from')
 STATUS = ('to-read', 'reading', 'read', 'abandoned')
 OPEN = ('to-read', 'reading')
 COVER = ('cover', 'coverRatio', 'coverSource', 'coverFull', 'thumb', 'coverPhoto', 'coverOriginal', 'coverCrop')

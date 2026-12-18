@@ -9,7 +9,25 @@
 
 /** What moved from a book into its editions in the new shape (v: 2). */
 export const MOVED = ['format', 'language', 'publisher', 'date', 'pages', 'duration', 'isbn', 'asin', 'publication',
-  'cover', 'coverRatio', 'coverSource', 'coverFull', 'thumb', 'coverPhoto', 'coverOriginal', 'coverCrop', 'people'];
+  'cover', 'coverRatio', 'coverSource', 'coverFull', 'thumb', 'coverPhoto', 'coverOriginal', 'coverCrop', 'people', 'from'];
+/* Where details came from: an edition says it of these in `from` ({pages: "kb"}), a book of its
+   own in `workFrom`. "you": set, or taken away, by hand; then nothing fills it again until it is
+   unlocked (server/shelf/sources.py says the same for the server's jobs). */
+export const SOURCED = ['publisher', 'date', 'pages', 'language'];
+export const WORK_SOURCED = ['originalLanguage', 'categories'];
+export const YOU = 'you';
+/** Whether a lookup may fill `key` of `x` (an edition; a book with field 'workFrom'): empty, and not left empty by hand. */
+export const mayFill = (x, key, field = 'from') => empty(x?.[key]) && x?.[field]?.[key] !== YOU;
+/** Notes that `key` of `x` now holds what `source` said (nothing when no source is known). */
+export function cameFrom(x, key, source, field = 'from') {
+  if (!x || !source) return;
+  x[field] = { ...(isObj(x[field]) ? x[field] : {}), [key]: source };
+}
+/** Marks as set by hand each of `keys` that differs between `before` and `after` (`after` is changed). */
+export function byHand(before, after, keys, field = 'from') {
+  const same = (a, b) => JSON.stringify(empty(a) ? null : a) === JSON.stringify(empty(b) ? null : b);
+  for (const key of keys) if (!same(before?.[key], after?.[key])) cameFrom(after, key, YOU, field);
+}
 /** The lists of the app's reading-status set; a user's own lists in that set come on top. */
 export const STATUS = ['to-read', 'reading', 'read', 'abandoned'];
 /** A read that is planned or running: the book is on one of these. */

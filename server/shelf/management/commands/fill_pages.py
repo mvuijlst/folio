@@ -23,6 +23,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from shelf import pages
+from shelf.sources import came_from, may_fill
 from shelf.models import Book
 
 
@@ -64,6 +65,7 @@ class Command(BaseCommand):
                 asks.setdefault(edition['isbn'], []).append((row.pk, edition.get('id')))
 
         found, by, failed = {}, {'Hardcover': 0, 'Open Library median': 0}, 0
+        origin = {}   # isbn → where its page count came from (shelf/sources.py)
         isbns = list(asks)
         self.say(f'{len(isbns)} ISBNs without pages to look up' + (f' ({skipped} editions on the booklog left out).' if skipped else '.'))
         if pages.token():
@@ -73,6 +75,7 @@ class Command(BaseCommand):
                 try:
                     got = pages.hardcover(part)
                     found.update(got)
+                    origin.update({isbn: 'hardcover' for isbn in got})
                     by['Hardcover'] += len(got)
                 except Exception as err:
                     failed += len(part)
@@ -91,6 +94,7 @@ class Command(BaseCommand):
                     median = pages.median(isbn)
                     if median:
                         found[isbn] = median
+                        origin[isbn] = 'openlibrary-work'
                         by['Open Library median'] += 1
                 except Exception as err:
                     self.stderr.write(f'Open Library did not answer for {isbn}: {err}')
@@ -104,8 +108,9 @@ class Command(BaseCommand):
                 continue
             for pk, ed_id in places:
                 edition = next((e for e in rows[pk].data['editions'] if e.get('id') == ed_id), None)
-                if edition is not None and not edition.get('pages'):
+                if edition is not None and may_fill(edition, 'pages'):
                     edition['pages'] = found[isbn]
+                    came_from(edition, 'pages', origin.get(isbn, ''))
                     filled += 1
                     changed.add(pk)
 

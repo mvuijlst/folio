@@ -95,6 +95,17 @@ class FillFromNational(TestCase):
         self.linked.refresh_from_db()
         self.assertNotIn('publisher', self.linked.data['editions'][0])                 # on the booklog: left alone
 
+    def test_what_you_set_or_cleared_by_hand_stays(self):
+        e = self.empty.data['editions'][0]
+        e['from'] = {'pages': 'you', 'publisher': 'you'}   # pages taken away by hand
+        self.empty.save()
+        self.run_command('--write')
+        self.empty.refresh_from_db()
+        e = self.empty.data['editions'][0]
+        self.assertNotIn('pages', e)
+        self.assertEqual(e['date'], '2011')
+        self.assertEqual(e['from'], {'pages': 'you', 'publisher': 'you', 'date': 'kb', 'language': 'kb'})
+
     def test_with_booklog_books_too(self):
         self.run_command('--write', '--booklog')
         self.linked.refresh_from_db()

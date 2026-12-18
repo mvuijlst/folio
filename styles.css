@@ -1633,3 +1633,18 @@ div.list-name { cursor: default; }
 .paper-cover.on { box-shadow: 0 0 0 2px var(--accent); color: var(--text); }
 .paper-scan .book { width: 100%; }
 .paper-scan h4 { margin: 18px 0 4px; font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+/* Where details come from (app.js: openSources) */
+.sources { margin: 0; }
+.source-row { display: grid; grid-template-columns: 9em 1fr; gap: 2px 12px; padding: 6px 0; border-top: 1px solid var(--border); }
+.source-row:first-child { border-top: 0; }
+.source-row dt { color: var(--muted); font-size: .86rem; }
+.source-row dd { margin: 0; display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
+.source-value:empty { display: none; }
+.source-from { color: var(--muted); font-size: .86rem; }
+/* Needs attention (app.js: openAttentionPage) */
+.attention-row { gap: 12px; }
+.attention-count { font-variant-numeric: tabular-nums; font-weight: 600; }
+.attention-actions { display: flex; gap: 10px; font-size: .86rem; }
+.attention-actions .link-btn { color: var(--muted); }
+@media (max-width: 520px) { .attention-row { flex-wrap: wrap; } .attention-actions { width: 100%; padding-bottom: 10px; } .nav-row.attention-row .list-name small { white-space: normal; } }
+.attention-page > .sheet-note { margin-bottom: 10px; }

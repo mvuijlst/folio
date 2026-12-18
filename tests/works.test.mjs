@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import {
   upgrade, settle, mainEdition, faceEdition, shelves, newWork, addEdition, findWork, volumeOf, combine, split, twins, twinsOf, setApart, flatView, fold,
   firstOut, writerOrder, categoriesLike, blankEdition, fillEdition, placeEdition, sameTitle, titleLikeness,
+  mayFill, cameFrom, byHand, SOURCED, YOU,
 } from '../works.js';
 
 const dir = new URL('./fixtures/works/', import.meta.url);
@@ -343,4 +344,26 @@ test('titleLikeness: near spellings close, other volumes and other numbers not',
   assert.ok(titleLikeness('The Colour of Magic', 'The Color of Magic') >= 0.7);
   assert.ok(titleLikeness("Wit'ch Fire", "Wit'ch Storm (Banned & the Banished)") < 0.7);
   assert.equal(titleLikeness('De Kiekeboes 12', 'De Kiekeboes 13'), 0);
+});
+
+test('where details came from: what you set or cleared is not filled again', () => {
+  const before = { id: 'e1', publisher: 'Tor', pages: 336, from: { publisher: 'openlibrary', pages: 'openlibrary' } };
+  const after = { ...before, from: { ...before.from }, pages: null, language: 'en' };
+  byHand(before, after, SOURCED);
+  assert.deepEqual(after.from, { publisher: 'openlibrary', pages: YOU, language: YOU });   // the publisher was not changed
+  assert.equal(mayFill(after, 'pages'), false);      // cleared by hand
+  assert.equal(mayFill(after, 'date'), true);        // empty, never set
+  assert.equal(mayFill(after, 'publisher'), false);  // not empty
+  cameFrom(after, 'date', 'kb');
+  cameFrom(after, 'publisher', '');                   // no source known: nothing said
+  assert.deepEqual(after.from, { publisher: 'openlibrary', pages: YOU, language: YOU, date: 'kb' });
+  const book = { categories: [] };
+  byHand({ categories: [] }, book, ['categories'], 'workFrom');
+  assert.equal(book.workFrom, undefined);             // nothing changed, nothing said
+});
+
+test('an edition carries where its details came from into a new edition', () => {
+  const work = newWork({ title: 'Spare', author: 'X', isbn: '9780000000001', pages: 300, from: { pages: 'hardcover' } });
+  assert.deepEqual(mainEdition(work).from, { pages: 'hardcover' });
+  assert.equal(work.from, undefined);
 });

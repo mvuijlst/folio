@@ -35,6 +35,7 @@ from django.utils import timezone
 
 from shelf import intake, original, works
 from shelf.models import Book
+from shelf.sources import may_fill
 
 BATCH = 40
 COLUMNS = ['id', 'title', 'author', 'read in', 'format', 'booklog', 'catalogue', 'assistant', 'language', 'original title', 'new olid', 'doubt']
@@ -190,8 +191,8 @@ class Command(BaseCommand):
         """uid → (language, original title, new olid): stored on books that have no language yet."""
         now, stored = timezone.now(), 0
         for row in Book.shelf(self.user).filter(uid__in=list(wanted)):
-            if row.data.get('originalLanguage'):
-                continue   # set meanwhile, on a device or by hand: that stays
+            if not may_fill(row.data, 'originalLanguage', 'workFrom'):
+                continue   # set meanwhile, on a device or by hand, or taken away by hand: that stays
             language, title, olid = wanted[row.uid]
             data = dict(row.data)
             if language:

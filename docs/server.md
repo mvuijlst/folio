@@ -350,6 +350,13 @@ go`, 2026-11-20); make a database copy first, as for any bulk change.
 
 ## Filling in what a shelf lacks
 
+Every job below fills only what is empty, and notes where it found it: an edition's `from`
+(`{"pages": "kb"}`) for its publisher, year, pages and language, a book's `workFrom` for its
+original language and categories (`shelf/sources.py`, as `works.js` SOURCED in the app). A field
+marked `"you"` was set or cleared by hand on a device: no job fills it, even empty, until it is
+unlocked on the book's page (*Where details come from*). `set_categories` skips a book whose
+categories were set by hand.
+
 `manage.py fill_from_national --user NAME` fills an edition's empty publisher, year, page count
 and language from its national catalogue (`shelf/national.py`, as `national.js` in the app): the
 KB for 978-90 and 978-94, the BnF for 978-2 and 979-10. What is said already is never changed.

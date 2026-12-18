@@ -16,6 +16,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from shelf.models import Book
+from shelf.sources import came_from, set_by_hand
 
 
 class Command(BaseCommand):
@@ -44,6 +45,9 @@ class Command(BaseCommand):
             if data.get('boeken'):
                 skipped.append(f'{row.title}: in the booklog')
                 continue
+            if set_by_hand(data, 'categories', 'workFrom'):
+                skipped.append(f'{row.title}: its categories were set by hand')
+                continue
             if list(data.get('categories') or []) != list(change.get('from') or []):
                 skipped.append(f'{row.title}: has {data.get("categories")}, not {change.get("from")}')
                 continue
@@ -54,6 +58,7 @@ class Command(BaseCommand):
             if write:
                 if to:
                     data['categories'] = to
+                    came_from(data, 'categories', 'assistant', 'workFrom')
                 else:
                     data.pop('categories', None)
                 if not row.store_unedited(data=data):

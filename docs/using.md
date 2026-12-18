@@ -618,6 +618,33 @@ Search engines are asked not to list a public library, but it is not secret: any
 address can open it. *Stop sharing* takes it offline at once. Visitors see what the server has,
 so a change shows once it has synced.
 
+## Needs attention
+
+Settings → *Needs attention* is where the shelf's loose ends are, for five minutes at a time.
+It counts, a kind at a time: books without a cover, paper and e-book copies without a page count,
+copies without a language, books whose original language isn't known, books without a category,
+books that may be the same, books scanned that no catalogue knew, books whose publishing to the
+booklog failed, reviews begun while reading and not finished, and, with an account, copies kept
+aside after a change on two devices and changes the server wouldn't take. Each kind is a filter,
+so a tap shows those books on your shelf, filtered (*Filter → Other* has the ones that weren't
+filters before: *No page count*, *Not found by the catalogues*, *Not published to …*, *Review
+begun*), with the tools to put them right: *Go through them* for covers, selecting and *Propose
+categories*, *Combine* and *Not the same book*, *No cover exists*. *Later* hides a kind for a
+month; *Don't check* hides it until you choose *Check again* under *Not now*. That choice goes
+to your other devices too. The line under it in Settings says how many kinds there are to see to.
+
+## Where details come from
+
+*Where details come from*, under *Edit details* on a book's page, says for the book where its
+original language and categories came from, and for each edition where its publisher, year,
+pages, language and cover did: Open Library, Google Books, the KB or the BnF, Hardcover, the
+ISBN itself (for the language), Wikidata, the assistant, your other books by the same writer,
+or you. What you change by hand, in a book's or an edition's details or in bulk, is *set by
+you*: from then on no lookup and none of the server's jobs fills it again, not even when you
+emptied it on purpose (a page count that was wrong and isn't known). *Unlock* beside it lets them
+fill it when it is empty. A cover says where it is from by itself: your photograph, a picture you
+chose, or the site it came from. Details from before 2.57.0 say *not recorded*.
+
 ## Earlier versions
 
 Signed in, the server keeps what a book was before each change it stored: the last 20 versions,

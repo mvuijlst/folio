@@ -44,7 +44,9 @@ has not.
   what the series has and puts the missing volumes on *To read*.
 - **Finding and changing.** Filters (a choice can also be left out), orders, four views (list,
   covers, cards, statistics that follow the filters), searches saved under a name that keep
-  themselves up to date, and editing many books at once.
+  themselves up to date, and editing many books at once. Each detail says where it came from,
+  and what you correct by hand is never filled in again by a lookup; *Needs attention* gathers
+  what could be better (covers, page counts, languages, categories, duplicates…) a kind at a time.
 - **Your year in books.** A year as a deck of cards, with what it says that you might not notice
   (a series picked up again on the day it was left, a binge whose ratings slid), drawn on the
   device, to keep or share.

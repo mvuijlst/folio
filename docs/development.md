@@ -117,6 +117,11 @@ Whatever writes a book, the copy it replaces is kept (a trigger, `BookVersion`, 
 brings one back through `asItIsNow`, which keeps the booklog's fields and the Trash as they are
 now. A migration that rebuilds `shelf_book` must create the trigger again (HistoryTests).
 
+A job or lookup that fills a detail asks first whether it may (`may_fill` in shelf/sources.py,
+`W.mayFill` in the app: empty, and not cleared by hand) and says where it found it (`came_from`,
+`W.cameFrom`): an edition's `from`, a book's `workFrom`. A form or bulk edit marks what it
+changed as `"you"` (`W.byHand`). `from` travels with the other facts of an edition (works MOVED).
+
 ## Releasing
 
 Run the tests, add the version to [release-notes.md](release-notes.md), and bump

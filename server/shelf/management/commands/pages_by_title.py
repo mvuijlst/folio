@@ -22,6 +22,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from shelf import pages, titlepages
+from shelf.sources import came_from, may_fill
 from shelf.models import Book
 
 COLUMNS = ['keep', 'book', 'edition', 'title', 'writer', 'language', 'year', 'pages', 'source', 'found', 'others']
@@ -148,10 +149,11 @@ class Command(BaseCommand):
             if not (0 < n < 20000) or edition is None:
                 bad += 1
                 continue
-            if edition.get('pages'):
+            if not may_fill(edition, 'pages'):
                 skipped += 1
                 continue
             edition['pages'] = n
+            came_from(edition, 'pages', {'series': 'series'}.get(r.get('source'), 'title'))
             changed[r['book']] = row
             filled += 1
         written = 0

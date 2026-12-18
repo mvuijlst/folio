@@ -24,12 +24,13 @@ from django.utils import timezone
 
 from shelf import national
 from shelf.models import Book
+from shelf.sources import came_from, may_fill
 
 KEYS = ('publisher', 'date', 'pages', 'language')
 
 
 def wanted(edition):
-    return [key for key in KEYS if edition.get(key) in (None, '', 0)]
+    return [key for key in KEYS if may_fill(edition, key)]
 
 
 class Command(BaseCommand):
@@ -93,6 +94,7 @@ class Command(BaseCommand):
                 for key in wanted(edition or {}):
                     if theirs.get(key):
                         edition[key] = theirs[key]
+                        came_from(edition, key, national.national_for(isbn))
                         filled[key] += 1
                         changed.add(pk)
 

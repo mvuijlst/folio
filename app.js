@@ -18,7 +18,7 @@ import * as S from './site.js';
 import * as Sync from './sync.js';
 import { merge3 } from './merge.js';
 
-const APP_VERSION = '2.56.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.57.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -1243,6 +1243,77 @@ function asItIsNow(old, now) {
   return out;
 }
 
+/* ───────────────────────── Where details come from ─────────────────────────
+
+   Each edition notes where its publisher, year, pages and language came from (`from`), and a
+   book where its original language and categories did (`workFrom`): works.js SOURCED. What you
+   set or took away by hand is "you", and no lookup or server job fills it again until it is
+   unlocked here. A cover says it itself: a photograph, a picture you chose, an address. */
+const SOURCE_NAME = {
+  you: () => t('set by you'), google: () => 'Google Books', openlibrary: () => 'Open Library', 'openlibrary-work': () => t('Open Library, from the work’s other editions'),
+  kb: () => 'KB', bnf: () => 'BnF', hardcover: () => 'Hardcover', wikidata: () => 'Wikidata', audible: () => 'Audible', isbn: () => t('its ISBN'),
+  assistant: () => t('the assistant'), shelf: () => t('your other books by the writer'), catalogue: () => t('a catalogue'),
+  original: () => t('its original title'), title: () => t('another edition by its title'), series: () => t('the rest of the series'),
+};
+const sourceName = (source) => (SOURCE_NAME[source] ? SOURCE_NAME[source]() : source);
+const COVER_HOSTS = [['openlibrary.org', 'Open Library'], ['books.google', 'Google Books'], ['googleusercontent', 'Google Books'], ['media-amazon', 'Amazon'],
+  ['images-amazon', 'Amazon'], ['audible', 'Audible'], ['hardcover', 'Hardcover'], ['boeken.tsuk.org', () => t('the booklog')], ['goodreads', 'Goodreads'], ['wikimedia', 'Wikimedia']];
+/** Where an edition's cover came from, as far as it says. */
+function coverFrom(e) {
+  if (e.coverPhoto) return t('your photograph');
+  if (!e.coverSource && (e.thumb || e.coverOriginal)) return t('a picture you chose');
+  const url = String(e.coverSource || '');
+  if (!url) return '';
+  const known = COVER_HOSTS.find(([part]) => url.includes(part));
+  if (known) return typeof known[1] === 'function' ? known[1]() : known[1];
+  try { return new URL(url, location.href).hostname.replace(/^www\./, ''); } catch { return ''; }
+}
+
+function openSources(book, back) {
+  const body = h('div');
+  const unlock = async (x, key, field) => {
+    const sources = { ...(x[field] || {}) };
+    delete sources[key];
+    if (Object.keys(sources).length) x[field] = sources; else delete x[field];
+    await saveBook(book);
+    draw();
+    toast(t('Lookups may fill it again'));
+  };
+  const row = (label, value, x, key, field) => {
+    const source = x[field]?.[key];
+    return h('div', { class: 'source-row' },
+      h('dt', { text: label }),
+      h('dd', null,
+        h('span', { class: 'source-value', text: value || '—' }),
+        h('span', { class: 'source-from' }, source === W.YOU ? t('set by you') : source ? t('from {source}', { source: sourceName(source) }) : t('not recorded'),
+          source === W.YOU && [' · ', h('button', { class: 'link-btn', type: 'button', text: t('Unlock'), title: t('Let lookups and the server fill it when it is empty'), onclick: () => unlock(x, key, field) })])));
+  };
+  function draw() {
+    fill(body,
+      h('div', { class: 'sheet-section' },
+        h('h3', { text: t('The book') }),
+        h('dl', { class: 'sources' },
+          row(t('Original language'), book.originalLanguage ? languageName(book.originalLanguage) : '', book, 'originalLanguage', 'workFrom'),
+          row(t('Categories'), (book.categories || []).map(categoryName).join(', '), book, 'categories', 'workFrom'))),
+      editionsOf(book).map((e) => h('div', { class: 'sheet-section' },
+        h('h3', { text: editionLine(e, book) || formatName(formatOf({ ...e, boeken: book.boeken })) || t('Edition') }),
+        h('dl', { class: 'sources' },
+          row(t('Publisher'), e.publisher, e, 'publisher', 'from'),
+          row(t('Year'), yearOf(e.date) || e.date, e, 'date', 'from'),
+          e.pages || e.from?.pages ? row(t('Pages'), e.pages ? String(e.pages) : '', e, 'pages', 'from') : null,
+          row(t('Language'), e.language ? languageName(e.language) : '', e, 'language', 'from'),
+          h('div', { class: 'source-row' }, h('dt', { text: t('Cover') }),
+            h('dd', null, h('span', { class: 'source-value', text: e.cover || e.thumb ? '' : '—' }),
+              h('span', { class: 'source-from', text: coverFrom(e) ? t('from {source}', { source: coverFrom(e) }) : e.cover || e.thumb ? t('not recorded') : '' })))))));
+  }
+  draw();
+  sheet.open(h('div', null,
+    sheetHead(t('Where details come from'), displayTitle(book)),
+    h('p', { class: 'sheet-note', text: t('What you change by hand is yours: lookups and the server’s jobs only fill what is empty, and never what you set or cleared. Details from before 2.57 say nothing.') }),
+    body,
+    h('div', { class: 'btn-row sheet-actions' }, h('button', { class: 'btn btn-outline', type: 'button', text: t('Back'), onclick: back }))));
+}
+
 function openHistory(book, back) {
   const list = h('div', { class: 'stack' }, h('p', { class: 'sheet-note', text: t('Looking…') }));
   sheet.open(h('div', null,
@@ -1852,10 +1923,18 @@ async function lookupIsbn(isbn) {
   const tasks = [['google', sourceGoogleIsbn(isbn)], ['openlibrary', sourceOpenLibraryIsbn(isbn)], ...(which ? [[which, sourceNational(isbn, which)]] : [])];
   const results = {};
   const merged = () => {
-    const found = ['google', 'openlibrary'].map((name) => results[name]).filter((r) => r?.book?.title).map((r) => r.book);
+    const named = ['google', 'openlibrary'].filter((name) => results[name]?.book?.title);
+    const found = named.map((name) => results[name].book);
     const national = which && results[which]?.book;
     if (!found.length && !national?.title) return null;
-    return N.withNational(mergeBooks(found), national);
+    const out = N.withNational(mergeBooks(found), national);
+    // Where each fact came from (works.js SOURCED): the national catalogue where it said it, else the first that did.
+    const from = {};
+    for (const key of W.SOURCED) {
+      const source = national?.[key] && out[key] === national[key] ? which : named.find((name) => results[name].book[key] && results[name].book[key] === out[key]);
+      if (out[key] && source) from[key] = source;
+    }
+    return { ...out, from };
   };
   await new Promise((resolve) => {
     let left = tasks.length;
@@ -1867,8 +1946,8 @@ async function lookupIsbn(isbn) {
   });
   const sources = Object.fromEntries(tasks.map(([name]) => [name, !results[name] ? 'waiting' : !results[name].ok ? 'failed' : results[name].book?.title ? 'found' : 'none']));
   const book = merged();
-  if (book && !book.language) { const language = isbnLanguage(isbn); if (language) book.language = language; }
-  if (book && !book.pages) { const pages = await morePages(isbn); if (pages) book.pages = pages; }
+  if (book && !book.language) { const language = isbnLanguage(isbn); if (language) { book.language = language; W.cameFrom(book, 'language', 'isbn'); } }
+  if (book && !book.pages) { const more = await morePages(isbn); if (more) { book.pages = more.pages; W.cameFrom(book, 'pages', more.from); } }
   if (book) return { status: 'found', book, sources };
   return Object.values(results).some((r) => r?.ok) ? { status: 'notfound', sources } : { status: 'unreachable', sources };
 }
@@ -1882,11 +1961,11 @@ async function morePages(isbn) {
   const within = (promise, ms) => Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
   if (sync.user && !VISITING && !hardcoverOff) {
     const res = await within(api('pages', { isbn }).catch((err) => { if (err.status === 503) hardcoverOff = true; return null; }), 5000);
-    if (res?.pages > 0) return res.pages;
+    if (res?.pages > 0) return { pages: res.pages, from: 'hardcover' };
   }
   const d = await getJSON(`https://openlibrary.org/search.json?isbn=${isbn}&fields=number_of_pages_median&limit=1`, 5000).catch(() => null);
   const median = d?.docs?.[0]?.number_of_pages_median;
-  return median > 0 ? median : null;
+  return median > 0 ? { pages: median, from: 'openlibrary-work' } : null;
 }
 
 /** "Open Library and KB": the catalogues of a lookup that answered so (`state`: 'none', 'failed'). */
@@ -1957,17 +2036,18 @@ async function findOriginal(book) {
       const work = String(d?.works?.[0]?.key || '').split('/').pop();
       if (!olid && isOlid(work)) olid = work;
       const from = MARC_LANGUAGES[String(d?.translated_from?.[0]?.key || '').split('/').pop()];
-      if (from) said = { language: from, title: d.translation_of || '' };
+      if (from) said = { language: from, title: d.translation_of || '', from: 'openlibrary' };
     }
-    if (!said && olid) said = await originalFromWikidata(olid).catch(() => null);
+    if (!said && olid) said = await originalFromWikidata(olid).then((x) => x && { ...x, from: 'wikidata' }).catch(() => null);
     if (!said && sync.user && sync.assistant && book.title) {
       const res = await api('original', { title: book.title, author: book.author || '', language: main.language || '' }).catch(() => null);
-      if (res?.language) said = res;
+      if (res?.language) said = { ...res, from: 'assistant' };
     }
   } catch { return; }
-  if (!books.includes(book) || book.originalLanguage) return;
+  if (!books.includes(book) || !W.mayFill(book, 'originalLanguage', 'workFrom')) return;
   let changed = false;
   if (said) changed = setOriginal(book, said.language, said.title);
+  if (changed) W.cameFrom(book, 'originalLanguage', said.from, 'workFrom');
   // The work found on the way is the book's too, unless the booklog says which it is.
   if (olid && !book.olid && !book.boeken) { book.olid = olid; changed = true; }
   if (changed) await saveBook(book);
@@ -2389,17 +2469,19 @@ const placeHash = () => { const address = addressOf(); const at = address.indexO
 const sameSearch = (s) => (s.address || '') === placeHash() && (s.q || '').trim() === $('search').value.trim();
 /** The saved search that is open, if one is: the same place, filters and search. */
 const searchOpen = () => (view.seriesIndex ? null : savedSearches().find(sameSearch) || null);
-/** How many books a saved search finds: as the place would show them, from its address. */
-function searchCount(s) {
+/** The books a place finds with its filters and search, from its address, as it would show them. */
+function placeFound(address, q = '', facets = null) {
   const kept = { ...view };
   try {
-    readRoute(s.address || '');
-    if (view.seriesIndex || (view.list && !listById(view.list))) return 0;
-    const query = fold((s.q || '').trim());
-    const { filtered } = placeBooks();
-    return query ? filtered.filter((b) => searchText(b).includes(query)).length : filtered.length;
+    readRoute(address || '');
+    if (view.seriesIndex || (view.list && !listById(view.list))) return [];
+    const query = fold((q || '').trim());
+    const { filtered } = placeBooks(undefined, facets);
+    return query ? filtered.filter((b) => searchText(b).includes(query)) : filtered;
   } finally { Object.assign(view, kept); }
 }
+/** How many books a saved search finds. */
+const searchCount = (s) => placeFound(s.address, s.q).length;
 // Counting is a filtering of the whole shelf per search: not on every key typed in the search,
 // but a moment after the shelf is drawn, into the numbers already there (the last ones till then).
 const searchCounts = new Map();
@@ -2695,6 +2777,11 @@ function facetsOf() {
     { value: 'photo', name: t('Own photo as cover'), notName: t('No own photo as cover'), ...ofCopy((b, e) => !!e.coverPhoto || (!e.cover && !!e.thumb)) },
     host && { value: 'booklog', name: t('On {host}', { host }), notName: t('Not on {host}', { host }), test: (b) => !!b.boeken },
     alike.size > 0 && { value: 'twins', name: t('Possibly the same book'), notName: t('Not possibly the same book'), test: (b) => alike.has(b.id) },
+    // What Needs attention looks for (openAttentionPage), each a filter of its own too.
+    { value: 'nopages', name: t('No page count'), notName: t('With a page count'), ...ofCopy((b, e) => ['paper', 'ebook'].includes(formatIn(b, e)) && !e.pages && !e.publication) },
+    { value: 'notfound', name: t('Not found by the catalogues'), notName: t('Found by the catalogues'), test: (b) => !!(b.unresolved || b.pending) },
+    host && { value: 'unpublished', name: t('Not published to {host}', { host }), notName: t('Published without trouble'), test: (b) => !!b.boekenError },
+    { value: 'begun', name: t('Review begun'), notName: t('No review begun'), test: (b) => (b.reviews || []).some((r) => r.begun) },
   ].filter(Boolean) });
   for (const facet of facets) facet.edition = facet.values.some((v) => v.edition);
   return facets;
@@ -3625,7 +3712,7 @@ function appendRows(upTo = shown.next + PAGE) {
 
 /** The books of the place that is open (`current`: its list), as `view` says: all of them
     (inScope), and those the filters leave (filtered), each as the edition that passes them (faces). */
-function placeBooks(current = view.list ? listById(view.list) : null) {
+function placeBooks(current = view.list ? listById(view.list) : null, facets = null) {
   // 1. The place: every book, a list, a series, a person's books.
   const writer = view.author && fold(view.author);
   const inScope = view.series ? books.filter((b) => b.series === view.series)
@@ -3633,7 +3720,7 @@ function placeBooks(current = view.list ? listById(view.list) : null) {
     : current ? books.filter((b) => shelves(b)[current.id]) : books;
   // 2. Narrowed by the filters (and in renderLibrary by what is searched for).
   // Each book as the edition that is there and passes the filters (its face); without one, it isn't shown.
-  const facets = facetsOf();
+  facets ||= facetsOf();
   const faces = new Map(inScope.map((b) => [b, faceOf(b, facets)]));
   return { inScope, facets, faces, filtered: inScope.filter((b) => faces.get(b)) };
 }
@@ -4633,19 +4720,20 @@ function openBulkEdit(chosen) {
         book.author = writersIn(writers).join(', ');
       },
     }),
-    oneText(t('Publisher'), 'publisher', { get: (b) => faceIn(b).publisher, set: (b, value) => { if (value) faceIn(b).publisher = value; else delete faceIn(b).publisher; } }),
+    oneText(t('Publisher'), 'publisher', { get: (b) => faceIn(b).publisher, set: (b, value) => { if (value) faceIn(b).publisher = value; else delete faceIn(b).publisher; W.cameFrom(faceIn(b), 'publisher', W.YOU); } }),
     oneOf(t('Format'), FORMATS, {
       name: formatName, has: (b, format) => formatOf({ ...faceIn(b), boeken: b.boeken }) === format,
       // As in a book's details: an audiobook has a length and no pages, the others pages.
       set: (book, format) => { const e = faceIn(book); e.format = format; if (format === 'audiobook') delete e.pages; else delete e.duration; },
     }),
-    oneOf(t('Language'), languageCodes(), { name: languageName, has: (b, code) => faceIn(b).language === code, set: (book, code) => { faceIn(book).language = code; } }),
+    oneOf(t('Language'), languageCodes(), { name: languageName, has: (b, code) => faceIn(b).language === code, set: (book, code) => { faceIn(book).language = code; W.cameFrom(faceIn(book), 'language', W.YOU); } }),
     categoryNames().length > 0 && someOf(t('Categories'), categoryNames(), {
       name: categoryName,
       has: (b, c) => (b.categories || []).includes(c),
       apply: (book, mode, picked) => {
         const now = book.categories || [];
         setList(book, 'categories', mode === 'add' ? [...new Set([...now, ...picked])] : mode === 'remove' ? now.filter((c) => !picked.has(c)) : [...picked]);
+        W.cameFrom(book, 'categories', W.YOU, 'workFrom');
       },
     }),
     someTyped(t('Tags'), {
@@ -5016,13 +5104,20 @@ function openProposeCategories(chosen) {
     busy = true;
     items.forEach(draw);
     refresh();
-    for (const it of picked) it.book.categories = [...it.categories];
+    for (const it of picked) {
+      it.hadFrom = it.book.workFrom ? { ...it.book.workFrom } : null;
+      it.book.categories = [...it.categories];
+      W.cameFrom(it.book, 'categories', it.from, 'workFrom');
+    }
     const changed = picked.map((it) => it.book);
     await saveBooks(changed);
     closeLayersThen(() => toast(t('{books} categorised', { books: plural(changed.length, 'book') }), {
       action: t('Undo'), ms: 8000,
       onAction: async () => {
-        for (const it of picked) { if (it.had) it.book.categories = [...it.had]; else delete it.book.categories; }
+        for (const it of picked) {
+          if (it.had) it.book.categories = [...it.had]; else delete it.book.categories;
+          if (it.hadFrom) it.book.workFrom = it.hadFrom; else delete it.book.workFrom;
+        }
         await saveBooks(changed);
       },
     }));
@@ -5881,6 +5976,7 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
       target = done.edition;
       rememberTarget(Object.keys(listed));
     } else {
+      const was = { ...book, ...(copy && { edition: { ...ed } }) };
       Object.assign(book, work, { pending: false, unresolved: false });
       if (!work.originalLanguage) delete book.originalLanguage;
       if (!work.originalTitle) delete book.originalTitle;
@@ -5897,6 +5993,9 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
         }
         putLists(book, null, listed);
       }
+      // What you changed here is yours: no lookup fills it again (works.js SOURCED).
+      W.byHand(was, book, W.WORK_SOURCED, 'workFrom');
+      if (copy) W.byHand(was.edition, ed, W.SOURCED);
       await saveBook(book);
     }
     saved = true;
@@ -5985,7 +6084,9 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
     const before = structuredClone(book);
     let target = ed;
     if (isNew) target = W.addEdition(book, {}, { status: statusIds(), added: new Date().toISOString() });
+    const was = { ...target };
     setFacts(target, data);
+    W.byHand(was, target, W.SOURCED);
     const rest = Object.fromEntries(Object.entries(on).map(([id, entry]) => [id, { at: entry.at || new Date().toISOString(), ...(String(entry.note || '').trim() && { note: String(entry.note).replace(/\s+/g, ' ').trim() }) }]));
     if (Object.keys(rest).length) target.lists = rest; else delete target.lists;
     if (ownership) setHave(target, ownership.value || 'keep');
@@ -7343,9 +7444,11 @@ function openBook(book, rows) {
       reviews.length ? reviews.map(reviewEl) : h('p', { class: 'sheet-note', text: t('No reviews yet.') })),
     VISITING ? keepForMyself(book)
       : h('button', { class: 'btn btn-outline btn-block page-edit', type: 'button', onclick: () => openBookForm({ book, back: again }) }, icon('pencil'), t('Edit details')),
-    // Signed in: what the server kept of it before (openHistory).
-    !VISITING && sync.user && books.includes(book) && h('p', { class: 'page-history' },
-      h('button', { class: 'link-btn', type: 'button', text: t('Earlier versions'), onclick: () => openHistory(book, again) }))));
+    // Where its details came from (openSources); signed in, what the server kept of it before (openHistory).
+    !VISITING && books.includes(book) && h('p', { class: 'page-history' },
+      h('button', { class: 'link-btn', type: 'button', text: t('Where details come from'), onclick: () => openSources(book, again) }),
+      sync.user && ' · ',
+      sync.user && h('button', { class: 'link-btn', type: 'button', text: t('Earlier versions'), onclick: () => openHistory(book, again) }))));
   $('sheet').classList.toggle('have-go', haveOf(b) === 'go');   // its bookmark hangs over the page
   tintSheet(book);
   // The open book is in the address, so it can be sent to someone and comes back on a reload.
@@ -8690,6 +8793,7 @@ function openSettings() {
       navRow(t('Words'), wordsAbout(), () => openPage(openWordsPage))),
     navGroup(t('Your shelf'),
       sync.user && sharing?.allowed && navRow(t('Public library'), sharingAbout(), () => openPage(openLibraryPage)),
+      attentionRow(),
       navRow(t('Paper copies'), paperAbout(), () => openPage(openPaperPage)),
       navRow(t('Lookups'), settings.googleKey ? t('Open Library, and Google Books with your key') : t('Open Library and Google Books'), () => openPage(openLookupsPage)),
       navRow(t('As a file'), t('Backup, restore, export'), () => openPage(openFilePage)),
@@ -8984,6 +9088,88 @@ function openAboutPage() {
   keepShelf().then((yes) => {
     if (books.length) kept.textContent = yes ? t('This browser keeps your shelf even when space runs low.') : t('This browser may clear your shelf when space runs low, or after weeks unused (Safari, unless Folio is installed).');
   });
+}
+
+/* ───────────────────────── Needs attention ─────────────────────────
+
+   What could be better on the shelf, a kind at a time: each kind is a filter (its address), so
+   a tap shows those books on the shelf, where the tools for them are (the cover queue, Propose
+   categories, Combine, Not the same book, No cover exists). A kind can wait a month (Later) or
+   not be looked for at all (Don't check), kept as a word record {id: "attention:covers", kind:
+   "attention", value: "covers", until, off}, synced like the others. What waits on syncing
+   (copies kept aside, changes the server refused) is said here too, and opens Account. */
+const ATTENTION = [
+  { key: 'covers', address: '#/?other=nocover', name: () => t('Without a cover'), about: () => t('Go through them, or say no cover exists') },
+  { key: 'pages', address: '#/?other=nopages', name: () => t('Without a page count'), about: () => t('Paper and e-book copies') },
+  { key: 'language', address: '#/?language=none', name: () => t('Without a language'), about: () => t('The language a copy is in') },
+  { key: 'original', address: '#/?original=none', name: () => t('Original language unknown'), about: () => t('The language a book was written in') },
+  { key: 'category', address: '#/?category=none', name: () => t('Without a category'), about: () => t('Select them, then Propose categories') },
+  { key: 'twins', address: '#/?other=twins', name: () => t('Possibly the same book'), about: () => t('Combine them, or say they are not the same') },
+  { key: 'notfound', address: '#/?other=notfound', name: () => t('Not found by the catalogues'), about: () => t('Scanned, but no catalogue knew the ISBN') },
+  { key: 'unpublished', address: '#/?other=unpublished', name: () => t('Not published to the booklog'), about: () => t('Publishing failed; the book says why') },
+  { key: 'begun', address: '#/?other=begun', name: () => t('Reviews begun'), about: () => t('Begun while reading, not finished') },
+  { key: 'aside', sync: true, count: () => sync.aside.length, name: () => t('Kept aside on this device'), about: () => t('Changed here and on another device: choose under Account') },
+  { key: 'refused', sync: true, count: () => refusedCount(), name: () => t('Not taken by the server'), about: () => t('Waiting under Account') },
+];
+const attentionWord = (key) => terms.find((r) => r?.kind === 'attention' && r.value === key && !r.gone) || null;
+/** Whether a kind is looked for now: not switched off, and not put off till later. */
+const attentionOn = (key) => { const w = attentionWord(key); return !w || (!w.off && !(w.until && w.until > new Date().toISOString())); };
+/** [{issue, n}]: how many books of each kind, those looked for now first. */
+function attentionCounts() {
+  // Every kind is a filter on all books: what can be filtered by is worked out once for all of them.
+  const kept = { ...view };
+  let facets;
+  try { readRoute('#/'); facets = facetsOf(); } finally { Object.assign(view, kept); }
+  return ATTENTION.map((issue) => ({ issue, n: issue.sync ? issue.count() : placeFound(issue.address, '', facets).length }));
+}
+let attentionLast = null;   // the summary as last counted: shown at once, counted again a moment later
+const attentionSummary = (counts) => {
+  const open = counts.filter(({ issue, n }) => n > 0 && attentionOn(issue.key));
+  return open.length ? t('{n} kinds to see to', { n: open.length }) : t('All in order');
+};
+/** The row under Settings → Your shelf: its count is made after the page is drawn. */
+function attentionRow() {
+  const row = navRow(t('Needs attention'), attentionLast || ' ', () => openPage(openAttentionPage));
+  setTimeout(() => {
+    attentionLast = attentionSummary(attentionCounts());
+    const small = row.querySelector('small');
+    if (small) small.textContent = attentionLast;
+  }, 0);
+  return row;
+}
+async function setAttention(key, patch) {
+  const prior = attentionWord(key);
+  const record = { ...(prior || { id: `attention:${key}`, kind: 'attention', value: key }), ...patch };
+  for (const [k, v] of Object.entries(patch)) if (v == null) delete record[k];
+  await saveTerm(record);
+}
+
+function openAttentionPage() {
+  const counts = attentionCounts();
+  attentionLast = attentionSummary(counts);
+  const now = counts.filter(({ issue, n }) => n > 0 && attentionOn(issue.key));
+  const waiting = counts.filter(({ issue }) => !attentionOn(issue.key));
+  const go = (issue) => closeLayersThen(() => (issue.sync ? (openSettings(), openPage(openAccountPage)) : openSearch({ address: issue.address, q: '' })));
+  const until = (key) => { const w = attentionWord(key); return w?.off ? t('not checked') : w?.until ? t('later, from {date}', { date: new Date(w.until).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' }) }) : ''; };
+  const redraw = () => openAttentionPage();
+  const row = ({ issue, n }) => h('div', { class: 'list-row nav-row attention-row' },
+    h('button', { class: 'list-name', type: 'button', onclick: () => go(issue) },
+      h('span', { text: issue.name() }), h('small', { text: issue.about() })),
+    h('b', { class: 'attention-count', text: String(n) }),
+    h('span', { class: 'attention-actions' },
+      h('button', { class: 'link-btn', type: 'button', title: t('Hide this for a month'), text: t('Later'),
+        onclick: async () => { await setAttention(issue.key, { until: new Date(Date.now() + 30 * 864e5).toISOString(), off: null }); redraw(); } }),
+      h('button', { class: 'link-btn', type: 'button', title: t('Stop looking for this, until you check it again'), text: t('Don’t check'),
+        onclick: async () => { await setAttention(issue.key, { off: true, until: null }); redraw(); } })));
+  sheet.open(h('div', { class: 'attention-page' },
+    pageHead(t('Needs attention'), attentionLast),
+    h('p', { class: 'sheet-note', text: t('What could be better on your shelf, a kind at a time. A tap shows those books on your shelf, where they can be put right.') }),
+    now.length ? h('div', { class: 'list-rows' }, now.map(row)) : h('p', { class: 'no-results', text: t('Nothing needs attention.') }),
+    waiting.length > 0 && h('div', { class: 'sheet-section' },
+      h('h3', { text: t('Not now') }),
+      h('div', { class: 'list-rows' }, waiting.map(({ issue, n }) => h('div', { class: 'list-row attention-row' },
+        h('span', { class: 'list-name' }, h('span', { text: issue.name() }), h('small', { text: [until(issue.key), n ? (issue.sync ? String(n) : plural(n, 'book')) : ''].filter(Boolean).join(' · ') })),
+        h('button', { class: 'link-btn', type: 'button', text: t('Check again'), onclick: async () => { await setAttention(issue.key, { off: null, until: null }); redraw(); } })))))));
 }
 
 /* Paper copies to see to: those without a cover where another copy of the book has one (an
@@ -9886,8 +10072,12 @@ async function onIsbn(isbn) {
     // categories the other books of its writer agree on (an edition of a book you have has that book's).
     const like = W.categoriesLike(result.book, books);
     const done = await addFound({ ...result.book, ...(like && { categories: like }), isbn, format: 'paper', lists: targetLists() }, { say: !alive(session), sibling: sibling?.book });   // a barcode is on a paper book
+    // Categories from the shelf say so (works.js SOURCED), on a book of its own.
+    const shelfSaid = like && !done.attached && JSON.stringify(done.book.categories) === JSON.stringify(like);
+    if (shelfSaid) W.cameFrom(done.book, 'categories', 'shelf', 'workFrom');
     // A catalogue that didn't answer may know more: asked again later (retryPending), for what is still empty.
-    if (Object.values(result.sources).includes('failed')) { done.book.relook = done.edition.id; saveBook(done.book); }
+    if (Object.values(result.sources).includes('failed')) done.book.relook = done.edition.id;
+    if (shelfSaid || done.book.relook) saveBook(done.book);
     if (!alive(session)) { if (!done.attached) toast(t('Added “{title}”', { title: done.book.title })); return; }
     scanner.added++;
     updateScanCount();
@@ -10170,8 +10360,8 @@ async function retryPending() {
       Object.assign(book, { title, author, ...(olid && { olid }), pending: false });
       setFacts(ed, W.factsOf(facts));
       // As a scan made online: the categories the shelf's other books of its writer agree on.
-      const like = !book.categories?.length && W.categoriesLike(book, books);
-      if (like) book.categories = like;
+      const like = W.mayFill(book, 'categories', 'workFrom') && W.categoriesLike(book, books);
+      if (like) { book.categories = like; W.cameFrom(book, 'categories', 'shelf', 'workFrom'); }
       // Another edition of a book on the shelf: it becomes one of its editions, as when it was scanned
       // online (addFound says so, with Keep separate).
       const flat = { ...W.flatView(book, ed), lists: { ...book.lists, ...ed.lists } };
@@ -10191,7 +10381,7 @@ async function retryPending() {
       const result = ed.isbn ? await lookupIsbn(ed.isbn) : { status: 'notfound', sources: {} };
       if (result.status === 'unreachable') break;
       if (result.status === 'found') {
-        for (const key of ['publisher', 'date', 'pages', 'language']) if (!ed[key] && result.book[key]) ed[key] = result.book[key];
+        for (const key of W.SOURCED) if (W.mayFill(ed, key) && result.book[key]) { ed[key] = result.book[key]; W.cameFrom(ed, key, result.book.from?.[key]); }
         if (!book.olid && result.book.olid) book.olid = result.book.olid;
       }
       book.relookTries = (book.relookTries || 0) + 1;

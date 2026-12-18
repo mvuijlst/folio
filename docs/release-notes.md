@@ -12,6 +12,28 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.57.0 · 2026-12-18
+
+- **Needs attention.** Settings → *Needs attention* counts what could be better on the shelf, a
+  kind at a time: books without a cover, copies without a page count or a language, unknown
+  original languages, books without a category, books that may be the same, books no catalogue
+  found, books that failed to publish to the booklog, reviews begun and not finished, and what
+  waits on syncing (copies kept aside, changes the server refused). A tap shows those books on
+  the shelf, where the tools for them are; *Later* hides a kind for a month, *Don't check* until
+  it is checked again (word records `kind: "attention"`, synced). The four kinds that weren't
+  filters yet are under *Filter → Other* now too: *No page count*, *Not found by the
+  catalogues*, *Not published to …*, *Review begun*.
+
+- **Where details come from.** An edition notes where its publisher, year, pages and language
+  came from (`from`: Open Library, Google Books, KB, BnF, Hardcover, the ISBN…), a book where
+  its original language and categories did (`workFrom`: Wikidata, the assistant, the shelf…).
+  A book's page shows them under *Where details come from*, covers included. What you change by
+  hand is marked *set by you*, and no lookup or server job fills it again, even emptied, until
+  it is unlocked there: the lookups that came back for a failed catalogue, the original
+  language, categories from the shelf, and `fill_pages`, `pages_by_title`, `fill_languages`,
+  `fill_from_national`, `fill_original` and `set_categories` (`shelf/sources.py`). From the
+  outside review of 2.52.2.
+
 ## 2.56.0 · 2026-12-18
 
 - **Saved searches.** With a filter on, *Save search* keeps the place, its filters and the

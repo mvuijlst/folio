@@ -24,6 +24,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from shelf.models import Book
+from shelf.sources import came_from, may_fill
 
 # Open Library names a language by its MARC code; the shelf, like the booklog, by two letters.
 MARC = {'eng': 'en', 'dut': 'nl', 'fre': 'fr', 'ger': 'de', 'spa': 'es', 'ita': 'it', 'por': 'pt', 'swe': 'sv', 'dan': 'da',
@@ -118,7 +119,7 @@ class Command(BaseCommand):
             changed = False
             for edition in data['editions']:
                 isbn = str(edition.get('isbn') or '')
-                if edition.get('language'):
+                if not may_fill(edition, 'language'):
                     continue
                 code, source = '', ''
                 if isbn:
@@ -140,6 +141,7 @@ class Command(BaseCommand):
                     unknown.append(f'{row.title or isbn} ({isbn or "no ISBN"}{", in the booklog" if data.get("boeken") else ""})')
                     continue
                 edition['language'] = code
+                came_from(edition, 'language', source)
                 found[code] = found.get(code, 0) + 1
                 if code != data.get('originalLanguage'):
                     # Not the original's language: a translation, or a catalogue that is wrong. Say which, to check.
