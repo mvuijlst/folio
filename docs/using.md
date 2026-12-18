@@ -274,8 +274,13 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   later; the longest wait between two reads; a binge of one series, and whether the ratings slid
   as you went; a subject running through separate books, and where your lowest ratings meet; no
   paper; where the listening hours went; your kindest or hardest year of all. Only what is
-  surprising that year gets a card, so a quiet year has fewer. It ends on the best books and the
-  whole year as one picture. Tap the right side or swipe left for the next card, the left side for
+  surprising that year gets a card, so a quiet year has fewer. A return or a long wait shows the
+  writer's, series' or book's years as a row of dots, so the gap is seen (a reread shows its
+  writer's years beneath it). It ends on the best books and the whole year as a bookshelf: every
+  book a spine in the order read, as thick as its pages (an audiobook as its hours, about 30
+  pages an hour), in its cover's colour, the months beneath the shelves, an audiobook with a
+  light band near the top, the best of the year marked in amber on the shelf, and the comics in a
+  pile at the end. Tap the right side or swipe left for the next card, the left side for
   the one before (arrow keys and Space too); Back, Escape or the × close it. Each card can be
   saved as a picture or shared; nothing is sent anywhere. Comics are counted apart and only count
   in the cards about time and series.

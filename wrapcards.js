@@ -7,7 +7,11 @@
  * The look is the app's own: its deep dark colours, Fraunces large, Instrument Sans for the text,
  * the real covers. A cover that can't be had (another site that doesn't allow it, or none) is a
  * tile with its title, so a card can always be saved.
+ *
+ * Some cards carry a picture of their finding (docs/plans/year-visuals-plan.md): a writer's years
+ * as a row of dots, the whole year as a shelf of spines. wrapped.js works the numbers out.
  */
+import { shelve } from './wrapped.js';
 
 export const WIDTH = 1080, HEIGHT = 1920;
 const PAD = 96;
@@ -140,6 +144,139 @@ function frame(ctx, kicker, foot) {
 
 const star = (n) => `★ ${Number.isInteger(n) ? n : String(n).replace('.', ',')}`;
 
+/* ───────────────────────── Pictures ───────────────────────── */
+
+/**
+ * Rows of dots on the years (wrapped.js timelineOf): a dot for each year with a read, larger for
+ * more, this year's in amber; the years the sentence names written under their dots. → the y under it
+ */
+function drawTimeline(ctx, tl, top) {
+  const left = PAD + 24, right = WIDTH - PAD - 24;
+  const xOf = (y) => (tl.to === tl.from ? (left + right) / 2 : left + ((y - tl.from) / (tl.to - tl.from)) * (right - left));
+  // Dots no wider than a year is, so neighbouring years stay apart.
+  const yearWide = tl.to === tl.from ? 60 : (right - left) / (tl.to - tl.from);
+  const scale = Math.min(1, (yearWide / 2 - 1) / 18);
+  const radius = (n) => Math.max(4, (n >= 3 ? 18 : n === 2 ? 14 : 10) * scale);
+  let y = top;
+  for (const row of tl.rows) {
+    if (tl.rows.length > 1 || row.name) write(ctx, row.name, PAD, y + 34, WIDTH - 2 * PAD, { font: `600 34px ${SANS}`, color: C.muted, height: 40 });
+    const line = y + 100;
+    if (row.years.length > 1) {
+      ctx.fillStyle = C.tile;
+      ctx.fillRect(xOf(row.years[0][0]), line - 2, xOf(row.years.at(-1)[0]) - xOf(row.years[0][0]), 4);
+    }
+    for (const [year, n] of row.years) {
+      ctx.beginPath();
+      ctx.arc(xOf(year), line, radius(n), 0, Math.PI * 2);
+      ctx.fillStyle = year === tl.to ? C.accent : C.text;
+      ctx.fill();
+    }
+    // The first year and the named ones, where they don't run into each other.
+    ctx.font = `400 30px ${SANS}`;
+    ctx.textAlign = 'center';
+    // The named years always; the row's first year only where it has room beside them.
+    const shown = tl.marks.filter((y) => row.years.some(([x]) => x === y) || y === tl.to);
+    const first = row.years[0]?.[0];
+    if (first != null && !shown.includes(first) && shown.every((y) => Math.abs(xOf(y) - xOf(first)) >= 110)) shown.push(first);
+    for (const year of shown) {
+      ctx.fillStyle = tl.marks.includes(year) ? (year === tl.to ? C.accent : C.text) : C.faint;
+      ctx.fillText(String(year), xOf(year), line + 66);
+    }
+    ctx.textAlign = 'left';
+    y = line + 90;
+  }
+  return y;
+}
+
+/** The colour a cover would give its spine: the commonest that is not near white or black. Null when it can't be read. */
+export function spineColour(img) {
+  if (!img) return null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 24; c.height = 36;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0, 24, 36);
+    const px = x.getImageData(0, 0, 24, 36).data;
+    const bins = new Map();
+    let all = [0, 0, 0, 0];
+    for (let i = 0; i < px.length; i += 4) {
+      const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
+      all = [all[0] + r, all[1] + g, all[2] + b, all[3] + 1];
+      if (Math.min(r, g, b) > 225 || Math.max(r, g, b) < 30) continue;
+      const k = (r >> 5) * 64 + (g >> 5) * 8 + (b >> 5);
+      const bin = bins.get(k) || [0, 0, 0, 0];
+      bins.set(k, [bin[0] + r, bin[1] + g, bin[2] + b, bin[3] + 1]);
+    }
+    const [r, g, b, n] = [...bins.values()].sort((a, b) => b[3] - a[3])[0] || all;
+    return n ? [r / n, g / n, b / n].map(Math.round) : null;
+  } catch { return null; }   // a picture the canvas may not read
+}
+
+const rgb = ([r, g, b], lift = 0) => `rgb(${[r, g, b].map((v) => Math.round(v + (255 - v) * lift)).join(',')})`;
+const light = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b > 150;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The year as a shelf of spines (wrapped.js shelfOf, shelve), between `top` and `bottom`; `months`: their short names. */
+async function drawShelf(ctx, shelf, arts, top, bottom, months = MONTHS) {
+  const layout = shelve(shelf, WIDTH - 2 * PAD, bottom - top);
+  // The case as wide as its fullest shelf, in the middle.
+  const width = layout.width, edge = (WIDTH - width) / 2;
+  const colours = await Promise.all(arts.map(async (a) => spineColour(a && await coverImage(a, false))));
+  for (const row of layout.rows) {
+    const base = top + row.base;
+    ctx.fillStyle = C.tile;
+    ctx.fillRect(edge - 16, base, width + 32, 6);
+    for (const { i, x, w, h } of row.spines) {
+      const s = shelf.spines[i], colour = colours[i], left = edge + x, y = base - h;
+      ctx.fillStyle = colour ? rgb(colour) : C.tile;
+      rounded(ctx, left, y, w, h, Math.min(3, w / 4));
+      ctx.fill();
+      // An audiobook: a band near the top, lighter.
+      if (s.audio) { ctx.fillStyle = colour ? rgb(colour, 0.45) : C.faint; ctx.fillRect(left, y + h * 0.09, w, Math.max(4, h * 0.025)); }
+      // The title up the spine, where there is room for it.
+      if (w >= 26) {
+        const size = Math.min(24, Math.floor(w * 0.5));
+        ctx.save();
+        ctx.translate(left + w / 2 + size * 0.36, base - 12);
+        ctx.rotate(-Math.PI / 2);
+        ctx.font = `600 ${size}px ${SANS}`;
+        ctx.fillStyle = colour ? (light(colour) ? C.bg : C.text) : C.muted;
+        let title = s.title;
+        const room = h - (s.audio ? h * 0.15 : 0) - 24;
+        while (title.length > 1 && ctx.measureText(title).width > room) title = `${title.slice(0, -2).trimEnd()}…`;
+        // A title cut to a few letters says nothing: then none.
+        if (ctx.measureText(title).width <= room && (title === s.title || title.length >= 8)) ctx.fillText(title, 0, 0);
+        ctx.restore();
+      }
+      // The best of the year: amber on the shelf beneath.
+      if (s.best) { ctx.fillStyle = C.accent; ctx.fillRect(left, base, w, 6); }
+    }
+    ctx.font = `400 26px ${SANS}`;
+    ctx.fillStyle = C.faint;
+    let after = -Infinity;
+    for (const m of row.months) {
+      if (m.x < after) continue;   // two months on one short stretch: the first one says it
+      ctx.fillText(months[m.month - 1], edge + m.x, base + 38);
+      after = m.x + ctx.measureText(months[m.month - 1]).width + 16;
+    }
+  }
+  // The comics, lying flat in a pile at the end, with their count.
+  if (layout.pile) {
+    const { x, w, base } = layout.pile, left = edge + x, b = top + base;
+    const slabs = Math.max(1, Math.min(shelf.comics, Math.floor((layout.height * 0.7) / 5)));
+    for (let k = 0; k < slabs; k++) {
+      const shift = ((k * 37) % 9) - 4;
+      ctx.fillStyle = k % 2 ? C.faint : C.muted;
+      ctx.fillRect(left + 4 + shift, b - (k + 1) * 5, w - 8, 3);
+    }
+    ctx.font = `600 28px ${SANS}`;
+    ctx.fillStyle = C.muted;
+    ctx.textAlign = 'center';
+    ctx.fillText(`${shelf.comics} ${shelf.comics === 1 ? 'comic' : 'comics'}`, left + w / 2, b - slabs * 5 - 16);
+    ctx.textAlign = 'left';
+  }
+}
+
 /**
  * Draws one slide. `slide` and its `words` (describe()), `coverOf(key)` → {title, src, large, rating},
  * `foot`: the booklog's address or ''. → a canvas
@@ -168,7 +305,10 @@ export async function drawSlide(slide, words, coverOf, { foot = '', kickerOf = (
       // The year's covers beneath, quiet: what the cards that follow are about.
       await coverGrid(ctx, arts(slide.covers), y + 80, bottom, { alpha: 0.32 });
     }
-    if (slide.kind === 'close') {
+    if (slide.kind === 'close' && slide.shelf?.spines.length) {
+      // The whole year as a shelf: every book a spine, in the order read.
+      await drawShelf(ctx, slide.shelf, slide.shelf.spines.map((s) => coverOf(s.key)), y + 90, bottom - 10, words.months);
+    } else if (slide.kind === 'close') {
       // The whole year: the best large, the rest small beneath, in the order read.
       const best = arts(slide.best);
       if (best.length) y = await coverGrid(ctx, best, y + 50, y + 50 + 420, { cols: Math.max(3, best.length), large: true });
@@ -197,6 +337,7 @@ export async function drawSlide(slide, words, coverOf, { foot = '', kickerOf = (
   // A finding: the large line, a sentence or two, and its books.
   let y = writeBig(ctx, words.big, 250);
   y = write(ctx, words.text, PAD, y + 50, WIDTH - 2 * PAD, { font: `400 46px ${SANS}`, color: C.muted, height: 66 });
+  if (card.timeline) y = drawTimeline(ctx, card.timeline, y + 40);
   const books = arts(card.books);
 
   if (card.kind === 'slide' && books.length) {

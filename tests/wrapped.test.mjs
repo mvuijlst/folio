@@ -210,3 +210,82 @@ test('every card the rules can make has words in both languages', () => {
     }
   }
 });
+
+/* ───────────── The pictures (docs/plans/year-visuals-plan.md) ───────────── */
+
+test('timelineOf: each year with a read up to the year, how many, and the named years', () => {
+  const books = [book({ author: 'Terry Pratchett', reads: ['1988-05-01', '1988-09-01', '2001-11-17', '2025-02-17', '2026-01-03'] })];
+  const tl = W.timelineOf(W.readsOf(books), [{ name: 'Terry Pratchett', of: (r) => r.writers.includes('Terry Pratchett') }], 2025, [2001, 2025, 1950]);
+  assert.deepEqual(tl.rows[0].years, [[1988, 2], [2001, 1], [2025, 1]]);   // 2026 is after the year
+  assert.deepEqual([tl.from, tl.to, tl.marks], [1988, 2025, [2001, 2025]]);
+});
+
+test('the long wait carries its picture: a reread with its writer\'s years beside it', () => {
+  const books = [
+    book({ title: 'Thief of Time', author: 'Terry Pratchett', reads: ['2001-11-17', '2025-02-17'] }),
+    book({ author: 'Terry Pratchett', reads: ['1988-05-01'] }), book({ author: 'Terry Pratchett', reads: ['2012-05-01'] }),
+    ...filler(2025, 10),
+  ];
+  const c = card(books, 2025, 'longWait');
+  assert.equal(c.what, 'reread');
+  assert.deepEqual(c.timeline.rows.map((r) => r.name), ['Thief of Time', 'Terry Pratchett']);
+  assert.deepEqual(c.timeline.rows[0].years, [[2001, 1], [2025, 1]]);
+  assert.deepEqual(c.timeline.marks, [2001, 2025]);
+});
+
+test('the long wait for a writer, and to the day, draw that writer\'s or series\' years', () => {
+  const back = card([book({ author: 'Alastair Reynolds', reads: ['2009-03-01'] }), book({ author: 'Alastair Reynolds', reads: ['2026-04-01'] }), ...filler(2026, 10)], 2026, 'longWait');
+  assert.deepEqual(back.timeline.rows, [{ name: 'Alastair Reynolds', years: [[2009, 1], [2026, 1]] }]);
+  const books = [book({ series: 'Malazan', number: 5, reads: ['2015-03-23'] }), book({ series: 'Malazan', number: 1, reads: ['2014-09-22', '2025-03-23'] }), ...filler(2025, 10)];
+  const day = card(books, 2025, 'toTheDay');
+  assert.deepEqual(day.timeline.rows[0].years, [[2014, 1], [2015, 1], [2025, 1]]);
+  assert.deepEqual(day.timeline.marks, [2015, 2025]);
+});
+
+test('shelfOf: books in the order read, an audiobook as wide as its hours, comics apart', () => {
+  const books = [
+    book({ title: 'Long', pages: 1330, reads: [{ date: '2025-01-04', rating: 9 }] }),
+    book({ title: 'Heard', format: 'audiobook', duration: '10u 0m', reads: ['2025-02-01'] }),
+    book({ title: 'Unknown', pages: 0, reads: ['2025-03-01'] }),
+    book({ title: 'Strip', categories: ['comic'], reads: ['2025-03-02'] }),
+    book({ title: 'Dropped', reads: [{ date: '2025-03-03', dnf: true }] }),
+  ];
+  const shelf = W.shelfOf(W.readsOf(books), 2025);
+  assert.deepEqual(shelf.spines.map((s) => s.title), ['Long', 'Heard', 'Unknown']);
+  assert.equal(shelf.spines[1].units, 10 * W.PAGES_AN_HOUR);
+  assert.equal(shelf.spines[1].audio, true);
+  assert.equal(shelf.spines[2].units, 1330);              // no length: the year's middle one
+  assert.deepEqual(shelf.spines.map((s) => s.best), [true, false, false]);
+  assert.deepEqual(shelf.spines.map((s) => s.month), [1, 2, 3]);
+  assert.equal(shelf.comics, 1);
+});
+
+test('shelve: every spine once, in order, inside the shelf; the pile last; larger books with more room', () => {
+  const spines = Array.from({ length: 60 }, (_, i) => ({ units: 200 + (i * 97) % 900, tall: 1, month: 1 + Math.floor(i / 5) }));
+  const shelf = { spines, comics: 12 };
+  const small = W.shelve(shelf, 888, 1200), large = W.shelve(shelf, 888, 3000);
+  for (const layout of [small, large]) {
+    const placed = layout.rows.flatMap((r) => r.spines);
+    assert.deepEqual(placed.map((s) => s.i), spines.map((_, i) => i));
+    for (const s of placed) assert.ok(s.x >= 0 && s.x + s.w <= 888, `spine ${s.i} at ${s.x}+${s.w}`);
+    assert.ok(layout.width <= 888);
+    assert.equal(layout.pile.base, layout.rows.at(-1).base);
+    assert.ok(layout.pile.x > Math.max(...layout.rows.at(-1).spines.map((s) => s.x)));
+    assert.ok(layout.rows.at(-1).base <= (layout === small ? 1200 : 3000));
+  }
+  assert.ok(large.height > small.height);
+  assert.ok(large.height <= 360);   // never larger than a book would be on the card
+  // The shelves about equally full: the last not left nearly empty.
+  const ends = small.rows.map((r) => Math.max(...r.spines.map((s) => s.x + s.w)));
+  assert.ok(Math.min(...ends.slice(0, -1)) > 0.6 * small.width);
+});
+
+test('the close carries the year as a shelf, and short month names in both languages', () => {
+  const books = [...filler(2025, 12), book({ title: 'Strip', categories: ['comic'], reads: ['2025-04-01'] })];
+  const close = W.slides(W.readsOf(books), 2025).at(-1);
+  assert.equal(close.kind, 'close');
+  assert.equal(close.shelf.spines.length, 12);
+  assert.equal(close.shelf.comics, 1);
+  assert.equal(W.describe(close, 'nl').months[2], 'mrt');
+  assert.equal(W.describe(close, 'en').months[2], 'Mar');
+});

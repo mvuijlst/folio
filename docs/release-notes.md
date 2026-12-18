@@ -12,6 +12,19 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.2.0 · 2026-12-18
+
+- **Your year in books, drawn** (first of [the year visuals](plans/year-visuals-plan.md)). The
+  year now ends on a **bookshelf**: every book a spine in the order read, as thick as its pages
+  (an audiobook as its hours, about 30 pages an hour), in the main colour of its cover, with its
+  title up the spine where there is room. The months stand beneath the shelves, audiobooks have
+  a light band near the top, the year's best are marked in amber on the shelf, and comics lie in
+  a pile at the end with their count. The shelves are as full as each other, the case centred.
+- **A row of dots** on the cards about returning: the long wait shows the writer's or the book's
+  years (a reread with its writer's years beneath it: *Thief of Time* among 37 years of
+  Pratchett), and *to the day* the series'.
+- *1 comic*, not *1 comics*.
+
 ## 3.1.0 · 2026-12-18
 
 - **The booklog holds when a read started.** A read's start day is published as `started` on

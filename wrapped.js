@@ -7,6 +7,11 @@
  *   findings(reads, year)       the year's cards, each with a score (0–1) for how surprising it is
  *   deck(cards)                 the ones worth showing, in the order to show them
  *   describe(card, lang)        a card's words, in Dutch or English
+ *   timelineOf(reads, …)        a writer's, series' or book's reads as dots on the years (the pictures)
+ *   shelfOf(reads, year)        the year's books as spines, and shelve() puts them on shelves
+ *
+ * The pictures (docs/plans/year-visuals-plan.md) are worked out here too, as plain numbers:
+ * wrapcards.js only draws them.
  *
  * Each rule looks at all the reads, not only the year's: a year means more beside the others. A
  * rule gives nothing, or one card. A card is { kind, family, score, ...what its words need }.
@@ -70,6 +75,87 @@ export function bulkDays(reads, floor = 5) {
   return new Set([...tally(reads.filter((r) => !r.dnf).map((r) => r.date))].filter(([, n]) => n >= floor).map(([d]) => d));
 }
 
+/* ───────────────────────── The pictures ───────────────────────── */
+
+/**
+ * Reads as dots on the years: one row per { name, of(read) }, each year with a read up to `year`
+ * and how many. `marks`: the years the sentence names, labelled under their dots.
+ * → { from, to, marks, rows: [{ name, years: [[year, count]] }] }
+ */
+export function timelineOf(reads, rows, year, marks = [year]) {
+  const out = rows.map(({ name, of }) => ({ name, years: [...tally(reads.filter((r) => r.year <= year && of(r)).map((r) => r.year))].sort((a, b) => a[0] - b[0]) }));
+  const from = Math.min(year, ...out.flatMap((r) => r.years.map(([y]) => y)));
+  return { from, to: year, marks: [...new Set(marks)].filter((y) => y >= from && y <= year), rows: out };
+}
+
+/** An audiobook's length in pages: about 9,000 words an hour, 300 to a page. */
+export const PAGES_AN_HOUR = 30;
+
+/**
+ * The year's books as spines, in the order read (comics apart: they lie in a pile at the end).
+ * Each spine: { key, title, units (pages, or hours as pages), tall (from the cover's shape),
+ * audio, best (★ 9 or 10), month }. → { spines, comics }
+ */
+export function shelfOf(reads, year) {
+  const done = reads.filter((r) => !r.dnf && r.year === year);
+  const books = done.filter((r) => !r.comic);
+  const units = (r) => r.pages || (r.minutes ? Math.round((r.minutes / 60) * PAGES_AN_HOUR) : 0);
+  const known = books.map(units).filter(Boolean).sort((a, b) => a - b);
+  const usual = known.length ? known[known.length >> 1] : 300;
+  return {
+    spines: books.map((r) => ({
+      key: r.key, title: r.title, units: units(r) || usual,
+      // A cover narrower than usual (0.66 wide to 1 high) is a taller book; within a narrow range.
+      tall: r.ratio > 0 ? Math.max(0.88, Math.min(1.1, 0.66 / r.ratio)) : 1,
+      audio: r.format === 'audiobook', best: r.rating != null && r.rating >= 9, month: Number(r.date.slice(5, 7)),
+    })),
+    comics: done.length - books.length,
+  };
+}
+
+/**
+ * Puts a shelf's spines on as few shelves as `width` × `height` holds them at their largest, the
+ * shelves about equally full. A spine is `perPage` of its height thick for each page, and never
+ * thinner than `thin`; the comics' pile comes last. → { height (of a spine at tall 1), width (of
+ * the fullest shelf), rows: [{ base (y of the shelf), spines: [{ i, x, w, h }], months: [{ x, month }] }],
+ * pile: { x, w, base } | null }
+ */
+export function shelve({ spines, comics }, width, height, { gap = 3, under = 44, above = 26, most = 360, perPage = 0.00032, thin = 10 } = {}) {
+  const lay = (n, limit) => {
+    const h = Math.min(most, (height / n - under - above) / 1.1);
+    // Shelves as far apart as their books need, the lot in the middle of the room.
+    const room = Math.min(height / n, h * 1.1 + under + above), offset = (height - n * room) / 2;
+    const pileW = comics ? Math.max(90, Math.min(180, h * 0.55)) : 0;
+    const rows = [];
+    let row = null, x = 0, month = 0;
+    const place = (w) => {
+      if (!row || (x > 0 && x + w > limit)) { row = { base: offset + rows.length * room + room - under, spines: [], months: [] }; rows.push(row); x = 0; }
+      const at = x;
+      x += w + gap;
+      return at;
+    };
+    spines.forEach((s, i) => {
+      const w = Math.max(thin, s.units * perPage * h), at = place(w);
+      if (s.month !== month) { row.months.push({ x: at, month: s.month }); month = s.month; }
+      row.spines.push({ i, x: at, w, h: h * s.tall });
+    });
+    const pile = comics ? { x: place(pileW + gap * 4) + gap * 4, w: pileW, base: row.base } : null;
+    // How wide the case is: its fullest shelf.
+    const used = Math.max(0, ...rows.map((r) => Math.max(0, ...r.spines.map((s) => s.x + s.w)))) || 0;
+    return { height: h, rows, pile, width: Math.max(used, pile ? pile.x + pile.w : 0) };
+  };
+  for (let n = 1; ; n++) {
+    const full = lay(n, width);
+    // Fits, or as small as sense allows (a spine of 40 pixels can still be seen).
+    if (full.rows.length > n && full.height >= 40) continue;
+    if (n === 1 || full.rows.length > n) return full;
+    // As many shelves, but the shortest line that still fits on them: the last shelf not left nearly empty.
+    let lo = 0, hi = width;
+    while (hi - lo > 4) { const mid = (lo + hi) / 2; if (lay(n, mid).rows.length <= n) hi = mid; else lo = mid; }
+    return lay(n, hi);
+  }
+}
+
 /* ───────────────────────── The rules ───────────────────────── */
 
 // A group is what one decision to read made: a series, or one book on its own. A thread of six
@@ -102,14 +188,15 @@ const RULES = {
       const years = first.year - last.year;
       const score = clamp(0.75 + (off === 0 ? 0.2 : 0) + Math.min(years, 20) / 200);
       if (!best || score > best.score || (score === best.score && id.startsWith('s:'))) {
-        best = { kind: 'toTheDay', family: 'time', score, thread: nameOfThread(id), series: id.startsWith('s:'), years, off, left: last.date, back: first.date, leftTitle: last.title, leftNumber: last.number, backTitle: first.title, books: done.filter((r) => threadsOf(r).includes(id)).map((r) => r.key) };
+        best = { kind: 'toTheDay', family: 'time', score, thread: nameOfThread(id), series: id.startsWith('s:'), years, off, left: last.date, back: first.date, leftTitle: last.title, leftNumber: last.number, backTitle: first.title, books: done.filter((r) => threadsOf(r).includes(id)).map((r) => r.key),
+          timeline: timelineOf([...before, ...done], [{ name: nameOfThread(id), of: (r) => threadsOf(r).includes(id) }], year, [last.year, year]) };
       }
     }
     return best;
   },
 
   /** 2. The longest wait: between two reads of one book, or before a writer came back. */
-  longWait({ done, before }) {
+  longWait({ year, done, before }) {
     let best = null;
     for (const r of done) {
       const prev = before.filter((x) => x.book === r.book).pop();
@@ -125,7 +212,17 @@ const RULES = {
       const years = (now.day - prev.day) / 365.25;
       if (years >= 8 && (!best || years > best.years + 3)) best = { kind: 'longWait', family: 'time', what: 'writer', years, writer: w, title: now.title, then: prev.date, now: now.date, books: [now.key] };
     }
-    return best && { ...best, score: clamp(0.45 + best.years / 40) };
+    if (!best) return null;
+    // Its picture: the book's reads, or the writer's, on the years, with the two the sentence names.
+    // A reread also shows its writer's years, when there are a few: the book among the rest of them.
+    const read = done.find((x) => x.key === best.books[0]);
+    const writer = read.writers[0];
+    const rows = best.what === 'reread'
+      ? [{ name: best.title, of: (r) => r.book === read.book },
+        ...(writer && new Set([...before, ...done].filter((r) => r.writers.includes(writer)).map((r) => r.year)).size >= 3 ? [{ name: writer, of: (r) => r.writers.includes(writer) }] : [])]
+      : [{ name: best.writer, of: (r) => r.writers.includes(best.writer) }];
+    const timeline = timelineOf([...before, ...done], rows, year, [Number(best.then.slice(0, 4)), Number(best.now.slice(0, 4))]);
+    return { ...best, score: clamp(0.45 + best.years / 40), timeline };
   },
 
   // 3. (Waited on the shelf) and 11. (Read out of order) are left out, Michel's choice (2026-12-05).
@@ -442,7 +539,7 @@ export function slides(reads, year) {
     { kind: 'open', year, ...s, writer: times > 1 ? writer : null, times: times > 1 ? times : 0, covers: once.map((r) => r.key) },
     ...cards.map((card) => ({ kind: 'finding', year, card })),
     best.length && { kind: 'best', year, books: best.map((r) => r.key) },
-    { kind: 'close', year, ...s, best: best.map((r) => r.key), rest: once.filter((r) => !best.includes(r)).map((r) => r.key) },
+    { kind: 'close', year, ...s, best: best.map((r) => r.key), rest: once.filter((r) => !best.includes(r)).map((r) => r.key), shelf: shelfOf(reads, year) },
   ].filter(Boolean);
 }
 
@@ -451,6 +548,11 @@ export function slides(reads, year) {
 const MONTHS = {
   nl: ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'],
   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+// Under the shelves of the close.
+const SHORT_MONTHS = {
+  nl: ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
 };
 const WEEKDAYS = { nl: ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'], en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] };
 const LANGS = { nl: { en: 'het Engels', nl: 'het Nederlands', fr: 'het Frans', de: 'het Duits' }, en: { en: 'English', nl: 'Dutch', fr: 'French', de: 'German' } };
@@ -503,9 +605,10 @@ export function describe(c, lang = 'nl') {
     case 'open': case 'close': return {
       kicker: c.kind === 'open' ? S(`Jouw ${c.year}`, `Your ${c.year}`) : S(`Gelezen in ${c.year}`, `Read in ${c.year}`), big: String(c.year),
       text: [S(`${num(c.books, lang)} ${c.books === 1 ? 'boek' : 'boeken'}`, `${num(c.books, lang)} ${c.books === 1 ? 'book' : 'books'}`),
-        c.comics && `${num(c.comics, lang)} comics`, c.pages > 0 && S(`${num(c.pages, lang)} bladzijden`, `${num(c.pages, lang)} pages`),
+        c.comics && `${num(c.comics, lang)} ${c.comics === 1 ? 'comic' : 'comics'}`, c.pages > 0 && S(`${num(c.pages, lang)} bladzijden`, `${num(c.pages, lang)} pages`),
         c.minutes >= 60 && S(`${num(c.minutes / 60, lang)} uur geluisterd`, `${num(c.minutes / 60, lang)} hours listened`)].filter(Boolean).join(' · '),
-      more: c.writer ? S(`Meest gelezen: ${c.writer} (${c.times})`, `Read most: ${c.writer} (${c.times})`) : '' };
+      more: c.writer ? S(`Meest gelezen: ${c.writer} (${c.times})`, `Read most: ${c.writer} (${c.times})`) : '',
+      ...(c.kind === 'close' && { months: SHORT_MONTHS[lang] || SHORT_MONTHS.en }) };
     case 'best': return { kicker: S('Het beste', 'The best'), big: '', text: '' };
     case 'finding': return describe(c.card, lang);
     default: return { kicker: c.kind, big: '', text: c.error || '' };

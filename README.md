@@ -48,8 +48,9 @@ has not.
   and what you correct by hand is never filled in again by a lookup; *Needs attention* gathers
   what could be better (covers, page counts, languages, categories, duplicates…) a kind at a time.
 - **Your year in books.** A year as a deck of cards, with what it says that you might not notice
-  (a series picked up again on the day it was left, a binge whose ratings slid), drawn on the
-  device, to keep or share.
+  (a series picked up again on the day it was left, a binge whose ratings slid, a writer's years
+  as a row of dots), ending on the year as a bookshelf of spines in their covers' colours; drawn
+  on the device, to keep or share.
 - **Covers.** Taken from the catalogues, photographed and straightened, pasted or shared in;
   a queue goes through the books that have none.
 - **Safe.** Deleting puts a book in the Trash; a backup file of the whole shelf can be saved
