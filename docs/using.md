@@ -280,7 +280,12 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   saved as a picture or shared; nothing is sent anywhere. Comics are counted apart and only count
   in the cards about time and series.
 - **Covers keep their own proportions**: a square audiobook cover is square, everywhere.
-- **Tapping a book opens its page**: cover, details, the lists it is on and its reviews.
+- **Tapping a book opens its page**: cover, details, the lists it is on and its reads: each
+  time you read it or are reading it, newest first, with when it started and ended (*Reading
+  since 3 December*, *1 – 10 December 2026*), whether you gave it up, its edition when there are
+  several, its rating and review. The book's sentence, or a note of yours without a date, is at
+  the top as a *Note*. *Mark as read* and *Did not finish* keep the day the book went to
+  *Reading*; *Start reading* a book read before starts again at the first page.
   *Edit details* leads to the form with its fields and lists. From there, swiping left or
   right (on a desktop: the arrow keys, or the two arrows on the page) goes to the next or previous book
   of the list it was opened from.

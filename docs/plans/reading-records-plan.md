@@ -1,6 +1,6 @@
 # Reading records (3.0): a plan
 
-From the outside review of 2.52.2 (section 2). Status: **decided, 2026-12-18** (answers at the end). Stage 1 built as 2.58.0.
+From the outside review of 2.52.2 (section 2). Status: **decided, 2026-12-18** (answers at the end). Stage 1 built as 2.58.0; stages 2 to 4 as 3.0.0.
 
 ## What is wrong now
 
@@ -70,12 +70,25 @@ book (work)
 2. **The server.** Sync stores v3; `publish.py` and the import (`boeken.py`) read and write
    reads directly: a post is a read. The history (2.54) and the merge (2.55) match reads by id,
    as they do reviews.
+   *Built in 3.0.0: the server stores reads (`Book.stored`, migration 0007), and `Book.data`
+   gives every part of the server the book as before, exactly (all 4,117 rows of production);
+   the history converts its copies. Publishing and the import were **not** rewritten on reads:
+   once the old shape could hold all a read has (a review's `started`, a list entry's
+   `started`, any key of a review it doesn't know) the two shapes are exact copies of each
+   other, and rewriting 600 lines of booklog code would have changed nothing they do.*
 3. **The app.** A book's page lists reads, each with its state, dates, edition and review;
    *Start reading*, *Mark as read*, *Did not finish* act on the open read; the review form is
    the read's. Stats and *Your year in books* count reads.
+   *Built in 3.0.0: the book's page lists reads (`W.toReads`); *Mark as read* and *Did not
+   finish* keep the day it started; *Start reading* starts at 0. Statistics already counted
+   dated reads, given-up ones apart. The review form is still the review's.*
 4. **Cut-over**, as 2.0 was (see [cutover-2.0.md](cutover-2.0.md)): a backup, the upgrade run
    on the server, the sync schema raised so a copy older than 3.0 is told to update before it
    syncs, the booklog checked post by post against the flattened copy before and after.
+   *Built in 3.0.0: sync schema 4 carries reads; migration 0007 converts on deploy (3 s on a
+   copy of production, no book's `modified` or `changed` touched); `fill_started` fills past
+   start days from the booklog's git history; publishing as a dry run planned the same on the
+   copy before and after the conversion.*
 
 Each stage is its own release on a branch, and goes to `main` only after you say so.
 

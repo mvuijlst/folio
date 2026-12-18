@@ -36,8 +36,8 @@ has not.
   hardcover, the paperback, the audiobook with its voice, the translation, each with its own
   facts, cover, people and the lists of where that copy is. A second edition found by scanning
   or describing is added to the book it is an edition of, without asking (*Keep separate* if
-  not). A book can be read more than once, each read of one edition, with its date, rating and
-  a review in Markdown. Series, authors and others with their roles, language and original
+  not). A book can be read more than once, each read of one edition, with the day it started
+  and ended, its rating and a review in Markdown; a book's page lists its reads. Series, authors and others with their roles, language and original
   language, categories, tags. A paper copy can be marked *can go* or *gone* without losing the
   book.
 - **Series.** Drawn book by book, with what you lack; one *Look up* asks Hardcover and Wikidata

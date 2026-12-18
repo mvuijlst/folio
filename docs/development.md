@@ -101,6 +101,26 @@ touchList, touchTerm without a record; dropRecord), and only a marked id with no
 as deleted. A waiting id whose record isn't there and isn't marked stays waiting (packBatch). A
 start that couldn't read IndexedDB sets `storageBroken`, and runSync does nothing until a reload.
 
+## How the server stores a book (3.0 stage 2)
+
+Since 3.0.0 the server stores each book with its reads (`works.to_reads`, see
+[plans/reading-records-plan.md](plans/reading-records-plan.md)) in the `data` column, which
+Django calls `Book.stored`. `Book.data` is a property: the book as everything else knows it, with
+reviews and reading lists (`works.from_reads`), worked out once per row. Read and change it as
+before: `row.data[...] = …; row.save()`, `store_unedited(data=…)` and `Book.objects…update(data=…)`
+all store reads (`BookQuerySet.update`). Two things are different: a query on a key of the book
+says `stored__` (`stored__boeken=…`, `stored__has_key='trashed'`), and `.only()` says `'stored'`.
+The keys the reads take (`reviews`, the reading lists, the progress) are never asked for in a
+query. The two shapes are exact copies of each other for every book on production
+(`manage.py check_reads`); the earlier copies the history keeps are stored as written, and
+`/api/history` gives them as kept before (`works.as_kept`).
+
+The app keeps books in the old shape too; only sync carries reads (schema 4): `send` in app.js
+turns each book sent into reads (`W.asReads`) and each book received back (`W.asKept`), and the
+server does the same the other way (`clean_change`, `Book.as_change`). The day a read started
+lives on its review (`started`), or, for a read finished without one, on its list entry
+(`lists.read.started`); the book page shows `W.toReads(book)`.
+
 ## Server jobs that change records
 
 A management command or timer that changes a book, list or term stores it with

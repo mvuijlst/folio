@@ -131,7 +131,7 @@ class ImportTests(TestCase):
 
     def book(self, key):
         """The book in the flat view: its main edition's facts at the top, each review with its edition."""
-        return works.flat(Book.objects.get(user=self.user, data__boeken=key).data)
+        return works.flat(Book.objects.get(user=self.user, stored__boeken=key).data)
 
     def test_posts_become_books_on_the_right_lists(self):
         self.assertIn('3 added', self.run_import())
@@ -303,7 +303,7 @@ class ImportTests(TestCase):
         self.client.force_login(self.user)
         note = row.data['reviews'][0]
         mine = {**row.data, 'reviews': [{**note, 'rating': 9, 'text': 'My own words.'}]}
-        res = self.client.post('/api/sync', json.dumps({'schema': 3, 'since': None, 'changes': [
+        res = self.client.post('/api/sync', json.dumps({'schema': 4, 'since': None, 'changes': [
             {'id': row.uid, 'modified': typed.isoformat().replace('+00:00', 'Z'), 'deleted': False, 'book': mine}]}),
             content_type='application/json')
         self.assertEqual(res.status_code, 200, res.content)
@@ -457,7 +457,7 @@ class CoverTests(TestCase):
     def sync(self, *books):
         """Books (given in the old shape, for short) as the app sends them."""
         changes = [{'id': b['id'], 'modified': '2026-11-14T10:00:00Z', 'deleted': False, 'book': works.upgrade(b)} for b in books]
-        res = self.client.post('/api/sync', json.dumps({'schema': 3, 'since': None, 'changes': changes}), content_type='application/json')
+        res = self.client.post('/api/sync', json.dumps({'schema': 4, 'since': None, 'changes': changes}), content_type='application/json')
         self.assertEqual(res.status_code, 200, res.content)
         return res.json()
 
@@ -523,7 +523,7 @@ class CoverTests(TestCase):
         book = works.upgrade({'id': 'b1', 'title': 'Dune', 'cover': url.format(1)})
         book['editions'].append({'id': 'e2', 'format': 'audiobook', 'cover': url.format(2)})
         with mock.patch.object(covers, 'download', return_value=png(320, 400)):
-            self.client.post('/api/sync', json.dumps({'schema': 3, 'since': None, 'changes': [
+            self.client.post('/api/sync', json.dumps({'schema': 4, 'since': None, 'changes': [
                 {'id': 'b1', 'modified': '2026-11-14T10:00:00Z', 'deleted': False, 'book': book}]}), content_type='application/json')
         editions = Book.objects.get(uid='b1').data['editions']
         self.assertEqual([e['coverSource'] for e in editions], [url.format(1), url.format(2)])

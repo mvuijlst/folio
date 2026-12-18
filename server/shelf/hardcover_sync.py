@@ -384,7 +384,7 @@ def run(user, client, *, dry_run=False, limit=None, now=None, say=lambda line: N
     fields = {}
     links = {link.uid: link for link in HardcoverLink.objects.filter(user=user)}
     todo, keep = [], set()
-    for book in Book.shelf(user).only('uid', 'title', 'data'):
+    for book in Book.shelf(user).only('uid', 'title', 'stored'):
         want = wanted(book.data)
         if not want:
             continue

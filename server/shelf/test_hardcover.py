@@ -98,7 +98,7 @@ class TheApi(TestCase):
             self.assertEqual(self.post(name='Discworld').status_code, 503)
 
     def test_the_sync_says_whether_hardcover_is_there(self):
-        res = self.client.post('/api/sync', json.dumps({'schema': 3, 'since': None, 'changes': []}), content_type='application/json')
+        res = self.client.post('/api/sync', json.dumps({'schema': 4, 'since': None, 'changes': []}), content_type='application/json')
         self.assertTrue(res.json()['hardcover'])
 
 

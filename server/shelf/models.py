@@ -50,12 +50,60 @@ class Record(models.Model):
         }
 
 
+class BookQuerySet(models.QuerySet):
+    def update(self, **fields):
+        """`data` in an update (a job's, store_unedited's) is stored as reads, as by save()."""
+        if 'data' in fields:
+            from .works import as_reads
+            fields['stored'] = as_reads(fields.pop('data'))
+        return super().update(**fields)
+
+
 class Book(Record):
     """One book on one user's shelf. The lists it is on are part of `data` ("lists")."""
     KEY = 'book'
     LABEL = 'title'
 
     title = models.CharField(max_length=300, blank=True)
+    objects = BookQuerySet.as_manager()
+
+    # What is stored, from 3.0 stage 2 (docs/plans/reading-records-plan.md): the book with reads
+    # (works.to_reads), in the same `data` column. `data` is still the book as every part of Folio
+    # knows it, with reviews and reading lists: read from what is stored (works.from_reads) and kept
+    # on the row, so a change made to it is stored by save(). The two are exact copies of each
+    # other (manage.py check_reads). A query on a key of the book goes to `stored`; the keys the
+    # reads take (reviews, the reading lists, progress) are not asked for in queries.
+    stored = models.JSONField(default=dict, blank=True, db_column='data')
+
+    def _get_data(self):
+        if getattr(self, '_kept', None) is None or self._kept_of is not self.stored:
+            from .works import as_kept
+            self._kept, self._kept_of = as_kept(self.stored, share=True), self.stored
+        return self._kept
+
+    def _set_data(self, value):
+        from .works import as_reads
+        self.stored = as_reads(value)
+        # Data that had reads already (a 3.0 copy's) is read back as kept now when asked for.
+        self._kept, self._kept_of = (value, self.stored) if self.stored is not value else (None, None)
+
+    data = property(_get_data, _set_data)   # in place of the abstract Record's field
+
+
+    def as_change(self):
+        """As sync gives it out (schema 4, 3.0): with its reads."""
+        from .works import as_reads
+        change = super().as_change()
+        if not self.deleted:
+            change['book'] = as_reads(self.data)
+        return change
+
+    def save(self, *args, **kwargs):
+        if getattr(self, '_kept', None) is not None and self._kept_of is self.stored:
+            self.data = self._kept   # what was changed in `data` in place
+        if kwargs.get('update_fields') is not None:   # save(update_fields=['data', …]) as before
+            kwargs['update_fields'] = ['stored' if f == 'data' else f for f in kwargs['update_fields']]
+        super().save(*args, **kwargs)
 
     # A book in the Trash (docs/using.md, "Trash") is still a record, so it syncs and can be put
     # back on any device; its `data` says when it went (`trashed`). Whatever reads the shelf goes
@@ -65,7 +113,7 @@ class Book(Record):
     @classmethod
     def shelf(cls, user):
         """The books on `user`'s shelf: neither deleted nor in the Trash."""
-        return cls.kept(user).exclude(data__has_key='trashed')
+        return cls.kept(user).exclude(stored__has_key='trashed')
 
     @classmethod
     def kept(cls, user):

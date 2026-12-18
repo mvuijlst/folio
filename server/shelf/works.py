@@ -382,6 +382,7 @@ READ_STATES = ('planned', 'reading', 'finished', 'abandoned')
 LIST_OF_STATE = {'planned': 'to-read', 'reading': 'reading', 'finished': 'read', 'abandoned': 'abandoned'}
 STATE_OF_LIST = {v: k for k, v in LIST_OF_STATE.items()}
 READ_POST = ('boeken', 'url', 'sum')
+REVIEW_KEYS = {'id', 'ed', 'date', 'rating', 'text', 'dnf', 'begun', 'boeken', 'url', 'sum', 'local', 'started'}   # what a read holds
 
 
 def _text(r):
@@ -402,9 +403,16 @@ def to_reads(book):
 
     def make(r, state, draft=False):
         read = {'id': r.get('id'), **({'ed': r['ed']} if r.get('ed') is not None else {}), 'state': state,
+                **({'started': r['started']} if r.get('started') else {}),
                 'date': r.get('date') or '', **post(r), **({'local': True} if r.get('local') else {})}
         if _text(r).strip() or r.get('rating') is not None:
-            read['review'] = {'text': _text(r), 'rating': r.get('rating'), **({'draft': True} if draft else {})}
+            read['review'] = {**({'text': _text(r)} if 'text' in r else {}), 'rating': r.get('rating'), **({'draft': True} if draft else {})}
+        more = [k for k in r if k not in REVIEW_KEYS]   # as works.js: kept for the way back
+        if more:
+            read['more'] = {k: copy.deepcopy(r[k]) for k in more}
+        absent = [k for k in ('text', 'rating') if k not in r]
+        if absent:
+            read['absent'] = absent
         return read
 
     for r in reviews:
@@ -423,6 +431,8 @@ def to_reads(book):
             if any(r.get(k) is not None for k in READ_POST) and is_open_ and open_read is None:
                 open_read = {**make({**r, 'text': '', 'rating': None}, STATE_OF_LIST[status]), 'sentence': True}
                 reads.append(open_read)
+            else:
+                out['synopsisRef'] = {'id': r.get('id'), **({'ed': r['ed']} if r.get('ed') is not None else {}), 'at': reviews.index(r)}
             continue
         reads.append(make(r, 'abandoned' if r.get('dnf') else 'finished'))
 
@@ -439,8 +449,10 @@ def to_reads(book):
             reads.append(current)
     if current is not None:
         current['listed'] = copy.deepcopy(lists[status])
+        if not current.get('started') and isinstance((current['listed'] or {}).get('started') if isinstance(current['listed'], dict) else None, str):
+            current['started'] = current['listed']['started']   # a read finished without a review keeps it on its list entry
         del lists[status]
-    if open_read is not None and open_read['state'] == 'reading' and isinstance((open_read.get('listed') or {}).get('at'), str):
+    if open_read is not None and open_read['state'] == 'reading' and not open_read.get('started') and isinstance((open_read.get('listed') or {}).get('at'), str):
         open_read['started'] = open_read['listed']['at'][:10]
     if open_read is not None:
         progress = {k: out[k] for k in PROGRESS if out.get(k) is not None}
@@ -448,39 +460,28 @@ def to_reads(book):
             open_read['progress'] = progress
         for k in PROGRESS:
             out.pop(k, None)
-    out.pop('reviews', None)
+    if not (isinstance(out.get('reviews'), list) and not out['reviews']):
+        out.pop('reviews', None)
     out['reads'] = reads
     if synopsis:
         out['synopsis'] = synopsis
     return out
 
 
-def plain_reviews(book):
-    """A book but for what the way back through reads may change, as nothing depends on it: the id
-    and edition of a sentence without a post (from_reads gives it its own), an empty reviews list."""
-    x = copy.deepcopy(book)
-    if isinstance(x.get('reviews'), list):
-        def sentence(r):
-            return (not r.get('date') and not r.get('boeken') and not r.get('begun') and not r.get('local')
-                    and r.get('rating') is None and str(r.get('text') or '').strip())
-        x['reviews'] = sorted(({**r, 'id': '(sentence)', 'ed': '(any)'} if sentence(r) else r for r in x['reviews']),
-                              key=lambda r: str(r.get('id')) + str(r.get('text')))
-        if not x['reviews']:
-            del x['reviews']
-    return x
-
-
-def from_reads(book):
-    """A book with `reads` and `synopsis` → as kept now (works.js fromReads)."""
-    out = copy.deepcopy(book)
+def from_reads(book, share=False):
+    """A book with `reads` and `synopsis` → as kept now (works.js fromReads). With `share`, what the
+    two have alike (the editions, the other lists…) is the same object in both, not a copy: for
+    models.Book, which reads a whole shelf at a time and stores what it is given anew."""
+    out = dict(book) if share else copy.deepcopy(book)
+    if share and isinstance(out.get('lists'), dict):
+        out['lists'] = dict(out['lists'])
     reads = [r for r in out.get('reads') or [] if isinstance(r, dict)]
-    if not isinstance(out.get('lists'), dict):
-        out['lists'] = {}
-    lists = out['lists']
     reviews, said = [], False
     for read in reads:
         if read.get('listed') is not None:
-            lists[LIST_OF_STATE.get(read.get('state'), 'read')] = copy.deepcopy(read['listed'])
+            if not isinstance(out.get('lists'), dict):
+                out['lists'] = {}   # only where a read was on one: a deleted book's {} stays {}
+            out['lists'][LIST_OF_STATE.get(read.get('state'), 'read')] = copy.deepcopy(read['listed'])
         if read.get('progress') is not None:
             out.update(copy.deepcopy(read['progress']))
         has_post = any(read.get(k) is not None for k in READ_POST)
@@ -488,7 +489,7 @@ def from_reads(book):
             continue
         review = read.get('review')
         r = {'id': read.get('id'), **({'ed': read['ed']} if read.get('ed') is not None else {}), 'date': read.get('date') or '',
-             'rating': (review or {}).get('rating'), 'text': _text(review) if review else ''}
+             'rating': (review or {}).get('rating'), **({'text': _text(review) if review else ''} if not review or 'text' in review else {})}
         if read.get('sentence') or (not review and not read.get('date') and has_post and read.get('state') in ('planned', 'reading')):
             r['text'] = out.get('synopsis') or ''
             said = True
@@ -501,11 +502,36 @@ def from_reads(book):
             r['begun'] = True
         if read.get('local'):
             r['local'] = True
+        listed = read['listed'] if isinstance(read.get('listed'), dict) else {}
+        from_list = listed.get('started') == read.get('started') or (
+            read.get('state') == 'reading' and not listed.get('started') and isinstance(listed.get('at'), str) and listed['at'][:10] == read.get('started'))
+        if read.get('started') and not from_list:
+            r['started'] = read['started']   # the day it started, on the review where its list entry doesn't say it
+        if isinstance(read.get('more'), dict):
+            r.update(copy.deepcopy(read['more']))
+        for k in read.get('absent') or []:
+            r.pop(k, None)
         reviews.append(r)
     if out.get('synopsis') and not said:
-        reviews.append({'id': f"{out.get('id')}-sentence", **({'ed': out['main']} if out.get('main') else {}), 'date': '', 'rating': None, 'text': out['synopsis']})
+        ref = out['synopsisRef'] if isinstance(out.get('synopsisRef'), dict) else {'id': f"{out.get('id')}-sentence", **({'ed': out['main']} if out.get('main') else {})}
+        said_ = {'id': ref.get('id'), **({'ed': ref['ed']} if ref.get('ed') is not None else {}), 'date': '', 'rating': None, 'text': out['synopsis']}
+        at = ref.get('at')
+        reviews.insert(min(at, len(reviews)) if isinstance(at, int) and not isinstance(at, bool) else len(reviews), said_)
     out.pop('reads', None)
     out.pop('synopsis', None)
+    out.pop('synopsisRef', None)
     if reviews or isinstance(book.get('reviews'), list):
         out['reviews'] = reviews
     return out
+
+
+def as_reads(data):
+    """What the server stores for a book (3.0 stage 2): its reads. Data that has them already (a 3.0
+    copy of the app, a copy stored before) is left as it is."""
+    return data if not isinstance(data, dict) or 'reads' in data else to_reads(data)
+
+
+def as_kept(data, share=False):
+    """A stored book as every older part of Folio knows it: reviews and reading lists. Data without
+    reads (from before stage 2) is left as it is."""
+    return from_reads(data, share) if isinstance(data, dict) and 'reads' in data else data

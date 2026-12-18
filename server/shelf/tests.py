@@ -3,6 +3,7 @@ import time
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from shelf import works
 from django.test import TestCase
 
 
@@ -22,7 +23,7 @@ class SyncTests(TestCase):
         self.client.force_login(self.user)
 
     def sync(self, since=None, changes=(), lists=(), lists_since=None):
-        res = self.client.post('/api/sync', json.dumps({'schema': 3, 'since': since, 'changes': list(changes),
+        res = self.client.post('/api/sync', json.dumps({'schema': 4, 'since': since, 'changes': list(changes),
                                                         'listsSince': lists_since, 'lists': list(lists)}),
                                content_type='application/json')
         self.assertEqual(res.status_code, 200, res.content)
@@ -124,7 +125,8 @@ class SyncTests(TestCase):
         book['book'].update(v=2, lists={'read': {'at': '2026-11-14T10:00:00Z'}},
                             editions=[{'id': 'e1', 'lists': {'lent': {'at': '2026-11-14T10:00:00Z', 'note': 'Jan'}}}])
         self.sync(changes=[book])
-        self.assertEqual(self.sync()['changes'][0]['book'], book['book'])
+        self.assertEqual(works.as_kept(self.sync()['changes'][0]['book']), book['book'])   # it comes back with reads (schema 4)
+        self.assertIn('reads', self.sync()['changes'][0]['book'])
 
     def test_lists_round_trip_between_devices(self):
         a = self.sync(lists=[list_change('wishlist', '2026-11-14T10:00:00Z', 'Wishlist', group='Buying')])

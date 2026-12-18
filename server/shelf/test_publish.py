@@ -101,7 +101,7 @@ class BooklogCase(TestCase):
         return out.getvalue()
 
     def book(self, key):
-        return Book.objects.get(user=self.user, data__boeken=key)
+        return Book.objects.get(user=self.user, stored__boeken=key)
 
     def flat(self, key):
         return works.flat(self.book(key).data)
@@ -750,7 +750,7 @@ class AddToBooklogTests(BooklogCase):
 
         device['pagesRead'] = 185
         self.client.force_login(self.user)
-        res = self.client.post('/api/sync', json.dumps({'schema': 3, 'since': None, 'changes': [
+        res = self.client.post('/api/sync', json.dumps({'schema': 4, 'since': None, 'changes': [
             {'id': 's1', 'modified': timezone.now().isoformat(), 'deleted': False, 'book': device}]}), content_type='application/json')
         self.assertEqual(res.status_code, 200, res.content)
         Book.objects.filter(uid='s1').update(modified=timezone.now() - timedelta(hours=1))
@@ -956,7 +956,7 @@ class DropAndFinishTests(BooklogCase):
         """Delete a book as the app does when it is dropped, long enough ago to be published."""
         self.client.force_login(self.user)
         row = self.book(key)
-        res = self.client.post('/api/sync', json.dumps({'schema': 3, 'since': None, 'changes': [
+        res = self.client.post('/api/sync', json.dumps({'schema': 4, 'since': None, 'changes': [
             {'id': row.uid, 'modified': timezone.now().isoformat(), 'deleted': True, 'book': None, **change}]}), content_type='application/json')
         self.assertEqual(res.status_code, 200, res.content)
         Book.objects.filter(pk=row.pk).update(modified=timezone.now() - timedelta(hours=1))

@@ -1418,7 +1418,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
             save_row(row, {**row.data, 'boekenError': message})
 
     # Books that were dropped: their page in the booklog goes too.
-    for row in Book.objects.filter(user=user, deleted=True, data__drop__isnull=False):
+    for row in Book.objects.filter(user=user, deleted=True, stored__drop__isnull=False):
         if row.modified > now - timedelta(seconds=delay):
             counts['waiting'] += 1
             continue
@@ -1444,7 +1444,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
 
     # Books on To read dropped into the Trash: their posts go now, and the book is unlinked. It
     # stays in the Trash; put back, the app asks for it to be published again.
-    for row in Book.kept(user).filter(data__has_key='trashed', data__dropped=True, data__boeken__isnull=False):
+    for row in Book.kept(user).filter(stored__has_key='trashed', stored__dropped=True, stored__boeken__isnull=False):
         if row.modified > now - timedelta(seconds=delay):
             counts['waiting'] += 1
             continue
@@ -1468,13 +1468,13 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
 
     # Books combined with another, or with an edition split off, in the app: their posts become
     # their own first (plan_regroup), so whatever else changed is published to the right posts.
-    for row in Book.shelf(user).filter(data__regroup=True):
+    for row in Book.shelf(user).filter(stored__regroup=True):
         if row.modified > now - timedelta(seconds=delay):
             counts['waiting'] += 1
             continue
         try:
             claimed = set()
-            for other in Book.kept(user).exclude(pk=row.pk).only('data'):
+            for other in Book.kept(user).exclude(pk=row.pk).only('stored'):
                 if other.data.get('boeken'):
                     claimed.add(str(other.data['boeken']))
                 claimed |= {str(r['boeken']) for r in other.data.get('reviews') or [] if isinstance(r, dict) and r.get('boeken')}
@@ -1494,7 +1494,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
 
     # Books that are to be added to the booklog.
     every = [post for group in groups.values() for post in group]
-    for row in Book.shelf(user).filter(data__boekenWanted=True):
+    for row in Book.shelf(user).filter(stored__boekenWanted=True):
         if row.data.get('boeken'):
             continue
         if row.modified > now - timedelta(seconds=delay):
@@ -1502,7 +1502,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
             continue
         try:
             plan, key = plan_new(repo, for_booklog(row.data), every, taken, now)
-            twin = None if plan.writes else Book.kept(user).filter(data__boeken=key).exclude(pk=row.pk).first()
+            twin = None if plan.writes else Book.kept(user).filter(stored__boeken=key).exclude(pk=row.pk).first()
             if twin:
                 # The booklog has this book and so does the shelf, as another book: adding it
                 # again would make two of one book (combine them in the app). Say so once, and stop asking.
@@ -1534,7 +1534,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
         except Exception as err:
             failed(row, err)
 
-    for row in Book.shelf(user).filter(data__boeken__isnull=False):
+    for row in Book.shelf(user).filter(stored__boeken__isnull=False):
         if row.data.get('regroup'):
             continue   # not regrouped yet (it waits, or failed): its posts aren't its own yet
         group = groups.get(str(row.data.get('boeken')))

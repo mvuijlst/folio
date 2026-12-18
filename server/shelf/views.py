@@ -66,7 +66,7 @@ logger = logging.getLogger(__name__)
 
 MAX_BOOK_BYTES = 300_000      # a book with a cover thumbnail is ~30 kB
 MAX_CHANGES = 5000
-SCHEMA = 3                    # the shape of a book the app must speak (works.py); 3: books in the Trash (`trashed`)
+SCHEMA = 4                    # the shape of a book the app must speak (works.py); 3: books in the Trash (`trashed`); 4: reads (3.0)
 OUT_OF_DATE = 'This version of Folio is out of date. Close and reopen it to update.'
 LOGIN_LIMIT = 10              # failed attempts …
 LOGIN_WINDOW = 15 * 60        # … per this many seconds, per address and per username
@@ -490,6 +490,10 @@ def clean_change(raw, key):
     else:
         data = {k: v for k, v in data.items() if k not in ('modified', 'deleted')}
         data['id'] = uid
+        if key == 'book':
+            # A book comes with its reads (schema 4); the server works on it as kept before
+            # (models.Book.data) and stores the reads again, exactly.
+            data = works.as_kept(data)
     return {'uid': uid, 'modified': modified, 'deleted': deleted, 'data': data, 'drop': deleted and bool(raw.get('drop'))}
 
 
@@ -699,7 +703,7 @@ def history(request):
         if row is None:
             return JsonResponse({'book': None})
         first = row.versions.filter(modified=at, deleted=False).order_by('id').first()
-        found = first.data if first else row.data if row.modified == at and not row.deleted else None
+        found = works.as_kept(first.data) if first else row.data if row.modified == at and not row.deleted else None
         return JsonResponse({'book': found})
     if row is None:
         return JsonResponse({'versions': []})
@@ -707,13 +711,14 @@ def history(request):
     kept = list(row.versions.all()[:HISTORY_SHOWN + 1])
     out, after = [], row.data
     for i, v in enumerate(kept[:HISTORY_SHOWN]):
-        if v.data == after:
+        copy = works.as_kept(v.data)   # stored with reads since 3.0 stage 2; older copies as they were
+        if copy == after:
             continue
         older = kept[i + 1] if i + 1 < len(kept) else None
         by = None if older is None else 'device' if v.modified > older.modified else 'server'
         out.append({'at': iso(v.at), 'modified': iso(v.modified), 'changed': iso(v.changed), 'by': by,
-                    'deleted': v.deleted, 'book': None if v.deleted else v.data})
-        after = v.data
+                    'deleted': v.deleted, 'book': None if v.deleted else copy})
+        after = copy
     return JsonResponse({'versions': out})
 
 

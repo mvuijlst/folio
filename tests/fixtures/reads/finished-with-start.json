@@ -1,0 +1,55 @@
+{
+  "about": "A finished read that says when it started (3.0 records it on the review): kept on the read.",
+  "before": {
+    "id": "b10",
+    "v": 2,
+    "title": "Piranesi",
+    "lists": {
+      "read": {
+        "at": "2026-12-10T20:00:00.000Z"
+      }
+    },
+    "editions": [
+      {
+        "id": "e1"
+      }
+    ],
+    "reviews": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "date": "2026-12-10",
+        "started": "2026-12-01",
+        "rating": 8,
+        "text": "Halls."
+      }
+    ]
+  },
+  "after": {
+    "id": "b10",
+    "v": 2,
+    "title": "Piranesi",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1"
+      }
+    ],
+    "reads": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "state": "finished",
+        "started": "2026-12-01",
+        "date": "2026-12-10",
+        "review": {
+          "text": "Halls.",
+          "rating": 8
+        },
+        "listed": {
+          "at": "2026-12-10T20:00:00.000Z"
+        }
+      }
+    ]
+  }
+}

@@ -35,7 +35,7 @@ class Command(BaseCommand):
                 raise CommandError(f'There is no user "{user}".')
         books = saved = skipped = 0
         for account in users:
-            rows = Book.kept(account).annotate(text=Cast('data', TextField())).filter(text__contains='"thumb": "data:')
+            rows = Book.kept(account).annotate(text=Cast('stored', TextField())).filter(text__contains='"thumb": "data:')
             for row in rows.order_by('pk'):
                 data = covers.without_thumbs(row.data)
                 if data is row.data:

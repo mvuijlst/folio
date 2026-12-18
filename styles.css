@@ -1648,3 +1648,6 @@ div.list-name { cursor: default; }
 .attention-actions .link-btn { color: var(--muted); }
 @media (max-width: 520px) { .attention-row { flex-wrap: wrap; } .attention-actions { width: 100%; padding-bottom: 10px; } .nav-row.attention-row .list-name small { white-space: normal; } }
 .attention-page > .sheet-note { margin-bottom: 10px; }
+
+/* The book's sentence on its page, above its reads (3.0): quieter than a review. */
+.review.synopsis .prose { color: var(--muted); }

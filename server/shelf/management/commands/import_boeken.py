@@ -99,7 +99,7 @@ def edition_uid(slug):
 
 def has_old_books(user):
     """Books stored in the shape from before editions (`manage.py to_works` upgrades them)."""
-    return any(not b.data.get('editions') for b in Book.kept(user).only('data'))
+    return any(not b.data.get('editions') for b in Book.kept(user).only('stored'))
 
 
 class Command(BaseCommand):

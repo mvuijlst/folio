@@ -7,10 +7,29 @@ the second when something is added, the third for a fix or a touch-up. Versions 
 minor number are folded into one entry. Folio was *Bookscan* until 1.4.
 
 **Old copies can't sync.** The server refuses a sync from an app older than the data it holds:
-from before 2.0 (editions) and from before 2.33.0 (the Trash, sync schema 3). Such a copy says
+from before 2.0 (editions), from before 2.33.0 (the Trash, sync schema 3) and from before 3.0 (reads, sync schema 4). Such a copy says
 so under Settings and updates itself the next time it is opened. See [server.md](server.md#updating).
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
+
+## 3.0.0 · 2026-12-18
+
+- **Reading records.** A book is now kept as its reads ([plan](plans/reading-records-plan.md)):
+  each time you meant to read it, are reading it, finished it or gave it up, with its edition,
+  the day it started and the day it ended, how far along it got, its page on the booklog and
+  its review; the book's sentence is apart from them. The server stores books so (migration
+  0007, which changes no book: every book on production comes back exactly as it was), and sync
+  carries them so (schema 4).
+- **A book's page lists its reads**, newest first: *Reading since 3 December*, *1 – 10 December
+  2026 · ★ 8*, *Did not finish*, each with its edition when there are several and its review; a
+  review begun while reading says so. The sentence stays at the top as a *Note*.
+- **When a read started is kept.** *Mark as read* and *Did not finish* keep the day the book went to
+  *Reading* with that read (until now it was forgotten). Past reads get theirs from the booklog's
+  git history (`manage.py fill_started`), from July 2026 on, when that history begins.
+- **A reread starts at the beginning**: *Start reading* clears how far an earlier read got
+  (*Undo* brings it back).
+- **Copies of the app from before 3.0 can't sync** until they update, as after 2.0: they say so
+  under Settings and update the next time they are opened.
 
 ## 2.58.0 · 2026-12-18
 

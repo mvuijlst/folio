@@ -3,9 +3,8 @@
     manage.py check_reads --user NAME [--show N]
 
 Stage 1 of docs/plans/reading-records-plan.md: each book becomes reads (works.to_reads) and
-then a book as kept now again (works.from_reads); a book that differs, but for what nothing
-depends on (a sentence without a post gets an id of its own, an empty reviews list goes), is
-named with how. Also counts the reads by state. It changes nothing. Run it before the cut-over.
+then a book as kept now again (works.from_reads); a book that doesn't come back exactly as it
+was is named. Also counts the reads by state. It changes nothing. Run it before the cut-over.
 """
 import json
 
@@ -30,10 +29,10 @@ class Command(BaseCommand):
         rows = Book.kept(account)   # the Trash too: its books keep their reads through the cut-over
         same, differ, states = 0, [], {}
         for row in rows:
-            v3 = works.to_reads(row.data)
+            v3 = works.as_reads(row.stored)   # as stored since stage 2; a book stored before, as it would be
             for read in v3['reads']:
                 states[read['state']] = states.get(read['state'], 0) + 1
-            if works.plain_reviews(works.from_reads(v3)) == works.plain_reviews(row.data):
+            if works.as_reads(works.as_kept(v3)) == v3 and ('reads' in row.stored or works.as_kept(v3) == row.stored):
                 same += 1
             else:
                 differ.append(row)

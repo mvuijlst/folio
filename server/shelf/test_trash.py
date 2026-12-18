@@ -38,7 +38,7 @@ class EveryReaderLeavesTheTrashOut(BooklogCase):
 
     def test_an_older_copy_of_the_app_is_told_to_update(self):
         self.client.force_login(self.user)
-        res = self.client.post('/api/sync', json.dumps({'schema': 2, 'since': None, 'changes': []}), content_type='application/json')
+        res = self.client.post('/api/sync', json.dumps({'schema': 3, 'since': None, 'changes': []}), content_type='application/json')
         self.assertEqual(res.status_code, 409)
 
 

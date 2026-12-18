@@ -32,6 +32,11 @@
         "format": "paper"
       }
     ],
+    "synopsisRef": {
+      "id": "r1",
+      "ed": "e1",
+      "at": 0
+    },
     "reads": [],
     "synopsis": "Een roman over de aarde als levend wezen."
   }

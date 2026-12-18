@@ -268,14 +268,16 @@ try {
   const [id] = await ids();
   const csrf = `decodeURIComponent(document.cookie.match(/csrftoken=([^;]+)/)[1])`;
   const onServer = () => b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ${csrf} },
-    body: JSON.stringify({ schema: 3, since: null, changes: [], lists: [], terms: [] }) }).then((r) => r.json())
-    .then((r) => r.changes.find((c) => c.id === ${JSON.stringify(id)}))`);
+    body: JSON.stringify({ schema: 4, since: null, changes: [], lists: [], terms: [] }) }).then((r) => r.json())
+    .then(async (r) => { const c = r.changes.find((x) => x.id === ${JSON.stringify(id)});
+      // Sync carries a book with its reads (schema 4); this test reads and changes it as the app keeps it.
+      return c && c.book ? { ...c, book: (await import('/works.js')).asKept(c.book) } : c; })`);
 
   /** B, a device of its own, changes the book on the server a little later than now: `change(book)` → what it changes. */
   const bChanges = async (change) => {
     const now = (await onServer()).book;
     await b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ${csrf} },
-      body: JSON.stringify({ schema: 3, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date(Date.now() + 5000).toISOString(),
+      body: JSON.stringify({ schema: 4, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date(Date.now() + 5000).toISOString(),
         deleted: false, book: ${JSON.stringify({ ...now, ...change(now) })} }], lists: [], terms: [] }) })
       .then((r) => { if (!r.ok) throw new Error('B could not save: ' + r.status); })`);
   };
@@ -332,7 +334,7 @@ try {
   // without a reload, the deletion must reach A's disk; reloaded, the book must stay gone.
   await b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json',
     'X-CSRFToken': decodeURIComponent(document.cookie.match(/csrftoken=([^;]+)/)[1]) },
-    body: JSON.stringify({ schema: 3, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date(Date.now() + 10000).toISOString(), deleted: true, book: null }], lists: [], terms: [] }) })
+    body: JSON.stringify({ schema: 4, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date(Date.now() + 10000).toISOString(), deleted: true, book: null }], lists: [], terms: [] }) })
     .then((r) => { if (!r.ok) throw new Error('B could not delete: ' + r.status); })`);
   await a.eval(`(() => {
     const del = IDBObjectStore.prototype.delete;

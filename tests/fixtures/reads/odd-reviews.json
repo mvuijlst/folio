@@ -1,0 +1,60 @@
+{
+  "about": "Reviews of other shapes: one with neither text nor rating, one from before editions with an edition of its own. Both come back as they were.",
+  "before": {
+    "id": "b11",
+    "title": "Cryptonomicon",
+    "lists": {
+      "read": {
+        "at": "2019-07-06T18:00:00.000Z"
+      }
+    },
+    "reviews": [
+      {
+        "id": "r1",
+        "date": "2003-09-11"
+      },
+      {
+        "id": "r2",
+        "date": "2019-07-06",
+        "rating": 8,
+        "text": "",
+        "edition": {
+          "format": "audiobook"
+        }
+      }
+    ]
+  },
+  "after": {
+    "id": "b11",
+    "title": "Cryptonomicon",
+    "lists": {},
+    "reads": [
+      {
+        "id": "r1",
+        "state": "finished",
+        "date": "2003-09-11",
+        "absent": [
+          "text",
+          "rating"
+        ]
+      },
+      {
+        "id": "r2",
+        "state": "finished",
+        "date": "2019-07-06",
+        "review": {
+          "text": "",
+          "rating": 8
+        },
+        "more": {
+          "edition": {
+            "format": "audiobook"
+          }
+        },
+        "listed": {
+          "at": "2019-07-06T18:00:00.000Z"
+        }
+      }
+    ]
+  }
+}

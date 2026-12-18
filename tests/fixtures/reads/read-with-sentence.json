@@ -43,6 +43,11 @@
         "format": "paper"
       }
     ],
+    "synopsisRef": {
+      "id": "r1",
+      "ed": "e1",
+      "at": 0
+    },
     "reads": [
       {
         "id": "r2",

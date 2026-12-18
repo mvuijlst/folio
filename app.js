@@ -18,7 +18,7 @@ import * as S from './site.js';
 import * as Sync from './sync.js';
 import { merge3 } from './merge.js';
 
-const APP_VERSION = '2.58.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.0.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -930,8 +930,15 @@ async function runSync({ loud = false } = {}) {
           list: () => lists,
           term: () => terms.map((term) => ({ ...term, value: term.value || T.valueOf(term) })),
         },
-        // 2: books with editions (works.js); 3: books in the Trash. A server that has them refuses copies of the app from before
-        send: (body) => api('sync', { schema: 3, ...body }),
+        // 2: books with editions (works.js); 3: books in the Trash; 4: books with their reads (3.0). A server that has them
+        // refuses copies of the app from before. The app keeps books as before (reviews and reading lists); on the way
+        // they are reads, both ways exactly (works.js toReads, fromReads).
+        send: async (body) => {
+          const out = { schema: 4, ...body, ...(Array.isArray(body.changes) && { changes: body.changes.map((c) => (c?.book ? { ...c, book: W.asReads(c.book) } : c)) }) };
+          const res = await api('sync', out);
+          if (Array.isArray(res?.changes)) res.changes = res.changes.map((c) => (c?.book ? { ...c, book: W.asKept(c.book) } : c));
+          return res;
+        },
         signedIn: () => !!sync.user,
         apply: { book: applyRemote, list: applyRemoteLists, term: applyRemoteTerms },
         answered: (res) => {
@@ -7002,8 +7009,11 @@ function openBooklogForm(book, back) {
 function bookActions(book, again) {
   const on = book.lists || {};
   const move = async (id, message, at) => {
-    const before = book.lists, main = book.main, said = { progressUnit: book.progressUnit, percentRead: book.percentRead };
-    book.lists = place({ ...book.lists }, id, at);
+    const before = book.lists, main = book.main, said = { progressUnit: book.progressUnit, percentRead: book.percentRead, pagesRead: book.pagesRead, durationLeft: book.durationLeft };
+    // A read begun starts at the beginning: how far an earlier read got is not this one's (3.0, progress per read).
+    if (id === 'reading') { delete book.pagesRead; delete book.durationLeft; delete book.percentRead; }
+    // Given up: the read keeps the day it started (endRead); any other move is a move between lists.
+    if (id === 'abandoned' && book.lists?.reading) endRead(book, id, null); else book.lists = place({ ...book.lists }, id, at);
     // The read begun is of the edition it was meant to be of.
     if (id === 'reading' && several(book)) book.main = W.mainEdition({ ...book, main }).id;
     await saveBook(book);
@@ -7050,7 +7060,7 @@ async function finishRead(book, again) {
   const before = structuredClone(book);
   written.date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   delete written.begun;   // finished
-  book.lists = place({ ...book.lists }, 'read');
+  endRead(book, 'read', written);
   settleRating(book);
   await saveBook(book);
   again();
@@ -7383,19 +7393,42 @@ function openBook(book, rows) {
   const multi = several(book);
   // With more than one read, or more than one edition, each read says which edition it was: its cover and a line about it.
   const shownEditions = multi || (book.reviews || []).filter((r) => r.date).length > 1;
-  const reviewEl = (review) => {
-    const e = shownEditions && W.editionOf(book, review.ed);
+  // The book as reads (3.0, works.js toReads): each time it was read or is being read, with its
+  // dates, edition and review; the book's sentence on its own. The review of a read is edited as
+  // the review it is kept as (book.reviews, by the read's id).
+  const asReads = W.toReads(book);
+  const reviewOf = (id) => (book.reviews || []).find((r) => r.id === id) || null;
+  const sentenceReview = book.reviews?.find((r) => r.id === (asReads.synopsisRef?.id ?? asReads.reads.find((x) => x.sentence)?.id)) || null;
+  const readText = (read) => {
+    const day = (d) => d && longDate(d);
+    const when = read.state === 'reading' ? (read.started ? t('Reading since {day}', { day: day(read.started) }) : t('Reading'))
+      : read.state === 'planned' ? t('To read')
+      : [read.started && read.date && read.started < read.date ? `${day(read.started)} – ${day(read.date)}` : day(read.date), read.state === 'abandoned' && t('Did not finish')].filter(Boolean).join(' · ') || t('Read');
+    return [when, read.review?.rating != null && `★ ${read.review.rating}`, read.review?.draft && t('review begun')].filter(Boolean).join(' · ');
+  };
+  const readEl = (read) => {
+    const review = reviewOf(read.id);
+    const e = shownEditions && W.editionOf(book, read.ed);
     const line = e && editionLine(e, multi ? book : undefined);
+    const text = read.review?.text;
     return h('article', { class: 'review' },
       h('div', { class: 'review-head' },
         e && (e.cover || e.thumb) && coverEl(look(book, e)),
         h('div', { class: 'review-what' },
-          h('span', { text: [review.date && longDate(review.date), review.rating != null && `★ ${review.rating}`, review.dnf && t('Did not finish')].filter(Boolean).join(' · ') || t('Note') }),
+          h('span', { text: readText(read) }),
           line && h('small', { text: line })),
-        !VISITING && h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Edit review'), onclick: () => openReviewForm(book, review, again) }, icon('pencil'))),
-      review.text && h('div', { class: 'prose' }, renderMarkdown(review.text)));
+        !VISITING && review && read.review && h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Edit review'), onclick: () => openReviewForm(book, review, again) }, icon('pencil'))),
+      text && h('div', { class: 'prose' }, renderMarkdown(text)));
   };
-  const reviews = sortedReviews(book);
+  const order = (x) => (x.state === 'reading' || x.state === 'planned' ? '9' : x.date ? `5${x.date}` : '1');
+  // A read meant only (To read, nothing written yet) is said by the book's lists already.
+  const shownReads = asReads.reads.filter((x) => !(x.state === 'planned' && !x.review)).sort((a, b) => (order(a) < order(b) ? 1 : order(a) > order(b) ? -1 : 0));
+  const synopsisEl = asReads.synopsis && h('article', { class: 'review synopsis' },
+    h('div', { class: 'review-head' },
+      // Called a note, as before 3.0: it may be the assistant's sentence or words of your own.
+      h('div', { class: 'review-what' }, h('span', { text: t('Note') })),
+      !VISITING && sentenceReview && h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Edit review'), onclick: () => openReviewForm(book, sentenceReview, again) }, icon('pencil'))),
+    h('div', { class: 'prose' }, renderMarkdown(asReads.synopsis)));
   // Who made it: the writers, then the others by what they did. With several editions, those on
   // every edition; a voice or a translator is named with their edition.
   const others = contributorsIn(multi ? peopleSplit(book).common : peopleOf(b));
@@ -7436,12 +7469,13 @@ function openBook(book, rows) {
         h('h3', { text: t('Editions') }),
         !VISITING && h('button', { class: 'link-btn', type: 'button', onclick: addEdition }, icon('plus'), t('Add another edition'))),
       editionsOf(book).map((e) => editionRow(book, e, again))),
-    (!VISITING || reviews.length > 0) && h('div', { class: 'sheet-section' },
+    (!VISITING || shownReads.length > 0 || synopsisEl) && h('div', { class: 'sheet-section reads' },
       h('div', { class: 'section-head' },
-        h('h3', { text: t('Reviews') }),
+        h('h3', { text: t('Reads') }),
         // A read that has only its date yet (marked as read, nothing said) is the one a review is for.
         !VISITING && h('button', { class: 'link-btn', type: 'button', onclick: () => openReviewForm(book, sortedReviews(book).find((r) => r.date && !r.text && r.rating == null) || null, again) }, icon('plus'), t('Add review'))),
-      reviews.length ? reviews.map(reviewEl) : h('p', { class: 'sheet-note', text: t('No reviews yet.') })),
+      synopsisEl,
+      shownReads.length ? shownReads.map(readEl) : !synopsisEl && h('p', { class: 'sheet-note', text: t('No reads yet.') })),
     VISITING ? keepForMyself(book)
       : h('button', { class: 'btn btn-outline btn-block page-edit', type: 'button', onclick: () => openBookForm({ book, back: again }) }, icon('pencil'), t('Edit details')),
     // Where its details came from (openSources); signed in, what the server kept of it before (openHistory).
@@ -7490,6 +7524,18 @@ function editionRow(book, e, again) {
 
 /** The book's undated review: one begun while reading (`begun`), or its sentence. Finishing the read completes it. */
 const inProgress = (book) => sortedReviews(book).find((r) => !r.date && !r.dnf) || null;
+/** The day the read being finished started: when the book went to Reading (3.0 keeps it with the read). */
+const startedDay = (book) => (typeof book.lists?.reading?.at === 'string' ? book.lists.reading.at.slice(0, 10) : '');
+/**
+ * The read ends on `id` (read, abandoned): the book goes there, and the day it started stays with the
+ * read, on its review when it has one, else on the list entry (works.js toReads reads both).
+ */
+function endRead(book, id, review) {
+  const started = startedDay(book);
+  book.lists = place({ ...book.lists }, id);
+  if (!started) return;
+  if (review) review.started = started; else book.lists[id] = { ...book.lists[id], started };
+}
 
 /** Write a review, or change one. `back` shows the book's page again. */
 /** `finish`: this review is of the read just finished; saving it also puts the book on Read. */
@@ -7558,7 +7604,7 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
     let target = review && reviews.find((r) => r.id === review.id);
     if (review && !target) reviews.push(target = { ...review });
     if (!target && !blank) reviews.push(target = { id: newId() });
-    if (finish) live.lists = place({ ...live.lists }, 'read');
+    if (finish) endRead(live, 'read', target);
     if (target) {
       Object.assign(target, data);
       // Saved undated while reading: a review begun, which Mark as read finishes as it is (finishRead).

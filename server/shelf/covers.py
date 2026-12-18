@@ -317,7 +317,7 @@ def adopt(user, limit=4):
 
     changed = {}
     # Narrowed in SQL to books whose text has such a cover somewhere; decided per edition here.
-    books = Book.shelf(user).annotate(text=Cast('data', TextField()))
+    books = Book.shelf(user).annotate(text=Cast('stored', TextField()))
 
     def save(fresh):
         # `modified` stays: nobody edited the book. Written only if the app didn't save it since
