@@ -1,0 +1,38 @@
+{
+  "about": "A book with only the assistant’s sentence and no status: the sentence is its synopsis, and there is no read.",
+  "before": {
+    "id": "b1",
+    "v": 2,
+    "title": "Kinderen van Moeder Aarde",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reviews": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "date": "",
+        "rating": null,
+        "text": "Een roman over de aarde als levend wezen."
+      }
+    ]
+  },
+  "after": {
+    "id": "b1",
+    "v": 2,
+    "title": "Kinderen van Moeder Aarde",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reads": [],
+    "synopsis": "Een roman over de aarde als levend wezen."
+  }
+}

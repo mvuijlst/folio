@@ -1,6 +1,6 @@
 # Reading records (3.0): a plan
 
-From the outside review of 2.52.2 (section 2). Status: **decided, 2026-12-18** (answers at the end); nothing built yet.
+From the outside review of 2.52.2 (section 2). Status: **decided, 2026-12-18** (answers at the end). Stage 1 built as 2.58.0.
 
 ## What is wrong now
 
@@ -62,6 +62,11 @@ book (work)
    Fisherman, a reread, a DNF, a begun review, a book with only a sentence, a to-read post with
    text, the Goodreads books with half stars. Tests that a whole production backup upgrades
    and flattens back to the same booklog posts. No behaviour changes.
+   *Built as 2.58.0: `toReads`/`fromReads`, `to_reads`/`from_reads`, tests/fixtures/reads/,
+   `manage.py check_reads`. On production's 4,012 books (2026-12-18) all come back the same.
+   Found on the way: no book has a `begun` or `dnf` review yet; 652 sentences (537 on books
+   without a status, 111 as the text of an open post); 45 read books without any review; one
+   book with two sentences (the combined Jommeke), whose second becomes an undated read.*
 2. **The server.** Sync stores v3; `publish.py` and the import (`boeken.py`) read and write
    reads directly: a post is a read. The history (2.54) and the merge (2.55) match reads by id,
    as they do reviews.
@@ -94,4 +99,9 @@ Each stage is its own release on a branch, and goes to `main` only after you say
 2. **No** private note: tags and list notes do that. (Dropped from the shape above.)
 3. **Yes**: progress belongs to the read; a reread starts at 0.
 4. **Yes**: a read records the day it started (`started`), as the booklog's reading post has it.
+   Past reads get theirs from the booklog's git history (his suggestion): the commit that put a
+   post on *Reading* (`Lezende: <title>`, `Herlezen …`, or the first commit whose front matter
+   says `status: reading`) is the day it started. The history begins on 2026-07-07 (33 *Lezende*
+   and 11 *Herlezen* commits in the local clone of 2026-11-20); reads before that stay without a
+   start day. Done at the cut-over, on the server's own clone, which is current.
 5. **Yes**: after the cut-over a 2.x copy can't sync until it updates.

@@ -12,6 +12,18 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.58.0 · 2026-12-18
+
+- **Reading records, stage 1 (nothing changes yet).** The first step to 3.0
+  ([plan](plans/reading-records-plan.md)): `toReads` and `fromReads` in works.js, and
+  `to_reads` / `from_reads` in works.py, turn a book's reviews and reading lists into reads
+  (planned, reading, finished, abandoned; each with its edition, dates, the day it started,
+  progress, its booklog post and an optional review, a draft while unfinished) and the book's
+  sentence into its `synopsis`, and back. Tested on fixtures of the cases that went wrong
+  before (a to-read post's text, a review begun while reading, a reread, a read without a
+  review, a book given up) and on a whole copy of production with `manage.py check_reads`:
+  every book comes back the same, and the app and the server agree on every read.
+
 ## 2.57.0 · 2026-12-18
 
 - **Needs attention.** Settings → *Needs attention* counts what could be better on the shelf, a

@@ -1,0 +1,61 @@
+{
+  "about": "On To read with a post on the booklog whose text is the sentence (Light from Uncommon Stars before it was read): a planned read holding the post, the text as synopsis.",
+  "before": {
+    "id": "b2",
+    "v": 2,
+    "title": "Light from Uncommon Stars",
+    "boeken": "light",
+    "lists": {
+      "to-read": {
+        "at": "2026-03-01T10:00:00.000Z"
+      }
+    },
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reviews": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "date": "",
+        "rating": null,
+        "text": "A violin teacher, a runaway and a donut shop run by aliens.",
+        "boeken": "light-from-uncommon-stars",
+        "url": "https://boeken.example/light/",
+        "sum": "abc"
+      }
+    ]
+  },
+  "after": {
+    "id": "b2",
+    "v": 2,
+    "title": "Light from Uncommon Stars",
+    "boeken": "light",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reads": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "state": "planned",
+        "date": "",
+        "boeken": "light-from-uncommon-stars",
+        "url": "https://boeken.example/light/",
+        "sum": "abc",
+        "sentence": true,
+        "listed": {
+          "at": "2026-03-01T10:00:00.000Z"
+        }
+      }
+    ],
+    "synopsis": "A violin teacher, a runaway and a donut shop run by aliens."
+  }
+}

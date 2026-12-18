@@ -1,0 +1,41 @@
+{
+  "about": "On Read with no review at all (45 such books in December 2026): one finished read without a date, giving no review back.",
+  "before": {
+    "id": "b6",
+    "v": 2,
+    "title": "Old paperback",
+    "lists": {
+      "read": {
+        "at": "2019-01-01T00:00:00.000Z"
+      }
+    },
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ]
+  },
+  "after": {
+    "id": "b6",
+    "v": 2,
+    "title": "Old paperback",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reads": [
+      {
+        "id": "b6-read",
+        "state": "finished",
+        "date": "",
+        "listed": {
+          "at": "2019-01-01T00:00:00.000Z"
+        }
+      }
+    ]
+  }
+}

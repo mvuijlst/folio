@@ -1,0 +1,50 @@
+{
+  "about": "Being read, with progress: the open read gets the progress and the day it went to Reading.",
+  "before": {
+    "id": "b3",
+    "v": 2,
+    "title": "The Fisherman",
+    "lists": {
+      "reading": {
+        "at": "2026-12-01T08:00:00.000Z"
+      }
+    },
+    "pagesRead": 120,
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "main": "e1",
+    "reviews": []
+  },
+  "after": {
+    "id": "b3",
+    "v": 2,
+    "title": "The Fisherman",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "main": "e1",
+    "reads": [
+      {
+        "id": "b3-open",
+        "ed": "e1",
+        "state": "reading",
+        "date": "",
+        "listed": {
+          "at": "2026-12-01T08:00:00.000Z"
+        },
+        "started": "2026-12-01",
+        "progress": {
+          "pagesRead": 120
+        }
+      }
+    ]
+  }
+}

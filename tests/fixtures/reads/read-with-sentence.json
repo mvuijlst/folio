@@ -1,0 +1,63 @@
+{
+  "about": "Read and reviewed, and the sentence kept from before: a finished read and the synopsis.",
+  "before": {
+    "id": "b8",
+    "v": 2,
+    "title": "Piranesi",
+    "lists": {
+      "read": {
+        "at": "2023-03-03T00:00:00.000Z"
+      }
+    },
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reviews": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "date": "",
+        "rating": null,
+        "text": "A house of endless halls."
+      },
+      {
+        "id": "r2",
+        "ed": "e1",
+        "date": "2023-03-02",
+        "rating": 9,
+        "text": "Wonderful."
+      }
+    ]
+  },
+  "after": {
+    "id": "b8",
+    "v": 2,
+    "title": "Piranesi",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reads": [
+      {
+        "id": "r2",
+        "ed": "e1",
+        "state": "finished",
+        "date": "2023-03-02",
+        "review": {
+          "text": "Wonderful.",
+          "rating": 9
+        },
+        "listed": {
+          "at": "2023-03-03T00:00:00.000Z"
+        }
+      }
+    ],
+    "synopsis": "A house of endless halls."
+  }
+}

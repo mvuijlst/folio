@@ -667,3 +667,113 @@ export function flatView(work, edition = mainEdition(work)) {
   if (edition?.have) out.have = edition.have;   // whether that copy is still here (app.js: haveOf)
   return out;
 }
+
+/* ───────────────────────── Reading records (3.0, stage 1) ─────────────────────────
+
+   docs/plans/reading-records-plan.md. Today a book's `reviews` stand for finished reads, given-up
+   ones, a review begun while reading, the book's one sentence and the text of a to-read or
+   reading post, and which read is open is said by the book's reading lists. In 3.0 a book has
+   `reads`, each with a `state` (planned, reading, finished, abandoned), its edition, dates,
+   progress, its post on the booklog and an optional `review` ({text, rating, draft}), and the
+   sentence is the book's `synopsis`. `toReads` gives that shape of a book as it is kept now,
+   `fromReads` the way back (for the booklog's import and publishing, old exports, old copies),
+   and fromReads(toReads(book)) is the book again: tested on tests/fixtures/reads/ and on whole
+   shelves (manage.py check_reads). Nothing uses them yet. works.py has the same. */
+export const READ_STATES = ['planned', 'reading', 'finished', 'abandoned'];
+const LIST_OF_STATE = { planned: 'to-read', reading: 'reading', finished: 'read', abandoned: 'abandoned' };
+const STATE_OF_LIST = { 'to-read': 'planned', reading: 'reading', read: 'finished', abandoned: 'abandoned' };
+// PROGRESS (above): what a book says of the read in progress; it belongs to that read.
+/** What a read has from its post on the booklog. */
+const POST = ['boeken', 'url', 'sum'];
+const textOf = (r) => String(r?.text ?? '');
+const hasWords = (r) => textOf(r).trim() !== '';
+
+/** A book as kept now → the same book with `reads` and `synopsis` (a new object; `book` is left as it is). */
+export function toReads(book) {
+  const out = clone(book);
+  const reviews = Array.isArray(out.reviews) ? out.reviews.filter(isObj) : [];
+  const lists = isObj(out.lists) ? out.lists : {};
+  const status = ['reading', 'to-read', 'read', 'abandoned'].find((id) => lists[id]);
+  const open = status === 'reading' || status === 'to-read';
+  const reads = [];
+  let synopsis = '', openRead = null;
+  const post = (r) => Object.fromEntries(POST.filter((k) => r[k] != null).map((k) => [k, r[k]]));
+  const opinion = (r, draft) => (hasWords(r) || r.rating != null ? { text: textOf(r), rating: r.rating ?? null, ...(draft && { draft: true }) } : null);
+  const make = (r, state, draft = false) => {
+    const read = { id: r.id, ...(r.ed != null && { ed: r.ed }), state, date: r.date || '', ...post(r), ...(r.local && { local: true }) };
+    const review = opinion(r, draft);
+    if (review) read.review = review;
+    return read;
+  };
+  for (const r of reviews) {
+    if (r.date) { reads.push(make(r, r.dnf ? 'abandoned' : 'finished')); continue; }
+    if (r.begun) {
+      // A review begun while reading: the open read's draft (the open read is this one).
+      if (open && !openRead) { openRead = make(r, STATE_OF_LIST[status], true); reads.push(openRead); } else reads.push(make(r, 'finished', true));
+      continue;
+    }
+    if (hasWords(r) && r.rating == null && !synopsis && !r.local) {
+      // The book's sentence. Its post, if it has one, is the open read's (a to-read or reading post).
+      synopsis = textOf(r);
+      if (POST.some((k) => r[k] != null) && open && !openRead) {
+        openRead = { ...make({ ...r, text: '', rating: null }, STATE_OF_LIST[status]), sentence: true };
+        reads.push(openRead);
+      }
+      continue;
+    }
+    // Words with a rating, or a second undated text: an opinion without a date.
+    reads.push(make(r, r.dnf ? 'abandoned' : 'finished'));
+  }
+  // The read the reading lists speak of: the open one, else the latest finished or given up.
+  if (open && !openRead) { openRead = { id: `${out.id}-open`, ...(out.main && { ed: out.main }), state: STATE_OF_LIST[status], date: '' }; reads.push(openRead); }
+  let current = openRead;
+  if (!current && status) {
+    const ended = reads.filter((r) => r.state === STATE_OF_LIST[status]);
+    current = ended.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).at(-1)
+      || (reads.push({ id: `${out.id}-${status}`, state: STATE_OF_LIST[status], date: '' }), reads.at(-1));
+  }
+  if (current) { current.listed = clone(lists[status]); delete lists[status]; }
+  // The day a read began: when it went to Reading (the booklog's reading post has it too).
+  if (openRead?.state === 'reading' && typeof openRead.listed?.at === 'string') openRead.started = openRead.listed.at.slice(0, 10);
+  if (openRead) {
+    const progress = Object.fromEntries(PROGRESS.filter((k) => out[k] != null).map((k) => [k, out[k]]));
+    if (Object.keys(progress).length) openRead.progress = progress;
+    for (const k of PROGRESS) delete out[k];
+  }
+  delete out.reviews;
+  out.reads = reads;
+  if (synopsis) out.synopsis = synopsis;
+  return out;
+}
+
+/** A book with `reads` and `synopsis` → as kept now: `reviews`, the reading lists, the progress. */
+export function fromReads(book) {
+  const out = clone(book);
+  const reads = Array.isArray(out.reads) ? out.reads.filter(isObj) : [];
+  const lists = isObj(out.lists) ? out.lists : (out.lists = {});
+  const reviews = [];
+  let synopsisSaid = false;
+  for (const read of reads) {
+    if (read.listed) lists[LIST_OF_STATE[read.state] || 'read'] = clone(read.listed);
+    if (read.progress) Object.assign(out, clone(read.progress));
+    const hasPost = POST.some((k) => read[k] != null);
+    // A read without a date, a review or a post (one only the lists said) was no review.
+    if (!read.date && !read.review && !hasPost && !read.local) continue;
+    const r = { id: read.id, ...(read.ed != null && { ed: read.ed }), date: read.date || '',
+      rating: read.review?.rating ?? null, text: read.review ? textOf(read.review) : '' };
+    if (read.sentence || (!read.review && !read.date && hasPost && (read.state === 'planned' || read.state === 'reading'))) {
+      r.text = out.synopsis || '';   // an open post's text is the book's sentence
+      synopsisSaid = true;
+    }
+    for (const k of POST) if (read[k] != null) r[k] = read[k];
+    if (read.state === 'abandoned') r.dnf = true;
+    if (read.review?.draft) r.begun = true;
+    if (read.local) r.local = true;
+    reviews.push(r);
+  }
+  if (out.synopsis && !synopsisSaid) reviews.push({ id: `${out.id}-sentence`, ...(out.main && { ed: out.main }), date: '', rating: null, text: out.synopsis });
+  delete out.reads;
+  delete out.synopsis;
+  if (reviews.length || Array.isArray(book.reviews)) out.reviews = reviews;
+  return out;
+}

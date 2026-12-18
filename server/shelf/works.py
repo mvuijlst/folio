@@ -369,3 +369,143 @@ def combine(survivor, absorbed, title='mine'):
     else:
         survivor.pop('apart', None)
     return survivor
+
+
+# ───────────────────────── Reading records (3.0, stage 1) ─────────────────────────
+#
+# docs/plans/reading-records-plan.md, and works.js toReads/fromReads, which these follow line by
+# line: a book's reviews and reading lists ↔ `reads` (each with a state, its edition, dates,
+# progress, its post and an optional review) and the book's `synopsis`. Nothing uses them yet;
+# manage.py check_reads runs a whole shelf there and back.
+
+READ_STATES = ('planned', 'reading', 'finished', 'abandoned')
+LIST_OF_STATE = {'planned': 'to-read', 'reading': 'reading', 'finished': 'read', 'abandoned': 'abandoned'}
+STATE_OF_LIST = {v: k for k, v in LIST_OF_STATE.items()}
+READ_POST = ('boeken', 'url', 'sum')
+
+
+def _text(r):
+    return '' if not isinstance(r, dict) or r.get('text') is None else str(r.get('text'))
+
+
+def to_reads(book):
+    """A book as kept now → a copy with `reads` and `synopsis` (works.js toReads)."""
+    out = copy.deepcopy(book)
+    reviews = [r for r in out.get('reviews') or [] if isinstance(r, dict)] if isinstance(out.get('reviews'), list) else []
+    lists = out['lists'] if isinstance(out.get('lists'), dict) else {}
+    status = next((s for s in ('reading', 'to-read', 'read', 'abandoned') if lists.get(s) not in (None, False, 0, '')), None)   # as JS reads it: {} is there
+    is_open_ = status in ('reading', 'to-read')
+    reads, synopsis, open_read = [], '', None
+
+    def post(r):
+        return {k: r[k] for k in READ_POST if r.get(k) is not None}
+
+    def make(r, state, draft=False):
+        read = {'id': r.get('id'), **({'ed': r['ed']} if r.get('ed') is not None else {}), 'state': state,
+                'date': r.get('date') or '', **post(r), **({'local': True} if r.get('local') else {})}
+        if _text(r).strip() or r.get('rating') is not None:
+            read['review'] = {'text': _text(r), 'rating': r.get('rating'), **({'draft': True} if draft else {})}
+        return read
+
+    for r in reviews:
+        if r.get('date'):
+            reads.append(make(r, 'abandoned' if r.get('dnf') else 'finished'))
+            continue
+        if r.get('begun'):
+            if is_open_ and open_read is None:
+                open_read = make(r, STATE_OF_LIST[status], True)
+                reads.append(open_read)
+            else:
+                reads.append(make(r, 'finished', True))
+            continue
+        if _text(r).strip() and r.get('rating') is None and not synopsis and not r.get('local'):
+            synopsis = _text(r)
+            if any(r.get(k) is not None for k in READ_POST) and is_open_ and open_read is None:
+                open_read = {**make({**r, 'text': '', 'rating': None}, STATE_OF_LIST[status]), 'sentence': True}
+                reads.append(open_read)
+            continue
+        reads.append(make(r, 'abandoned' if r.get('dnf') else 'finished'))
+
+    if is_open_ and open_read is None:
+        open_read = {'id': f"{out.get('id')}-open", **({'ed': out['main']} if out.get('main') else {}), 'state': STATE_OF_LIST[status], 'date': ''}
+        reads.append(open_read)
+    current = open_read
+    if current is None and status:
+        ended = sorted((r for r in reads if r['state'] == STATE_OF_LIST[status]), key=lambda r: r['date'])
+        if ended:
+            current = ended[-1]
+        else:
+            current = {'id': f"{out.get('id')}-{status}", 'state': STATE_OF_LIST[status], 'date': ''}
+            reads.append(current)
+    if current is not None:
+        current['listed'] = copy.deepcopy(lists[status])
+        del lists[status]
+    if open_read is not None and open_read['state'] == 'reading' and isinstance((open_read.get('listed') or {}).get('at'), str):
+        open_read['started'] = open_read['listed']['at'][:10]
+    if open_read is not None:
+        progress = {k: out[k] for k in PROGRESS if out.get(k) is not None}
+        if progress:
+            open_read['progress'] = progress
+        for k in PROGRESS:
+            out.pop(k, None)
+    out.pop('reviews', None)
+    out['reads'] = reads
+    if synopsis:
+        out['synopsis'] = synopsis
+    return out
+
+
+def plain_reviews(book):
+    """A book but for what the way back through reads may change, as nothing depends on it: the id
+    and edition of a sentence without a post (from_reads gives it its own), an empty reviews list."""
+    x = copy.deepcopy(book)
+    if isinstance(x.get('reviews'), list):
+        def sentence(r):
+            return (not r.get('date') and not r.get('boeken') and not r.get('begun') and not r.get('local')
+                    and r.get('rating') is None and str(r.get('text') or '').strip())
+        x['reviews'] = sorted(({**r, 'id': '(sentence)', 'ed': '(any)'} if sentence(r) else r for r in x['reviews']),
+                              key=lambda r: str(r.get('id')) + str(r.get('text')))
+        if not x['reviews']:
+            del x['reviews']
+    return x
+
+
+def from_reads(book):
+    """A book with `reads` and `synopsis` → as kept now (works.js fromReads)."""
+    out = copy.deepcopy(book)
+    reads = [r for r in out.get('reads') or [] if isinstance(r, dict)]
+    if not isinstance(out.get('lists'), dict):
+        out['lists'] = {}
+    lists = out['lists']
+    reviews, said = [], False
+    for read in reads:
+        if read.get('listed') is not None:
+            lists[LIST_OF_STATE.get(read.get('state'), 'read')] = copy.deepcopy(read['listed'])
+        if read.get('progress') is not None:
+            out.update(copy.deepcopy(read['progress']))
+        has_post = any(read.get(k) is not None for k in READ_POST)
+        if not read.get('date') and not read.get('review') and not has_post and not read.get('local'):
+            continue
+        review = read.get('review')
+        r = {'id': read.get('id'), **({'ed': read['ed']} if read.get('ed') is not None else {}), 'date': read.get('date') or '',
+             'rating': (review or {}).get('rating'), 'text': _text(review) if review else ''}
+        if read.get('sentence') or (not review and not read.get('date') and has_post and read.get('state') in ('planned', 'reading')):
+            r['text'] = out.get('synopsis') or ''
+            said = True
+        for k in READ_POST:
+            if read.get(k) is not None:
+                r[k] = read[k]
+        if read.get('state') == 'abandoned':
+            r['dnf'] = True
+        if (review or {}).get('draft'):
+            r['begun'] = True
+        if read.get('local'):
+            r['local'] = True
+        reviews.append(r)
+    if out.get('synopsis') and not said:
+        reviews.append({'id': f"{out.get('id')}-sentence", **({'ed': out['main']} if out.get('main') else {}), 'date': '', 'rating': None, 'text': out['synopsis']})
+    out.pop('reads', None)
+    out.pop('synopsis', None)
+    if reviews or isinstance(book.get('reviews'), list):
+        out['reviews'] = reviews
+    return out

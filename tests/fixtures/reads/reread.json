@@ -1,0 +1,92 @@
+{
+  "about": "Read twice: two finished reads, each with its own review; the reading list speaks of the later one.",
+  "before": {
+    "id": "b5",
+    "v": 2,
+    "title": "Dune",
+    "lists": {
+      "read": {
+        "at": "2024-05-02T09:00:00.000Z"
+      }
+    },
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      },
+      {
+        "id": "e2",
+        "format": "paper"
+      }
+    ],
+    "reviews": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "date": "1998-07-01",
+        "rating": 9,
+        "text": "First time.",
+        "boeken": "dune",
+        "url": "https://boeken.example/dune/",
+        "sum": "s1"
+      },
+      {
+        "id": "r2",
+        "ed": "e2",
+        "date": "2024-05-01",
+        "rating": 8,
+        "text": "",
+        "boeken": "dune-2",
+        "url": "https://boeken.example/dune-2/",
+        "sum": "s2"
+      }
+    ]
+  },
+  "after": {
+    "id": "b5",
+    "v": 2,
+    "title": "Dune",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      },
+      {
+        "id": "e2",
+        "format": "paper"
+      }
+    ],
+    "reads": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "state": "finished",
+        "date": "1998-07-01",
+        "boeken": "dune",
+        "url": "https://boeken.example/dune/",
+        "sum": "s1",
+        "review": {
+          "text": "First time.",
+          "rating": 9
+        }
+      },
+      {
+        "id": "r2",
+        "ed": "e2",
+        "state": "finished",
+        "date": "2024-05-01",
+        "boeken": "dune-2",
+        "url": "https://boeken.example/dune-2/",
+        "sum": "s2",
+        "review": {
+          "text": "",
+          "rating": 8
+        },
+        "listed": {
+          "at": "2024-05-02T09:00:00.000Z"
+        }
+      }
+    ]
+  }
+}

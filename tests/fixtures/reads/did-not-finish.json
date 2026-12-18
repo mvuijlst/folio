@@ -1,0 +1,56 @@
+{
+  "about": "Given up: an abandoned read, dated.",
+  "before": {
+    "id": "b7",
+    "v": 2,
+    "title": "Too long",
+    "lists": {
+      "abandoned": {
+        "at": "2025-02-01T00:00:00.000Z"
+      }
+    },
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reviews": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "date": "2025-02-01",
+        "rating": 4,
+        "text": "Stopped halfway.",
+        "dnf": true
+      }
+    ]
+  },
+  "after": {
+    "id": "b7",
+    "v": 2,
+    "title": "Too long",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reads": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "state": "abandoned",
+        "date": "2025-02-01",
+        "review": {
+          "text": "Stopped halfway.",
+          "rating": 4
+        },
+        "listed": {
+          "at": "2025-02-01T00:00:00.000Z"
+        }
+      }
+    ]
+  }
+}

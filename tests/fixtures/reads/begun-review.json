@@ -1,0 +1,58 @@
+{
+  "about": "A review begun while reading (Spread Me, The Fisherman): the open read’s draft review.",
+  "before": {
+    "id": "b4",
+    "v": 2,
+    "title": "Spread Me",
+    "lists": {
+      "reading": {
+        "at": "2026-12-10T08:00:00.000Z"
+      }
+    },
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reviews": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "date": "",
+        "rating": 8,
+        "text": "Lush and strange.",
+        "begun": true
+      }
+    ]
+  },
+  "after": {
+    "id": "b4",
+    "v": 2,
+    "title": "Spread Me",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reads": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "state": "reading",
+        "date": "",
+        "review": {
+          "text": "Lush and strange.",
+          "rating": 8,
+          "draft": true
+        },
+        "listed": {
+          "at": "2026-12-10T08:00:00.000Z"
+        },
+        "started": "2026-12-10"
+      }
+    ]
+  }
+}

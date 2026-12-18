@@ -397,6 +397,16 @@ is what `--apply FILE` stores. Nothing is published: the booklog doesn't have th
 fields. Wikidata's query service may be rate-limited; the command then waits as long as it is
 told to and tries again.
 
+## Reading records (3.0, stage 1)
+
+`manage.py check_reads --user NAME` runs every book of a shelf through the reading records of
+3.0 and back (`works.to_reads`, `works.from_reads`; see
+[plans/reading-records-plan.md](plans/reading-records-plan.md)) and says how many come back the
+same, which don't, and how many reads there are by state. It changes nothing. On a copy of
+production taken 2026-12-18 (4,012 books): all come back the same, with 1,524 finished reads, 121
+planned and 9 being read; the app's `toReads` gives the same reads for every book. Run it again
+before the cut-over.
+
 ## Covers inside books
 
 A cover of your own (a photo, a picture you chose) travels inside its edition as a small picture
