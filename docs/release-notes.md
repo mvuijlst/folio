@@ -12,6 +12,14 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.6.0 · 2026-12-18
+
+- **A journal of your reads, and a calendar of them** (ideas from the outside review of 3.0.1).
+  A fifth view, beside Statistics, of what the place shows: *Journal* lists what happened, newest
+  first and by month (started, finished with its rating, given up); *Calendar* draws a year of
+  reads from the day each started to the day it ended, overlapping ones one above the other. What
+  is not known is not drawn: a read that says only when it ended is a dot on that day, apart.
+
 ## 3.5.0 · 2026-12-18
 
 - **See your public library as a visitor would, before sharing it** (an idea from the outside

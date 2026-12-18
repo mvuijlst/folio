@@ -42,8 +42,9 @@ has not.
   book.
 - **Series.** Drawn book by book, with what you lack; one *Look up* asks Hardcover and Wikidata
   what the series has and puts the missing volumes on *To read*.
-- **Finding and changing.** Filters (a choice can also be left out), orders, four views (list,
-  covers, cards, statistics that follow the filters), searches saved under a name that keep
+- **Finding and changing.** Filters (a choice can also be left out), orders, five views (list,
+  covers, cards, statistics that follow the filters, and a journal of your reads in time, with a
+  calendar of reads side by side), searches saved under a name that keep
   themselves up to date, and editing many books at once. Each detail says where it came from,
   and what you correct by hand is never filled in again by a lookup; *Needs attention* gathers
   what could be better (covers, page counts, languages, categories, duplicates…) a kind at a time.

@@ -1651,3 +1651,48 @@ div.list-name { cursor: default; }
 
 /* The book's sentence on its page, above its reads (3.0): quieter than a review. */
 .review.synopsis .prose { color: var(--muted); }
+
+/* The journal (app.js journalOf): what happened by month, and a year of reads side by side. */
+.journal { padding: 6px 0 40px; }
+.journal-head { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 4px; }
+.journal-events { list-style: none; margin: 0; padding: 0; }
+.journal-event { display: grid; grid-template-columns: 2.2em 9.5em 1fr; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.journal-date { color: var(--faint); font-variant-numeric: tabular-nums; text-align: right; }
+.journal-what { color: var(--muted); font-size: .9rem; }
+.journal-event.finished .journal-what { color: var(--text); }
+.journal-book { text-align: left; min-width: 0; }
+.journal-book:hover .journal-title { color: var(--accent); }
+.journal-title { font-family: var(--serif); font-weight: 600; }
+.journal-book small { display: block; color: var(--muted); font-size: .84rem; }
+.journal-more { margin: 18px auto 0; display: block; }
+@media (max-width: 520px) {
+  .journal-event { grid-template-columns: 2em 1fr; }
+  .journal-book { grid-column: 2; }
+}
+.calendar { margin-top: 14px; }
+.cal-year { display: flex; align-items: center; gap: 6px; }
+.cal-year h2 { font-family: var(--serif); font-size: 1.4rem; min-width: 3.2em; text-align: center; }
+.cal-plot { margin-top: 12px; overflow-x: auto; }
+.cal-months, .cal-lanes { position: relative; min-width: 640px; }
+.cal-months { height: 22px; border-bottom: 1px solid var(--border); }
+.cal-month { position: absolute; top: 0; padding-left: 4px; border-left: 1px solid var(--border); height: 100%; font-size: .72rem; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+.cal-lanes { margin-top: 8px; }
+.cal-period { position: absolute; height: 18px; }
+.cal-period.known {
+  background: var(--series-1); border-radius: 4px;   /* as the bars in Statistics */
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 5px;
+  font-size: .72rem; font-weight: 600; line-height: 18px; color: #fff; text-align: left;
+}
+.cal-period.known span { pointer-events: none; }
+.cal-period.known.abandoned { background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
+.cal-period.open { background: linear-gradient(90deg, var(--series-1) 60%, transparent); }
+.cal-marks { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--border); box-sizing: content-box; }
+.cal-period.from-before { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.cal-period.goes-on { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.cal-period.mark { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); box-shadow: 0 0 0 2px var(--bg); }
+.cal-period:hover, .cal-period:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 1; }
+.cal-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; color: var(--muted); font-size: .84rem; }
+.cal-key-item { display: inline-flex; align-items: center; gap: 7px; }
+.cal-swatch { display: inline-block; width: 22px; height: 10px; border-radius: 3px; background: var(--series-1); }
+.cal-swatch.abandoned { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
+.cal-swatch.mark { width: 10px; border-radius: 50%; background: var(--faint); }

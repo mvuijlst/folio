@@ -17,8 +17,9 @@ import * as N from './national.js';
 import * as S from './site.js';
 import * as Sync from './sync.js';
 import { merge3 } from './merge.js';
+import * as J from './journal.js';
 
-const APP_VERSION = '3.5.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.6.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -440,7 +441,7 @@ const FIXED = new Map(STANDARD_LISTS.filter((l) => l.group === READING).map((l) 
 /** The user's lists, in their order. */
 let lists = [];
 /** What the library shows: one list, or every book when `list` is null. */
-const VIEWS = ['list', 'covers', 'cards', 'stats'];
+const VIEWS = ['list', 'covers', 'cards', 'stats', 'journal'];
 // Where you are (the scope): every book, a list (`list`), all series (`seriesIndex`), one
 // series (`series`, its name) or one person's books (`author`, the name). Within it, `filters`
 // narrow what is shown ({facet: [values]}, see facetsOf) and `sort` orders it ({key, dir};
@@ -3752,7 +3753,7 @@ function renderLibrary() {
   for (const button of $('viewSeg').children) button.setAttribute('aria-pressed', String(button.dataset.view === view.mode));
   renderNav();
   $('viewSeg').hidden = $('filterBtn').hidden = view.seriesIndex;
-  $('pickBtn').hidden = view.seriesIndex || view.mode === 'stats' || !!VISITING;
+  $('pickBtn').hidden = view.seriesIndex || view.mode === 'stats' || view.mode === 'journal' || !!VISITING;
   $('activeFilters').hidden = true;
   if (view.seriesIndex) { renderSeriesIndex(query); drawPicking(); return; }
 
@@ -3769,7 +3770,7 @@ function renderLibrary() {
   // 3. In order. A series has its own; anything else the one chosen for the place. Books
   //    without what is sorted by come last, whichever way the order runs.
   const sort = sortOf(), by = SORTS[sort.key];
-  $('sortBtn').hidden = !!view.series || view.mode === 'stats';
+  $('sortBtn').hidden = !!view.series || view.mode === 'stats' || view.mode === 'journal';
   $('sortName').textContent = by.name();
   let rowsInOrder;
   if (view.series) rowsInOrder = [...found].sort(bySeriesOrder);
@@ -3821,6 +3822,12 @@ function renderLibrary() {
   if (!view.series && !view.author && current && !isScope(current)) {
     // A list that is a filter elsewhere, opened by its address: say where you are.
     $('library').append(h('div', { class: 'series-head' }, h('h2', { text: listName(current) })));
+  }
+  if (view.mode === 'journal') {
+    $('library').append(found.length ? journalOf(found)
+      : h('p', { class: 'no-results', text: query || Object.keys(view.filters).length ? t('No books match that.') : t('No books here yet.') }));
+    drawPicking();
+    return;
   }
   if (view.mode === 'stats') {
     $('library').append(found.length ? statsOf(found, faces, facets)
@@ -4283,6 +4290,105 @@ function statsOf(rows, faces, facets) {
       has('language') ? { onPick: (key) => toggleFilter('language', key), pressed: pressed('language') } : {})),
     ratings.length > 1 && panel(t('Ratings'), null, barList(ratings.map(([key, value]) => ({ key, label: `★ ${key}`, value })),
       has('rating') ? { onPick: (key) => toggleFilter('rating', ratingBucket(key)), pressed: (key) => pressed('rating')(ratingBucket(key)) } : {})));
+}
+
+/* ───────────────────────── The journal: your reads in time ─────────────────────────
+
+   The fifth view (an idea from the outside review of 3.0.1), of the books the place shows with its
+   filters and search, as the statistics are. *Journal* lists what happened, newest first: a read
+   started, finished or given up, by month. *Calendar* draws a year of reads as periods side by side,
+   so reads that overlapped stand one above the other; a read that only says when it ended is a mark
+   on that day, never a span made up for it. journal.js works it out. */
+const journal = { form: store.get('journalForm', 'events'), kind: store.get('journalKind', 'all'), shown: 300, year: null };
+const EVENT_TEXT = () => ({ started: t('Started'), finished: t('Finished'), abandoned: t('Did not finish') });
+
+function journalOf(rows) {
+  const seg = (label, options, current, set) => h('div', { class: 'seg', role: 'group', 'aria-label': label },
+    options.map(([value, text]) => h('button', { type: 'button', 'aria-pressed': String(value === current), text, onclick: () => { set(value); renderLibrary(); } })));
+  const kinds = EVENT_TEXT();
+  return h('div', { class: 'journal' },
+    h('div', { class: 'journal-head' },
+      seg(t('Journal'), [['events', t('Journal')], ['calendar', t('Calendar')]], journal.form, (v) => { journal.form = v; store.set('journalForm', v); }),
+      journal.form === 'events' && seg(t('What happened'), [['all', t('Everything')], ...J.KINDS.map((k) => [k, kinds[k]])], journal.kind,
+        (v) => { journal.kind = v; journal.shown = 300; store.set('journalKind', v); })),
+    journal.form === 'calendar' ? readingCalendar(rows) : journalEvents(rows));
+}
+
+/** 'YYYY-MM' as "December 2026", 'YYYY' as itself. */
+const monthName = (key) => (key.length === 7
+  ? new Date(`${key}-15T12:00:00`).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })
+  : key);
+
+function journalEvents(rows) {
+  const all = J.eventsOf(rows).filter((e) => journal.kind === 'all' || e.kind === journal.kind);
+  if (!all.length) return h('p', { class: 'no-results', text: t('Nothing in the journal for these books yet: it fills as you start and finish books.') });
+  const kinds = EVENT_TEXT();
+  const groups = J.byMonth(all.slice(0, journal.shown)).map((g) => h('section', { class: 'journal-month' },
+    h('h2', { class: 'day', text: monthName(g.key) }),
+    h('ol', { class: 'journal-events' }, g.events.map((e) => h('li', { class: `journal-event ${e.kind}` },
+      h('span', { class: 'journal-date', text: e.day.length === 10 ? String(Number(e.day.slice(8))) : '' }),
+      h('span', { class: 'journal-what', text: [kinds[e.kind], e.rating != null && `★ ${e.rating}`].filter(Boolean).join(' · ') }),
+      h('button', { class: 'journal-book', type: 'button', onclick: () => openBook(e.book) },
+        h('span', { class: 'journal-title', text: displayTitle(e.book) }),
+        e.book.author && h('small', { text: authorsOf(e.book).join(', ') })))))));
+  return h('div', { class: 'journal-list' }, groups,
+    all.length > journal.shown && h('button', { class: 'btn btn-outline journal-more', type: 'button', text: t('Show {n} more', { n: Math.min(300, all.length - journal.shown) }),
+      onclick: () => { journal.shown += 300; renderLibrary(); } }));
+}
+
+function readingCalendar(rows) {
+  const periods = J.periodsOf(rows);
+  const years = J.yearsOf(periods);
+  if (!years.length) return h('p', { class: 'no-results', text: t('No reads with their days yet for these books.') });
+  const year = years.includes(journal.year) ? journal.year : years[0];
+  const at = years.indexOf(year);
+  const go = (y) => () => { journal.year = y; renderLibrary(); };
+  // Known periods on lanes; reads that say only when they ended in a strip of their own below, with
+  // room for their dots (six days is about a dot at the narrowest).
+  const { placed: spans, lanes } = J.lanesOf(periods.filter((p) => p.known), year);
+  const { placed: dots, lanes: dotLanes } = J.lanesOf(periods.filter((p) => !p.known), year, 6);
+  const start = Date.UTC(year, 0, 1), length = Date.UTC(year + 1, 0, 1) - start;
+  const pos = (day, after = 0) => Math.max(0, Math.min(100, ((Date.parse(`${day}T00:00:00Z`) + after * 86400000) - start) / length * 100));
+  const known = spans, marks = dots.length;
+  const most = J.mostAtOnce(known), long = J.longest(known);
+  const when = (p) => (p.known ? (p.open ? t('Reading since {day}', { day: longDate(p.from) }) : p.from === p.to ? longDate(p.to) : dayRange(p.from, p.to)) : longDate(p.to));
+  const LANE = 24, DOT = 14;
+  const bar = (p) => {
+    const left = pos(p.known ? p.from : p.to), right = pos(p.to, 1);
+    const days = p.known ? J.daysBetween(p.from, p.to) + 1 : 0;
+    const about = [displayTitle(p.book), when(p), p.known && t('{n} days', { n: days }), p.read.state === 'abandoned' && t('Did not finish'), !p.known && t('Started: not known')].filter(Boolean).join(' · ');
+    const cls = ['cal-period', p.known ? 'known' : 'mark', p.read.state === 'abandoned' && 'abandoned', p.open && 'open',
+      p.known && p.from < `${year}-01-01` && 'from-before', p.to > `${year}-12-31` && 'goes-on'].filter(Boolean).join(' ');
+    return h('button', {
+      class: cls, type: 'button', title: about, 'aria-label': about, onclick: () => openBook(p.book),
+      style: p.known ? `left:${left}%;width:max(calc(${right - left}% - 2px),6px);top:${p.lane * LANE}px` : `left:calc(${left}% - 5px);top:${p.lane * DOT}px`,
+    }, p.known && h('span', { text: displayTitle(p.book) }));
+  };
+  const months = Array.from({ length: 12 }, (_, m) => h('span', {
+    class: 'cal-month', style: `left:${pos(`${year}-${String(m + 1).padStart(2, '0')}-01`)}%`,
+    text: new Date(Date.UTC(year, m, 15)).toLocaleDateString(LOCALE, { month: 'short', timeZone: 'UTC' }),
+  }));
+  const facts = [
+    t('{n} with both days known', { n: plural(known.length, 'read') }),
+    most.n > 1 && t('at most {n} at once ({day})', { n: most.n, day: longDate(most.day) }),
+    long && t('longest: {title}, {n} days', { title: displayTitle(long.period.book), n: long.days }),
+  ].filter(Boolean).join(' · ');
+  const plot = h('div', { class: 'cal-plot' },
+    h('div', { class: 'cal-months' }, months),
+    lanes > 0 && h('div', { class: 'cal-lanes', style: `height:${lanes * LANE}px` }, spans.map(bar)),
+    marks > 0 && h('div', { class: 'cal-lanes cal-marks', style: `height:${dotLanes * DOT}px` }, dots.map(bar)));
+  requestAnimationFrame(() => { plot.scrollLeft = plot.scrollWidth; });   // narrow, it scrolls: the latest months first
+  return h('div', { class: 'calendar' },
+    h('div', { class: 'cal-year' },
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Year before'), disabled: at === years.length - 1, onclick: go(years[at + 1]) }, icon('back')),
+      h('h2', { text: String(year) }),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Year after'), disabled: at === 0, onclick: go(years[at - 1]) }, icon('forward'))),
+    h('p', { class: 'stat-note', text: facts }),
+    plot,
+    h('p', { class: 'cal-key' },
+      h('span', { class: 'cal-key-item' }, h('i', { class: 'cal-swatch known' }), t('Read, from the day it started to the day it ended')),
+      h('span', { class: 'cal-key-item' }, h('i', { class: 'cal-swatch known abandoned' }), t('Did not finish')),
+      marks > 0 && h('span', { class: 'cal-key-item' }, h('i', { class: 'cal-swatch mark' }), t('Ended that day; when it started is not known ({n})', { n: marks }))));
 }
 
 /**

@@ -248,10 +248,10 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
 
 ## Views, covers and reviews
 
-- **Four views** of every list, chosen with the buttons beside the search box: the *list*
+- **Five views** of every list, chosen with the buttons beside the search box: the *list*
   (as it always was), *covers* (a shelf of covers with their ratings, grouped by year),
-  *cards* (larger cover, details, lists and the start of the latest review, grouped by month)
-  and *statistics*.
+  *cards* (larger cover, details, lists and the start of the latest review, grouped by month),
+  *statistics* and the *journal*.
 - **Statistics** count what the place shows with its filters and search on, so an author's
   books, *Read* in Dutch or one year each get their own: how many books and reads, pages read,
   hours listened, writers and the average rating; reads per year by format, in books or in
@@ -266,6 +266,15 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   go; a span of years is chosen with the filter's slider). A read counts in the year it is dated, of the edition it was of: with a filter
   on copies (format, language) only reads of an edition that passes it count, and with a span
   of years only the reads within it. Reads given up are counted apart and are in no chart.
+- **The journal** (the calendar button) tells your reads in time, of what the place shows with
+  its filters and search, as the statistics do. *Journal* lists what happened, newest first and
+  by month: a book started, finished (with its rating) or given up, each opening its book;
+  *Everything* or only one of the three. *Calendar* draws a year of reads as bars from the day
+  each started to the day it ended, so reads that overlapped stand one above the other, with
+  how many ran at once at most and the longest. A read that only says when it ended is a dot
+  on that day in a row of its own, never a span made up for it; one still going (on *Reading*)
+  fades out at today and is left out of the counts. A read that says only a year or a month is
+  in the journal under it, but not in the calendar.
 - **Your year in books.** Statistics narrowed to one year (the *Year read* filter on a single year)
   begin with **Your 2025** (*Jouw 2025*): that year as a deck of cards, full screen, of your whole
   shelf whatever the place. It opens on the year (books, comics apart, pages, hours, the writer
