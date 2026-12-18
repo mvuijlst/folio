@@ -18,8 +18,9 @@ import * as S from './site.js';
 import * as Sync from './sync.js';
 import { merge3 } from './merge.js';
 import * as J from './journal.js';
+import * as R from './reading.js';
 
-const APP_VERSION = '3.6.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.6.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -4300,7 +4301,7 @@ function statsOf(rows, faces, facets) {
    so reads that overlapped stand one above the other; a read that only says when it ended is a mark
    on that day, never a span made up for it. journal.js works it out. */
 const journal = { form: store.get('journalForm', 'events'), kind: store.get('journalKind', 'all'), shown: 300, year: null };
-const EVENT_TEXT = () => ({ started: t('Started'), finished: t('Finished'), abandoned: t('Did not finish') });
+const EVENT_TEXT = () => ({ started: t('Started'), finished: t('Finished it'), abandoned: t('Did not finish') });
 
 function journalOf(rows) {
   const seg = (label, options, current, set) => h('div', { class: 'seg', role: 'group', 'aria-label': label },
@@ -6309,15 +6310,11 @@ function renderMarkdown(source) {
 // read ("2026-11-14") and may be empty; `rating` is 0–10 or null; `text` is Markdown. The
 // book's own `rating`, shown in lists, is that of the latest review that gives one.
 
-/** Newest read first; reviews without a reading date after those. */
-function sortedReviews(book) {
-  return [...(book.reviews || [])].sort((a, b) => (!a.date - !b.date) || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-}
-
-function settleRating(book) {
-  const rated = sortedReviews(book).find((r) => r.rating != null);
-  if (rated) book.rating = rated.rating; else delete book.rating;
-}
+// What happens to a read (start, progress, begin its review, finish, give up, change it, read again)
+// is reading.js: each operation on one read, found by its id. These are its names here.
+const { sortedReviews, settleRating } = R;
+/** The reading lists, of which a book is on one at most (the fixed ones, and any put in their group). */
+const readingGroup = () => [...new Set([...W.STATUS, ...lists.filter((l) => l.group === READING).map((l) => l.id)])];
 
 const longDate = (day) => new Date(`${day}T12:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
 /** Two days as one span, saying only what differs: "16–17 December 2026", "16 November – 2 December 2026". */
@@ -7123,21 +7120,13 @@ function openBooklogForm(book, back) {
 function bookActions(book, again) {
   const on = book.lists || {};
   const move = async (id, message, at) => {
-    const before = book.lists, main = book.main, said = { progressUnit: book.progressUnit, percentRead: book.percentRead, pagesRead: book.pagesRead, durationLeft: book.durationLeft };
+    const before = book.lists, { main } = book, said = { progressUnit: book.progressUnit, percentRead: book.percentRead, pagesRead: book.pagesRead, durationLeft: book.durationLeft };
     const reviews = structuredClone(book.reviews), rating = book.rating;
-    // A read begun starts at the beginning: how far an earlier read got is not this one's (3.0, progress per read).
-    if (id === 'reading') { delete book.pagesRead; delete book.durationLeft; delete book.percentRead; }
-    if (id === 'abandoned' && book.lists?.reading) {
-      // Given up: the read keeps the day it started (endRead). A review begun while reading is this
-      // read's, given up today, as Mark as read finishes one (finishRead): one read, not a finished
-      // one besides it (review of 3.0.1).
-      const written = (book.reviews || []).find((r) => r.begun && !r.date);
-      if (written) { written.date = W.localDay(); written.dnf = true; delete written.begun; }
-      endRead(book, id, written || null);
-      settleRating(book);
-    } else book.lists = place({ ...book.lists }, id, at);
-    // The read begun is of the edition it was meant to be of.
-    if (id === 'reading' && several(book)) book.main = W.mainEdition({ ...book, main }).id;
+    // A read begun starts at the beginning, of the edition it was meant to be of; one given up takes
+    // the review begun for it along, one read (reading.js).
+    if (id === 'reading') R.startReading(book, { at, group: readingGroup() });
+    else if (id === 'abandoned') R.abandonReading(book, { group: readingGroup() });
+    else book.lists = place({ ...book.lists }, id, at);
     await saveBook(book);
     again();
     toast(message, {
@@ -7182,10 +7171,7 @@ async function finishRead(book, again) {
   const written = inProgress(book);
   if (!written?.begun) { openReviewForm(book, written, again, { finish: true }); return; }
   const before = structuredClone(book);
-  written.date = W.localDay();
-  delete written.begun;   // finished
-  endRead(book, 'read', written);
-  settleRating(book);
+  R.finishReading(book, { review: written.id, group: readingGroup() });
   await saveBook(book);
   again();
   toast(t('Marked as read'), { action: t('Undo'), onAction: async () => { await putBack(book, before); if (sheet.isOpen) again(); } });
@@ -7367,24 +7353,19 @@ function progressBox(book, again) {
       if (unit === 'percent') {
         const p = shareOf();
         if (!(p >= 0 && p <= 100)) return fail(share, t('Give a percentage from 0 to 100.'));
-        book.progressUnit = 'percent';
-        book.percentRead = p;
-        if (total && audio) book.durationLeft = spanOf(total - doneAt(p, total));
-        else if (total) book.pagesRead = doneAt(p, total);
+        R.updateProgress(book, { percent: p, left: total && audio ? spanOf(total - doneAt(p, total)) : null, pages: total && !audio ? doneAt(p, total) : null });
       } else {
         if (audio) {
           const left = minutesOf(amount.value);
           if (left == null) return fail(amount, t('Give the time left like 3u 12m.'));
           if (total && left > total) return fail(amount, t('That is more than the whole book ({n}).', { n: reading.duration }));
-          book.durationLeft = spanOf(left);
+          R.updateProgress(book, { left: spanOf(left) });
         } else {
           const page = pageOf();
           if (!(page >= 0)) return fail(amount, t('Which page are you on?'));
           if (total && page > total) return fail(amount, t('That is past the last page ({n}).', { n: total }));
-          book.pagesRead = page;
+          R.updateProgress(book, { pages: page });
         }
-        delete book.progressUnit;
-        delete book.percentRead;
       }
       await saveBook(book);
       toast(t('Progress saved'));
@@ -7650,33 +7631,14 @@ function editionRow(book, e, again) {
 }
 
 /** The book's undated review: one begun while reading (`begun`), or its sentence. Finishing the read completes it. */
-const inProgress = (book) => sortedReviews(book).find((r) => !r.date && !r.dnf) || null;
+const inProgress = R.undated;
 /**
  * The review Add review is for. While a book is being read (again), the read going on: the review
  * begun for it, else a new one, never an earlier read (review of 3.0.1: a reread's review went to the
  * read of 2023, and would have been published to that post). Otherwise the latest read that has
  * only its date (marked as read, nothing said), else a new one. Each earlier read has its own.
  */
-function reviewTarget(book) {
-  if (book.lists?.reading) return (book.reviews || []).find((r) => r.begun) || null;
-  return sortedReviews(book).find((r) => r.date && !r.text && r.rating == null) || null;
-}
-/** The day the read being finished started: when the book went to Reading (3.0 keeps it with the read). */
-// The day the read began: as said when it began, else (begun before 3.2) the day of its time here.
-const startedDay = (book) => {
-  const entry = book.lists?.reading;
-  return typeof entry?.started === 'string' && entry.started ? entry.started : typeof entry?.at === 'string' ? W.localDay(entry.at) : '';
-};
-/**
- * The read ends on `id` (read, abandoned): the book goes there, and the day it started stays with the
- * read, on its review when it has one, else on the list entry (works.js toReads reads both).
- */
-function endRead(book, id, review) {
-  const started = startedDay(book);
-  book.lists = place({ ...book.lists }, id);
-  if (!started) return;
-  if (review) review.started = started; else book.lists[id] = { ...book.lists[id], started };
-}
+const reviewTarget = R.reviewTarget;
 
 /** Write a review, or change one. `back` shows the book's page again. */
 /** `finish`: this review is of the read just finished; saving it also puts the book on Read. */
@@ -7741,17 +7703,12 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
     // The review is written into the book as the shelf has it now, found by its id: never into a
     // copy this form was handed earlier that the shelf no longer holds.
     const live = books.find((b) => b.id === book.id) || book;
-    const reviews = (live.reviews ||= []);
-    let target = review && reviews.find((r) => r.id === review.id);
-    if (review && !target) reviews.push(target = { ...review });
-    if (!target && !blank) reviews.push(target = { id: newId() });
-    if (finish) endRead(live, 'read', target);
-    if (target) {
-      Object.assign(target, data);
-      // Saved undated while reading: a review begun, which Mark as read finishes as it is (finishRead).
-      if (midway && !data.date) target.begun = true; else delete target.begun;
-    }
-    settleRating(live);
+    // One gone from the shelf meanwhile (deleted on another device) comes back as it was, then changed.
+    if (review && !R.reviewById(live, review.id)) (live.reviews ||= []).push({ ...review });
+    const id = review?.id || (blank ? null : newId());
+    // Saved undated while reading: the review begun for this read, which Mark as read finishes as it is.
+    const target = id ? R.editReading(live, id, data, { midway }) : null;
+    if (finish) R.finishReading(live, { review: target?.id ?? null, day: data.date, group: readingGroup() });
     await saveBook(live);
     // Read back from the shelf: only once text, date and rating are there as typed is the draft let go
     // (the edition may be settled to another one of the same book, works.js).

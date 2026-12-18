@@ -12,6 +12,16 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.6.1 · 2026-12-18
+
+- **What happens to a read is one module of its own** (`reading.js`; section 7 of the outside
+  review of 3.0.1). Starting a book (or reading it again), saying how far you got, beginning its
+  review, finishing it, giving it up and changing a read are each one operation on one read, found
+  by its id, which leaves the others as they were; the book page, *Mark as read*, *Did not finish*,
+  the progress form and the review form call them. Nothing works differently: tested on their own,
+  with the reread and Did-not-finish cases of that review, and in the app.
+- In Dutch the journal said a finished book was *Afgelopen* (as a series is); it says *Uitgelezen*.
+
 ## 3.6.0 · 2026-12-18
 
 - **A journal of your reads, and a calendar of them** (ideas from the outside review of 3.0.1).

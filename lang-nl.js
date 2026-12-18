@@ -606,8 +606,6 @@ export default {
   'What happened': 'Wat er gebeurde',
   'Everything': 'Alles',
   'Started': 'Begonnen',
-  'Finished': 'Uitgelezen',
-  'Show {n} more': 'Toon er nog {n}',
   'Nothing in the journal for these books yet: it fills as you start and finish books.': 'Nog niets in het dagboek voor deze boeken: het vult zich als je boeken begint en uitleest.',
   'No reads with their days yet for these books.': 'Nog geen lezingen met hun dagen voor deze boeken.',
   'Year before': 'Jaar ervoor',
