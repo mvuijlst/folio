@@ -259,7 +259,9 @@ Every write that changes a book's `data` keeps the copy it replaced in `BookVers
 in the database (migration 0006) does it, so it holds whoever writes, a sync, a job, publishing,
 an `.update()`, a hand-run SQL fix. The same trigger keeps a book's last 20 copies and every copy
 of the last 30 days, and drops the rest. `/api/history` gives the app a book's copies (signed in,
-your own books only), and the app brings one back as an ordinary change. A table rebuilt by a
+your own books only), and the app brings one back as an ordinary change. Asked with `at`, it
+gives the copy whose `modified` was that (the first of them): the copy a device started from,
+against which the app puts two devices' changes together. A table rebuilt by a
 later migration on SQLite loses its triggers: `HistoryTests` in shelf/tests.py fails then, and the
 migration must create the trigger again.
 

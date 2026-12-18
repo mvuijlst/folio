@@ -16,8 +16,9 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 import * as Sync from './sync.js';
+import { merge3 } from './merge.js';
 
-const APP_VERSION = '2.54.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.55.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -292,6 +293,7 @@ async function saveBooks(changed) {
   let unwanted = 0;
   for (const book of changed) {
     if (settle(book)) unwanted += 1;
+    noteBase(book);
     book.modified = now;
     sync.dirty[book.id] = now;
     markGone('book', book.id, false);
@@ -786,6 +788,9 @@ const sync = {
   // {book, list, term}: ids deleted here, until the server knows. Only these go as deletions: a waiting
   // record that just isn't there (storage couldn't read it) is not sent (sync.js).
   gone: { book: {}, list: {}, term: {}, ...store.get('syncGone', {}) },
+  // Book id → the `modified` of the server's copy a waiting change started from: what two devices'
+  // changes are put together against when the other one's wins (mergeAside, merge.js).
+  bases: store.get('syncBases', {}),
   dirtyLists: store.get('syncDirtyLists', {}),
   termsCursor: store.get('syncTermsCursor', null),
   dirtyTerms: store.get('syncDirtyTerms', {}),
@@ -815,6 +820,7 @@ function saveSyncState() {
   store.set('syncLast', sync.last);
   store.set('syncDrops', sync.drops);
   store.set('syncGone', sync.gone);
+  store.set('syncBases', sync.bases);
   store.set('syncRefused', sync.refused);
   store.set('syncQuiet', sync.quiet);
 }
@@ -830,11 +836,19 @@ const waitingChanges = () => Object.keys(sync.dirty).length + Object.keys(sync.d
 function touch(id, book) {
   if (VISITING) throw readOnly();
   const now = new Date().toISOString();
+  noteBase(book);
   if (book) book.modified = now;
   sync.dirty[id] = now;
   store.set('syncDirty', sync.dirty);
   markGone('book', id, !book);
   scheduleSync();
+}
+
+/** The first change to a book since the server last had it: remember which copy it started from. */
+function noteBase(book) {
+  if (!book?.modified || book.id in sync.dirty || sync.bases[book.id] === book.modified) return;
+  sync.bases[book.id] = book.modified;
+  store.set('syncBases', sync.bases);
 }
 
 /** Says that a record was deleted here (or, `false`, that it is here again): only that is sent as a deletion. */
@@ -935,6 +949,8 @@ async function runSync({ loud = false } = {}) {
           for (const [kind, dirty] of [['book', sync.dirty], ['list', sync.dirtyLists], ['term', sync.dirtyTerms]]) {
             for (const id of Object.keys(sync.quiet[kind] || {})) if (dirty[id] !== sync.quiet[kind][id]) delete sync.quiet[kind][id];
           }
+          // A change the server has stops having a base; the next one starts from the copy it kept.
+          for (const id of Object.keys(sync.bases)) if (!(id in sync.dirty)) delete sync.bases[id];
           sync.last = new Date().toISOString();
           sync.error = '';
           saveSyncState();
@@ -942,8 +958,15 @@ async function runSync({ loud = false } = {}) {
         },
       });
       if (!sync.user) return;   // signed out meanwhile
-      const aside = sync.newlyAside.splice(0);
+      const merged = [], aside = [];
+      for (const entry of sync.newlyAside.splice(0)) ((await mergeAside(entry)) ? merged : aside).push(entry);
       const refused = refusedCount();
+      if (merged.length) {
+        const one = merged.length === 1 && books.find((b) => b.id === merged[0].id);
+        toast(one ? t('{title} was changed here and on another device: both changes are kept.', { title: asideName(merged[0]) })
+          : t('{n} were changed here and on another device: both changes are kept.', { n: plural(merged.length, 'book') }),
+        { ...(one && { action: t('Show'), onAction: () => openBook(one) }), ms: 6000 });
+      }
       if (aside.length) {
         const one = aside.length === 1 && aside[0].kind === 'book' && books.find((b) => b.id === aside[0].id);
         toast(aside.length === 1
@@ -1095,10 +1118,66 @@ const sameAsMade = (a, b) => JSON.stringify(asYouMadeIt(a)) === JSON.stringify(a
  */
 function keepAside(kind, local, c) {
   if (!c.deleted && sameAsMade(local, c[kind])) return;
-  const entry = { kind, id: c.id, at: new Date().toISOString(), theirs: c.modified, deleted: !!c.deleted, mine: structuredClone(local) };
+  const entry = { kind, id: c.id, at: new Date().toISOString(), theirs: c.modified, deleted: !!c.deleted, mine: structuredClone(local),
+    ...(kind === 'book' && sync.bases[c.id] && { base: sync.bases[c.id] }) };
   sync.aside = [...sync.aside.filter((x) => !(x.kind === kind && x.id === c.id && sameAsMade(x.mine, local))), entry];
   store.set('syncAside', sync.aside);
   sync.newlyAside.push(entry);
+}
+
+/** The lists that are either-or, each as its ids: the reading status, and every group of the user's. */
+function listGroups() {
+  const groups = new Map();
+  for (const l of lists) if (l.group) groups.set(l.group, [...(groups.get(l.group) || []), l.id]);
+  return [...groups.values()];
+}
+
+/**
+ * A book changed here and, later, on another device: the two put together (merge.js) against the
+ * copy both started from, which the server still has (`entry.base`, api/history). `prefer`: whose
+ * change holds where both changed the same thing. Without conflicts after a sync (`prefer`
+ * 'theirs'), it is done and the copy aside goes. → true when the book holds both now.
+ */
+async function mergeAside(entry, prefer = 'theirs') {
+  if (entry.kind !== 'book' || entry.deleted || !entry.base) return false;
+  const book = books.find((b) => b.id === entry.id) || trash.find((b) => b.id === entry.id);
+  if (!book) return false;
+  let base;
+  try { base = (await api('history', { id: entry.id, at: entry.base })).book; } catch { return false; }
+  if (!base) { entry.unmerged = true; return false; }
+  const { book: both, conflicts } = merge3(W.upgrade(base, statusIds()), entry.mine, book, { prefer, groups: listGroups() });
+  if (conflicts.length && prefer === 'theirs') {
+    // Both changed the same thing: you choose (Use mine keeps the rest of theirs too).
+    entry.conflicts = conflicts;
+    store.set('syncAside', sync.aside);
+    if (bookPageOpen() && openedBook === book) openBook(book);   // saying what both changed
+    return false;
+  }
+  settleRating(both);
+  for (const key of Object.keys(book)) delete book[key];
+  Object.assign(book, both);
+  // On the shelf or in the Trash, as the two together say.
+  books = books.filter((b) => b !== book);
+  trash = trash.filter((b) => b !== book);
+  (book.trashed ? trash : books).push(book);
+  sortBooks();
+  await saveBook(book);
+  await beat(entry, book, sync.dirty, 'syncDirty', DB);
+  dropAside(entry);
+  // Its open page shows the two together (a form open on it stays).
+  if (bookPageOpen() && openedBook === book) openBook(book);
+  return true;
+}
+
+/** Where two devices changed the same thing (merge.js paths), in a few words. */
+function conflictWords(paths) {
+  const words = paths.map((path) => {
+    const [top, , field] = path.split('.');
+    if (top === 'reviews') return { rating: t('rating'), date: t('reading date') }[field] || t('review');
+    return { lists: t('reading status or lists'), editions: t('editions'), title: t('title or writers'), author: t('title or writers'),
+      categories: t('categories or tags'), tags: t('categories or tags') }[top] || t('other details');
+  });
+  return [...new Set(words)].join(', ');
 }
 
 /** What a kept-aside copy is, by name. */
@@ -1229,13 +1308,17 @@ async function beat(entry, record, dirty, key, db) {
 /** The copy kept aside becomes the record again, as a change made now (so it wins), with Undo. */
 async function useMine(entry, again) {
   const copy = structuredClone(entry.mine);
-  dropAside(entry);
   if (entry.kind === 'book') {
     const book = books.find((b) => b.id === entry.id) || trash.find((b) => b.id === entry.id);
     const before = book && structuredClone(book);
-    if (book) await putBack(book, copy); else await restoreBook(copy);
-    await beat(entry, book || copy, sync.dirty, 'syncDirty', DB);
-    toast(t('Your version is back'), {
+    // With the copy both started from: yours where both changed something, the rest of theirs kept.
+    const both = book && await mergeAside(entry, 'mine');
+    if (!both) {
+      dropAside(entry);
+      if (book) await putBack(book, copy); else await restoreBook(copy);
+      await beat(entry, book || copy, sync.dirty, 'syncDirty', DB);
+    }
+    toast(both ? t('Your changes are back, with the other device’s') : t('Your version is back'), {
       action: t('Undo'),
       onAction: async () => {
         const now = books.find((b) => b.id === entry.id) || trash.find((b) => b.id === entry.id);
@@ -1275,7 +1358,9 @@ const asideRow = (entry, again, name) => h('li', { class: 'aside-row' },
   h('p', { class: 'sheet-note' },
     name && h('strong', { text: asideName(entry) }), name && ' — ',
     t('changed here {when}, then on another device later', { when: agoText(entry.mine.modified || entry.at) }),
-    asideWhat(entry) && h('small', { text: ` (${t('yours differs in: {what}', { what: asideWhat(entry) })})` })),
+    entry.conflicts?.length
+      ? h('small', { text: ` (${t('both changed: {what}; the rest of both is kept either way', { what: conflictWords(entry.conflicts) })})` })
+      : asideWhat(entry) && h('small', { text: ` (${t('yours differs in: {what}', { what: asideWhat(entry) })})` })),
   h('div', { class: 'btn-row' },
     h('button', { class: 'btn btn-outline', type: 'button', text: t('Use mine'), onclick: () => useMine(entry, again) }),
     h('button', { class: 'btn btn-quiet', type: 'button', text: t('Keep the newer one'), onclick: () => keepTheirs(entry, again) })));

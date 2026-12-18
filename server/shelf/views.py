@@ -678,7 +678,13 @@ def history(request):
     "modified", "changed", "by", "deleted", "book"}]}. `at` is when the copy was replaced; `by` says
     who made the copy: "device" (its `modified` is newer than the copy before it), "server" (a job
     of the server's own: publishing, the booklog import, covers), or null for the oldest kept. A copy the same as the one after
-    it (the same data written again in another order) is left out."""
+    it (the same data written again in another order) is left out.
+
+    {"id", "at"} → {"book"}: instead, the book as it was when its `modified` was `at` (the copy a
+    device started from before it changed it: the base of putting two devices' changes together,
+    app.js mergeAside), or null when the server no longer has it. Of several copies with that
+    `modified` (a job of the server's changed it since), the first: what a job added then counts
+    as the other side's change, and is kept."""
     if not request.user.is_authenticated:
         return error('Not signed in', 401)
     data = body(request)
@@ -686,6 +692,15 @@ def history(request):
     if not isinstance(uid, str) or not uid:
         return error('Bad request')
     row = Book.objects.filter(user=request.user, uid=uid).first()
+    if 'at' in data:
+        at = parse_datetime(data['at']) if isinstance(data['at'], str) else None
+        if at is None:
+            return error('Bad request')
+        if row is None:
+            return JsonResponse({'book': None})
+        first = row.versions.filter(modified=at, deleted=False).order_by('id').first()
+        found = first.data if first else row.data if row.modified == at and not row.deleted else None
+        return JsonResponse({'book': found})
     if row is None:
         return JsonResponse({'versions': []})
     iso = lambda d: d.isoformat().replace('+00:00', 'Z')

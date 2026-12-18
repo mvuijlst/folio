@@ -796,8 +796,14 @@ rename them.
   stays waiting on the device and is named under *Account*, and *Sign out & clear* waits for it.
   When two devices change the same book, list or series, the later change wins, but nothing you
   changed is dropped without a word: the device whose change lost keeps its copy aside and says
-  so. The book's page (and *Account*, for all of them) says what yours differs in, with *Use
-  mine* and *Keep the newer one*; *Sign out & clear* waits until you have chosen.
+  so. For a book, the two are first put together against the copy both started from (the server
+  keeps it, see [Earlier versions](#earlier-versions)): a review written on the phone and a tag
+  added on the computer are both kept, and Folio says so, with nothing to choose. Only when both
+  changed the same thing (the same review, the reading status, a title) does the copy stay
+  aside: the book's page (and *Account*, for all of them) says what both changed, with *Use mine*,
+  which takes yours there and keeps the rest of both, and *Keep the newer one*; *Sign out &
+  clear* waits until you have chosen. Lists and series, and a book whose first copy the server no
+  longer has (after 30 days and 20 versions), are taken back whole.
   Signing out tells you if the server couldn't be reached or the device couldn't be emptied,
   with *Try again*.
   When Folio starts and can't read the device's storage, it doesn't sync until it is reloaded:

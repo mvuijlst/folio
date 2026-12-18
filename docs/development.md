@@ -7,6 +7,7 @@
 | `index.html`, `styles.css`, `app.js` | the whole app; `theme.js` sets the theme before first paint |
 | `works.js` | a book and its editions: the pure functions for them (upgrading an old record, which edition a row shows, finding the book a find is another edition of, combining, splitting), shared in spirit with `server/shelf/works.py` |
 | `sync.js` | syncing's order of things: what goes up in which batch, what counts as kept by the server (and what it refused), and when a cursor may move; the app does the talking, saving and drawing. Tested with a fake server and a fake device in `tests/sync.test.mjs` |
+| `merge.js` | a book changed on two devices, put together against the copy both started from (`merge3`); where both changed the same thing, says so. Tested in `tests/merge.test.mjs` |
 | `terms.js` | words kept in two languages (for now the roles of people on a book): the standard ones, yours on top, and how a role is stored, shown and tidied |
 | `tests/` | the app's tests (`node --test "tests/*.test.mjs"`, Node 22: books and editions, syncing, backup, national catalogues, the website export and its zip, corner finding, roles, that the page and the script are of one version, and that the service worker caches every module), `tests/fixtures/works/`: old records and what each must become, which the server is tested against too, `tests/fixtures/goodreads/`: a Goodreads book page (trimmed to the data the server reads from it, `server/shelf/test_intake.py`), and `tests/e2e/journey.mjs`: a reader's journey end to end in Chrome |
 | `backup.js` | the backup file: what it holds, and how a restore compares it with the device before anything is written |
@@ -83,6 +84,17 @@ app.js `keepAside` keeps the device's copy in `syncAside` until it is used or le
 that replaces a record on the device goes through that, so nothing typed is lost without a
 word; what a sign-in only offers (`sync.quiet`) is the exception. tests/sync.test.mjs and the
 journey test hold it.
+
+Before a book's copy goes aside, the two are put together (merge.js `merge3`, tests in
+tests/merge.test.mjs): `sync.bases` remembers, per waiting book, the `modified` of the server's copy
+its first unsent change started from (noteBase, from touch and saveBooks; cleared once the server
+has the change), the aside entry carries it as `base`, and after the sync `mergeAside` asks
+`api/history` for that copy (the first one the server kept with that `modified`) and merges field
+by field: reviews and editions by id, tags and categories as sets, either-or lists one per group,
+the booklog's fields and `rating` from the newer copy. Without conflicts it is saved as a change
+stamped after the other (beat) and the copy aside goes; with them it stays, with `conflicts`, and
+Use mine merges preferring yours. Offline, or without the base, Use mine takes your copy whole as
+before. The journey test replays both.
 
 A deletion is said, never guessed: deleting a record here marks it in `sync.gone` (touch,
 touchList, touchTerm without a record; dropRecord), and only a marked id with no record goes up

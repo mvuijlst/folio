@@ -1,0 +1,104 @@
+// Putting together what two devices changed in one book (merge.js): the cases of the outside
+// review of 2.52.2 and those around them.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { merge3 } from '../merge.js';
+
+const STATUS = ['to-read', 'reading', 'read', 'abandoned'];
+const base = {
+  id: 'b1', title: 'Spread Me', author: 'Sarah Gailey', modified: '2026-12-17T10:00:00.000Z',
+  lists: { reading: { at: '2026-12-01' } }, tags: ['horror'], categories: ['fictie'],
+  editions: [{ id: 'e1', format: 'paper', pages: 300, lists: { library: { at: '2026-11-01' } } }],
+  reviews: [{ id: 'r0', date: '2020-01-01', rating: 6, text: 'First read', ed: 'e1' }],
+};
+const copy = (x) => structuredClone(x);
+const merge = (mine, theirs, opts) => merge3(base, mine, theirs, { groups: [STATUS], ...opts });
+
+test('a review here and a tag there: both kept, nothing asked (the review’s own case)', () => {
+  const mine = copy(base);
+  mine.reviews.push({ id: 'r1', date: '', text: 'Halfway, and', ed: 'e1', begun: true });
+  const theirs = copy(base);
+  theirs.tags.push('queer');
+  theirs.modified = '2026-12-17T11:00:00.000Z';
+  const { book, conflicts } = merge(mine, theirs);
+  assert.deepEqual(conflicts, []);
+  assert.deepEqual(book.tags, ['horror', 'queer']);
+  assert.deepEqual(book.reviews.map((r) => r.id), ['r0', 'r1']);
+  assert.equal(book.modified, theirs.modified);
+});
+
+test('different fields of the same review combine; the same field is a conflict', () => {
+  const mine = copy(base), theirs = copy(base);
+  mine.reviews[0].text = 'Better the second time';
+  theirs.reviews[0].rating = 8;
+  assert.deepEqual(merge(mine, theirs).conflicts, []);
+  assert.deepEqual(merge(mine, theirs).book.reviews[0], { id: 'r0', date: '2020-01-01', rating: 8, text: 'Better the second time', ed: 'e1' });
+
+  theirs.reviews[0].text = 'Worse the second time';
+  const theirsWins = merge(mine, theirs);
+  assert.deepEqual(theirsWins.conflicts, ['reviews.r0.text']);
+  assert.equal(theirsWins.book.reviews[0].text, 'Worse the second time');
+  assert.equal(merge(mine, theirs, { prefer: 'mine' }).book.reviews[0].text, 'Better the second time');
+});
+
+test('a review deleted on one device and left alone on the other is gone; deleted and edited is kept', () => {
+  const mine = copy(base), theirs = copy(base);
+  mine.reviews = [];
+  theirs.title = 'Spread Me (Tor)';
+  assert.deepEqual(merge(mine, theirs).book.reviews, []);
+  theirs.reviews[0].text = 'Edited meanwhile';
+  const { book, conflicts } = merge(mine, theirs);
+  assert.deepEqual(conflicts, []);
+  assert.equal(book.reviews[0].text, 'Edited meanwhile');
+});
+
+test('tags and categories: what either added, less what either took away', () => {
+  const mine = copy(base), theirs = copy(base);
+  mine.tags = ['queer'];                    // took horror away, added queer
+  theirs.tags = ['horror', 'novella'];      // added novella
+  theirs.categories = ['fictie', 'sf'];
+  const { book, conflicts } = merge(mine, theirs);
+  assert.deepEqual(conflicts, []);
+  assert.deepEqual(book.tags, ['novella', 'queer']);
+  assert.deepEqual(book.categories, ['fictie', 'sf']);
+});
+
+test('a reading status set on both devices keeps one, and says so', () => {
+  const mine = copy(base), theirs = copy(base);
+  mine.lists = { read: { at: '2026-12-17' } };
+  theirs.lists = { abandoned: { at: '2026-12-16' } };
+  const { book, conflicts } = merge(mine, theirs, { prefer: 'mine' });
+  assert.deepEqual(conflicts, ['lists']);
+  assert.deepEqual(book.lists, { read: { at: '2026-12-17' } });
+  // Only one device moved it: that move holds, no question.
+  const moved = merge(mine, copy(base));
+  assert.deepEqual([moved.book.lists, moved.conflicts], [{ read: { at: '2026-12-17' } }, []]);
+});
+
+test('editions: a new one here, pages fixed there', () => {
+  const mine = copy(base), theirs = copy(base);
+  mine.editions.push({ id: 'e2', format: 'audiobook' });
+  theirs.editions[0].pages = 320;
+  const { book, conflicts } = merge(mine, theirs);
+  assert.deepEqual(conflicts, []);
+  assert.deepEqual(book.editions.map((e) => [e.id, e.pages]), [['e1', 320], ['e2', undefined]]);
+});
+
+test('what the booklog and the server keep comes from the newer copy, never from mine', () => {
+  const mine = copy(base), theirs = copy(base);
+  mine.boeken = 'old-slug';
+  mine.rating = 9;
+  theirs.boeken = 'spread-me';
+  theirs.url = 'https://boeken.example/spread-me/';
+  const { book, conflicts } = merge(mine, theirs, { prefer: 'mine' });
+  assert.deepEqual(conflicts, []);
+  assert.deepEqual([book.boeken, book.url, book.rating], ['spread-me', 'https://boeken.example/spread-me/', undefined]);
+});
+
+test('a note added on both devices, differently, is a conflict of its own', () => {
+  const mine = copy(base), theirs = copy(base);
+  mine.editions[0].lists.lent = { at: '2026-12-01', note: 'Anna' };
+  theirs.editions[0].lists.lent = { at: '2026-12-02', note: 'Bert' };
+  const { conflicts } = merge(mine, theirs);
+  assert.deepEqual(conflicts, ['editions.e1.lists.lent.at', 'editions.e1.lists.lent.note']);
+});

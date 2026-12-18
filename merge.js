@@ -1,0 +1,105 @@
+// Two devices changed the same book: putting their changes together (outside review of 2.52.2).
+//
+// Sync keeps the later change, and the device whose change lost keeps its copy aside (sync.js,
+// app.js keepAside). With the copy both started from (`base`: what the server had when this
+// device began changing the book) most such pairs need no choice at all: one device wrote a
+// review, the other added a tag. `merge3` puts the two together field by field, and says where
+// both changed the same thing; there `prefer` decides.
+//
+// Pure functions only, no DOM: the app imports them, and so do the tests (tests/merge.test.mjs).
+
+// What the server and the booklog keep up to date by themselves: always as the newer copy has it.
+// `rating` follows from the reviews (app.js settleRating); `modified` is stamped when it is saved.
+export const THEIRS_ALWAYS = new Set(['id', 'modified', 'boeken', 'url', 'boekenState', 'boekenError', 'boekenWanted', 'sum', 'rating']);
+
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const clone = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
+/** Compared whatever the order of their keys. */
+const canon = (x) => (Array.isArray(x) ? x.map(canon)
+  : isObj(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canon(x[k])])) : x);
+export const same = (a, b) => JSON.stringify(canon(a ?? null)) === JSON.stringify(canon(b ?? null));
+const byId = (list) => Array.isArray(list) && list.length > 0 && list.every((x) => isObj(x) && typeof x.id === 'string');
+const plain = (list) => Array.isArray(list) && list.every((x) => !isObj(x) && !Array.isArray(x));
+
+/**
+ * `mine` and `theirs`, both changed from `base`, as one.
+ * → {book, conflicts}: `conflicts` the paths both changed differently (["reviews.r1.text", "lists"]),
+ * where `prefer` ('mine' or 'theirs') was taken. `groups`: lists that are either-or (each an array
+ * of list ids: the reading status, and any group of the user's), whose merge may not hold two.
+ */
+export function merge3(base, mine, theirs, { prefer = 'theirs', groups = [] } = {}) {
+  const conflicts = [];
+  const book = {};
+  for (const key of new Set([...Object.keys(theirs || {}), ...Object.keys(mine || {})])) {
+    const value = THEIRS_ALWAYS.has(key) ? clone(theirs[key]) : walk(base?.[key], mine[key], theirs[key], key, prefer, conflicts);
+    if (value !== undefined) book[key] = value;
+  }
+  // Either-or lists: a merge that put a book on two (Reading here, Read there) keeps one side's.
+  const side = prefer === 'mine' ? mine : theirs;
+  oneOfEach(book.lists, side?.lists, groups, 'lists', conflicts);
+  for (const e of Array.isArray(book.editions) ? book.editions : []) {
+    const own = (side?.editions || []).find((x) => x?.id === e.id);
+    oneOfEach(e.lists, own?.lists, groups, `editions.${e.id}.lists`, conflicts);
+  }
+  return { book, conflicts: [...new Set(conflicts)] };
+}
+
+/** One value three ways. `undefined` is "not there": a side that removed what base had. */
+function walk(base, mine, theirs, path, prefer, conflicts) {
+  if (same(mine, theirs)) return clone(mine);
+  if (same(base, mine)) return clone(theirs);
+  if (same(base, theirs)) return clone(mine);
+  // Both changed it, differently: inside it, they may still have changed different things.
+  if (isObj(mine) && isObj(theirs)) {
+    const b = isObj(base) ? base : {};
+    const out = {};
+    for (const key of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+      const value = walk(b[key], mine[key], theirs[key], `${path}.${key}`, prefer, conflicts);
+      if (value !== undefined) out[key] = value;
+    }
+    return out;
+  }
+  if ((byId(mine) || !mine?.length) && (byId(theirs) || !theirs?.length) && (byId(mine) || byId(theirs))) {
+    return byIds(Array.isArray(base) ? base : [], mine || [], theirs || [], path, prefer, conflicts);
+  }
+  if (plain(mine) && plain(theirs) && (base === undefined || plain(base))) return asSets(base || [], mine, theirs);
+  // One removed it, the other changed it: what was changed is kept, whoever's.
+  if (mine === undefined) return clone(theirs);
+  if (theirs === undefined) return clone(mine);
+  conflicts.push(path);
+  return clone(prefer === 'mine' ? mine : theirs);
+}
+
+/** Lists of things with ids (reviews, editions): matched by id, in the newer copy's order. */
+function byIds(base, mine, theirs, path, prefer, conflicts) {
+  const b = new Map(base.map((x) => [x.id, x]));
+  const m = new Map(mine.map((x) => [x.id, x]));
+  const t = new Map(theirs.map((x) => [x.id, x]));
+  const order = [...theirs.map((x) => x.id), ...mine.map((x) => x.id).filter((id) => !t.has(id))];
+  const out = [];
+  for (const id of order) {
+    // Taken out on one side and left alone on the other: out. Taken out and changed: kept.
+    const value = walk(b.get(id), m.get(id), t.get(id), `${path}.${id}`, prefer, conflicts);
+    if (value !== undefined) out.push(value);
+  }
+  return out;
+}
+
+/** Lists of words (tags, categories): what either added, less what either took away. */
+function asSets(base, mine, theirs) {
+  const b = new Set(base), m = new Set(mine), t = new Set(theirs);
+  const gone = new Set([...b].filter((x) => !m.has(x) || !t.has(x)));
+  return [...new Set([...theirs, ...mine])].filter((x) => !gone.has(x));
+}
+
+function oneOfEach(lists, side, groups, path, conflicts) {
+  if (!isObj(lists)) return;
+  for (const group of groups) {
+    const on = group.filter((id) => lists[id]);
+    if (on.length < 2) continue;
+    conflicts.push(path);
+    const keep = group.filter((id) => side?.[id]);
+    for (const id of on) if (!keep.includes(id) || keep.indexOf(id) > 0) delete lists[id];
+    if (keep[0] && !lists[keep[0]]) lists[keep[0]] = clone(side[keep[0]]);
+  }
+}

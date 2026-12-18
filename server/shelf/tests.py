@@ -291,6 +291,17 @@ class HistoryTests(TestCase):
         self.assertEqual([v.data['title'] for v in row.versions.all()][:3], ['v25', 'v24', 'v23'])
         self.assertEqual(row.versions.count(), 20)
 
+    def test_the_copy_a_device_started_from(self):
+        from shelf.models import Book
+        self.sync(changes=[change('b1', '2026-12-17T10:00:00Z', title='Dune')])
+        row = Book.objects.get(uid='b1')
+        Book.objects.filter(pk=row.pk).update(data={**row.data, 'boeken': 'dune'})          # a job
+        self.sync(changes=[change('b1', '2026-12-17T11:00:00Z', title='Dune (Ace)')])       # another device
+        ask = lambda at: self.client.post('/api/history', data=json.dumps({'id': 'b1', 'at': at}), content_type='application/json').json()['book']
+        self.assertEqual(ask('2026-12-17T10:00:00.000Z'), row.data)    # the first of that time: before the job
+        self.assertEqual(ask('2026-12-17T11:00:00Z')['title'], 'Dune (Ace)')   # what it is now
+        self.assertIsNone(ask('2026-12-17T09:00:00Z'))
+
     def test_only_your_own_books(self):
         from django.contrib.auth import get_user_model
         self.sync(changes=[change('b1', '2026-12-17T10:00:00Z', title='Mine')])

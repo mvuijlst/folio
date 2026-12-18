@@ -12,6 +12,21 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.55.0 · 2026-12-18
+
+- **A book changed on two devices keeps both changes.** Until now the later change won and the
+  other device kept its copy aside, so *Use mine* brought back a review written offline and lost
+  the tag the other device had added meanwhile. Now the two are put together against the copy
+  both started from, which the server keeps since 2.54.0 (`/api/history` with `at`): reviews
+  and editions matched by id and merged field by field, tags and categories as sets, one
+  reading status. With nothing changed on both sides, that is all: Folio says both changes are
+  kept, and nothing waits aside. Where both changed the same thing, the copy stays aside and
+  says what (*both changed: review*); *Use mine* then takes yours there and keeps everything
+  else of both. Each device remembers which copy its waiting changes started from
+  (`sync.bases`). New module merge.js with tests (tests/merge.test.mjs); the journey test now
+  replays a review and a tag put together, and a review both devices changed taken back with
+  *Use mine* while the other device's tag stays. From the outside review of 2.52.2.
+
 ## 2.54.0 · 2026-12-18
 
 - **Earlier versions of a book.** Signed in, a book's page has *Earlier versions* under *Edit

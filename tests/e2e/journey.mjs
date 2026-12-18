@@ -1,7 +1,7 @@
 // A reader's whole journey, end to end, in a real browser against a real sync server:
 // signed in, an ISBN typed while offline, the app reloaded while still offline, the
-// connection back, and the book on a second device; a review written offline that another
-// device's later change overrules, kept aside and taken back. It covers what the unit suites can't:
+// connection back, and the book on a second device; a review written offline and another
+// device's later tag put together, and a review both changed kept aside and taken back. It covers what the unit suites can't:
 // the page, the device's storage, the service worker and the server working together.
 //
 //   node tests/e2e/journey.mjs
@@ -271,29 +271,58 @@ try {
     body: JSON.stringify({ schema: 3, since: null, changes: [], lists: [], terms: [] }) }).then((r) => r.json())
     .then((r) => r.changes.find((c) => c.id === ${JSON.stringify(id)}))`);
 
-  // Spread Me, 2026-12-17: A writes a review offline; B changes the same book later and gets there
-  // first. Back online, A's review must not just vanish: it is kept aside, and Use mine brings it back.
+  /** B, a device of its own, changes the book on the server a little later than now: `change(book)` → what it changes. */
+  const bChanges = async (change) => {
+    const now = (await onServer()).book;
+    await b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ${csrf} },
+      body: JSON.stringify({ schema: 3, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date(Date.now() + 5000).toISOString(),
+        deleted: false, book: ${JSON.stringify({ ...now, ...change(now) })} }], lists: [], terms: [] }) })
+      .then((r) => { if (!r.ok) throw new Error('B could not save: ' + r.status); })`);
+  };
+  const aside = () => a.eval(`localStorage.getItem('bookscan.syncAside')`);
+
+  // Spread Me, 2026-12-17, and the review of 2.52.2: A writes a review offline; B adds a tag later
+  // and gets there first. Back online, A's review must not vanish, nor B's tag: the two are put
+  // together against the copy both started from, with nothing to choose.
   await a.setOffline(true);
   await a.click('.book-title', TITLE);
   await a.click('button', 'Add review');
   await a.type('textarea[name="text"]', 'Words typed on A.');
   await a.click('button[type="submit"]', 'Save');
   await sleep(600);
-  const later = await onServer();
-  await b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ${csrf} },
-    body: JSON.stringify({ schema: 3, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date(Date.now() + 5000).toISOString(), deleted: false,
-      book: { ...${JSON.stringify('PLACEHOLDER')} } }], lists: [], terms: [] }) })`.replace(`{ ...${JSON.stringify('PLACEHOLDER')} }`, JSON.stringify({ ...later.book, tags: ['changed-on-b'] })));
+  await bChanges((book) => ({ tags: [...(book.tags || []), 'changed-on-b'] }));
+  await a.setOffline(false);
+  await a.see('both changes are kept');
+  await until('[A] the review and the tag together on the server', async () => {
+    const book = (await onServer())?.book;
+    return (book?.reviews || []).some((r) => r.text === 'Words typed on A.') && (book?.tags || []).includes('changed-on-b');
+  });
+  if ((await aside()) !== '[]') throw new Error('[A] nothing should be kept aside once both are together');
+  log('A: its review and B’s tag were put together, and reached the server');
+
+  // Both change the same review: A's edit is kept aside, saying so; Use mine takes A's text and
+  // still keeps B's other change.
+  await a.setOffline(true);
+  await a.click('button[aria-label="Edit review"]');
+  await a.eval(`(() => { const t = document.querySelector('textarea[name="text"]'); t.value += ' And more on A.'; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await a.click('button[type="submit"]', 'Save');
+  await sleep(600);
+  await bChanges((book) => ({ tags: [...(book.tags || []), 'second-on-b'], reviews: book.reviews.map((r) => ({ ...r, text: 'Words changed on B.' })) }));
   await a.setOffline(false);
   await a.see('What you changed here is kept aside');
-  if ((await a.text()).includes('Words typed on A.')) throw new Error('[A] B’s later copy should be shown first');
-  log('A: B’s later change is shown, A’s review kept aside');
+  await a.see('both changed: review');
+  if ((await a.text()).includes('And more on A.')) throw new Error('[A] B’s later copy should be shown first');
+  log('A: both changed the review; B’s is shown, A’s kept aside');
   await a.click('button', 'Use mine');
-  await a.see('Words typed on A.');
-  await until('[A] its own version to reach the server', async () => ((await onServer())?.book.reviews || []).some((r) => r.text === 'Words typed on A.'));
-  if ((await a.eval(`localStorage.getItem('bookscan.syncAside')`)) !== '[]') throw new Error('[A] the copy aside should be gone once used');
-  log('A: Use mine brought the review back, and it reached the server');
+  await a.see('And more on A.');
+  await until('[A] its review, with B’s tag, to reach the server', async () => {
+    const book = (await onServer())?.book;
+    return (book?.reviews || []).some((r) => r.text === 'Words typed on A. And more on A.') && (book?.tags || []).includes('second-on-b');
+  });
+  if ((await aside()) !== '[]') throw new Error('[A] the copy aside should be gone once used');
+  log('A: Use mine brought its review back and kept B’s tag, on the server too');
   await until('[A] the page to close', async () => {
-    if (!(await a.text()).includes('Words typed on A.')) return true;
+    if (!(await a.text()).includes('And more on A.')) return true;
     await a.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await sleep(400);
     return false;
