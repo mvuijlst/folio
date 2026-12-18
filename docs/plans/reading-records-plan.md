@@ -1,7 +1,6 @@
 # Reading records (3.0): a plan
 
-From the outside review of 2.52.2 (section 2). Status: **proposed, 2026-12-18; waiting on the
-decisions at the end.** Nothing of this is built.
+From the outside review of 2.52.2 (section 2). Status: **decided, 2026-12-18** (answers at the end); nothing built yet.
 
 ## What is wrong now
 
@@ -33,7 +32,6 @@ reviews-plus-lists and the import and publishing unflatten it again.
 ```
 book (work)
   synopsis      the one sentence about the book; not your opinion
-  note          your own note about the book, never published
   reads[]       one per time you (mean to) read it
     id, ed      which edition
     state       planned | reading | finished | abandoned
@@ -88,3 +86,12 @@ Each stage is its own release on a branch, and goes to `main` only after you say
    the reading post's day; the app throws it away now.
 5. **Old copies.** After the cut-over, a device still on 2.x can't sync until it updates (it
    says so), as after 2.0. Acceptable?
+
+### His answers (2026-12-18)
+
+1. **Yes**: the sentence is the book's `synopsis`, apart from any review, and stays the text of
+   to-read and reading posts until there is a review.
+2. **No** private note: tags and list notes do that. (Dropped from the shape above.)
+3. **Yes**: progress belongs to the read; a reread starts at 0.
+4. **Yes**: a read records the day it started (`started`), as the booklog's reading post has it.
+5. **Yes**: after the cut-over a 2.x copy can't sync until it updates.
