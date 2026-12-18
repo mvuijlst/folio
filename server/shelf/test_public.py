@@ -59,6 +59,29 @@ class PublicLibraryTests(TestCase):
 
     # ── Who can see it ──
 
+    def test_the_owner_previews_it_shared_or_not_and_no_one_else(self):
+        # View as a visitor (review of 3.0.1): the same books as the public library, before sharing.
+        self.book({'id': 'b1', 'title': 'T', 'lists': {}, 'editions': [edition('e1', lists={'library': {'at': '2026'}})]})
+        self.assertEqual(self.client.get('/api/library/preview').status_code, 401)
+        self.client.force_login(self.owner)
+        shared = self.fetch()
+        preview = self.client.get('/api/library/preview').json()
+        self.assertEqual(preview.pop('preview'), {'enabled': True})
+        self.assertEqual(preview, shared)
+        self.lib.enabled = False
+        self.lib.save()
+        self.fetch(status=404)
+        off = self.client.get('/api/library/preview')
+        self.assertEqual(off['Cache-Control'], 'no-store')
+        self.assertEqual(off.json()['preview'], {'enabled': False})
+        self.assertEqual([b['id'] for b in off.json()['books']], ['b1'])
+        self.assertEqual(self.client.get('/u/shelf').status_code, 404)            # not shared
+        self.assertEqual(self.client.get('/u/shelf?preview').status_code, 200)    # the page of the preview
+        self.client.logout()
+        other = get_user_model().objects.create_user('someone-else', password='correct horse battery')
+        self.client.force_login(other)
+        self.assertEqual(self.client.get('/api/library/preview').json()['books'], [])   # their own, empty
+
     def test_unknown_off_and_nothing_public_answer_alike(self):
         self.book({'id': 'b1', 'title': 'T', 'lists': {}, 'editions': [edition('e1', lists={'library': {'at': '2026'}})]})
         missing = self.fetch('nobody', status=404).content

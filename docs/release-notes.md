@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.5.0 · 2026-12-18
+
+- **See your public library as a visitor would, before sharing it** (an idea from the outside
+  review of 3.0.1). Under Settings → Public library, *See it as a visitor* opens the library as
+  it would be, worked out by the server exactly as for visitors, for you alone; it says so at the
+  top, with the way back to your shelf.
+
 ## 3.4.2 · 2026-12-18
 
 - The README and the guide show Your year in books: four cards of a 2024 deck (the pace as a

@@ -22,6 +22,7 @@
   GET  /api/library → {"allowed", "enabled", "slug", "title": {"en", "nl"}, "about": {"en", "nl"}}:
                      whether and as what this account's library is public (shelf/public.py)
   POST /api/library  {"enabled", "slug", "title", "about"} → the same, changed
+  GET  /api/library/preview → the same, of your own library, shared or not: for you alone;
   GET  /api/public/<slug> → {"library", "lists", "books", "terms"}: a public library, for anyone;
                      404 alike for a name nobody has and a library that isn't shared
   POST /api/translate {"kind": "role", "to": "en" | "nl", "words": [{"word", "books"}…]}
@@ -405,6 +406,24 @@ def library_settings(request):
     return JsonResponse(library_state(lib))
 
 
+@require_GET
+def library_preview(request):
+    """The owner's library exactly as visitors would see it (shelf/public.py, the same filtering),
+    whether or not it is shared, for the owner alone: View as a visitor, before turning sharing
+    on (review of 3.0.1). Never cached, never shown to anyone else."""
+    if not request.user.is_authenticated:
+        return error('Not signed in', 401)
+    lib = Library.objects.filter(user=request.user).first() or Library(user=request.user, slug='')
+    built = public.library(lib) or {'library': {'slug': lib.slug, 'title': {'en': lib.title_en, 'nl': lib.title_nl},
+                                                'about': {'en': lib.about_en, 'nl': lib.about_nl}},
+                                    'lists': [], 'books': [], 'terms': []}
+    built['preview'] = {'enabled': bool(lib.allowed and lib.enabled)}
+    response = JsonResponse(built)
+    response['Cache-Control'] = 'no-store'
+    response['X-Robots-Tag'] = 'noindex'
+    return response
+
+
 def shared_version(lib):
     """What changes whenever the public library might: the newest stored change of the owner's
     books, lists and terms, and of the library itself; and what it shows, when that changes
@@ -458,7 +477,8 @@ def public_page(request, slug):
         title = escape(lib.title_en or lib.title_nl or lib.slug)
         page = re.sub(r'<title>.*?</title>', f'<title>{title}</title>', page, count=1, flags=re.S)
     page = re.sub(r'(<head>\s*(?:<meta charset[^>]*>)?)', r'\1\n  <base href="/">\n  <meta name="robots" content="noindex">', page, count=1)
-    response = HttpResponse(page, status=200 if lib else 404)
+    # Not shared: a 404, unless it is your own preview (?preview, api/library/preview says whose).
+    response = HttpResponse(page, status=200 if lib or 'preview' in request.GET else 404)
     response['X-Robots-Tag'] = 'noindex'
     response['Cache-Control'] = 'no-cache'
     return response

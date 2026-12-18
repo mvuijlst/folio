@@ -643,6 +643,10 @@ Search engines are asked not to list a public library, but it is not secret: any
 address can open it. *Stop sharing* takes it offline at once. Visitors see what the server has,
 so a change shows once it has synced.
 
+**See it as a visitor** before sharing it: once a list is public, the page shows the library as
+it would be, worked out by the server exactly as for visitors, in a tab of its own that only you
+can open (signed in); a line at the top says so, with the way back to your shelf.
+
 ## Needs attention
 
 Settings → *Needs attention* is where the shelf's loose ends are, for five minutes at a time.

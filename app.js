@@ -18,7 +18,7 @@ import * as S from './site.js';
 import * as Sync from './sync.js';
 import { merge3 } from './merge.js';
 
-const APP_VERSION = '3.4.2'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.5.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -62,6 +62,8 @@ const abs = (path) => new URL(path, document.baseURI).href;
 // read-only is enforced where things are kept (DB, touch, sync), not only by hiding buttons: the
 // visitor may have their own shelf in this browser, and must never get a stranger's books in it.
 const VISITING = (location.pathname.match(/^\/u\/([a-z0-9-]+)\/?$/) || [])[1] || null;
+// Your own library as a visitor would see it (/u/<name>?preview), shared or not: for you alone.
+const PREVIEW = !!VISITING && new URLSearchParams(location.search).has('preview');
 const readOnly = () => new Error('Folio: a public library is read-only');
 
 /* ───────────────────────── Settings ───────────────────────── */
@@ -8930,6 +8932,7 @@ function publicBooks() {
   return books.filter((b) => on(b.lists) || editionsOf(b).some((e) => on(e.lists)));
 }
 const libraryAddress = () => (sharing?.slug ? new URL(`u/${sharing.slug}`, abs('./')).href : '');
+const previewAddress = () => new URL(`u/${sharing?.slug || 'preview'}?preview`, abs('./')).href;
 function sharingAbout() {
   if (!sharing?.enabled) return t('Not shared');
   return t('Shared · {n} on {lists}', { n: plural(publicBooks().length, 'book'), lists: plural(publicLists().length, 'list') });
@@ -8997,7 +9000,10 @@ function openLibraryPage() {
             ? h('div', { class: 'btn-row' },
               h('a', { class: 'btn btn-outline', href: address, target: '_blank', rel: 'noopener' }, icon('eye'), t('See it as a visitor')),
               h('button', { class: 'btn btn-outline btn-danger', type: 'button', text: t('Stop sharing'), onclick: () => toggle(false) }))
-            : h('button', { class: 'btn btn-primary btn-block', type: 'button', disabled: !open.length, onclick: () => { confirming = true; draw(); } }, icon('share'), t('Share my library')),
+            : h('div', { class: 'stack' },
+              h('button', { class: 'btn btn-primary btn-block', type: 'button', disabled: !open.length, onclick: () => { confirming = true; draw(); } }, icon('share'), t('Share my library')),
+              // Before sharing: the library as it would be, from the server's own filtering, for you alone.
+              open.length > 0 && h('a', { class: 'btn btn-outline btn-block', href: previewAddress(), target: '_blank', rel: 'noopener' }, icon('eye'), t('See it as a visitor'))),
         error),
       h('div', { class: 'sheet-section' },
         h('h3', { text: t('Public lists') }),
@@ -10553,13 +10559,16 @@ async function visit() {
   }));
   let data = null, status = 0;
   try {
-    const res = await fetch(abs(`api/public/${encodeURIComponent(VISITING)}`), { credentials: 'omit', cache: 'no-cache' });
+    const res = PREVIEW
+      ? await fetch(abs('api/library/preview'), { credentials: 'same-origin', cache: 'no-store' })
+      : await fetch(abs(`api/public/${encodeURIComponent(VISITING)}`), { credentials: 'omit', cache: 'no-cache' });
     status = res.status;
     if (res.ok) data = await res.json();
   } catch {}
   if (!data) {
     const empty = $('empty');
-    empty.querySelector('h2').textContent = status === 404 ? t('There is no library at this address') : t('Couldn’t reach the server. Are you online?');
+    empty.querySelector('h2').textContent = status === 401 ? t('Sign in to see your library as a visitor would')
+      : status === 404 ? t('There is no library at this address') : t('Couldn’t reach the server. Are you online?');
     empty.querySelector('p').textContent = status === 404 ? t('Its owner may have stopped sharing it, or the address is not quite right.') : '';
     empty.hidden = false;
     $('count').textContent = '';
@@ -10572,11 +10581,15 @@ async function visit() {
   termsChanged();
   books = (Array.isArray(data.books) ? data.books : []).filter((b) => b && Array.isArray(b.editions) && b.editions.length).map(guarded);
   sortBooks();
-  const title = inLang(library.title) || library.slug;
+  const title = inLang(library.title) || library.slug || 'Folio';   // a preview before it has a name
   document.querySelector('.wordmark').textContent = title;
   document.title = title;
   const about = inLang(library.about);
   if (about) document.querySelector('.brand > div').append(h('p', { class: 'visit-about', text: about }));
+  // A preview says so, and the way back: what visitors see is the same, this line aside.
+  if (PREVIEW) document.querySelector('.brand > div').append(h('p', { class: 'visit-about visit-preview' },
+    data.preview?.enabled ? t('Your library as visitors see it. Only you see this line.') : t('Your library as visitors would see it once it is shared. Only you can open this.'),
+    ' ', h('a', { href: abs('./'), text: t('Back to your shelf') })));
   $('empty').querySelector('h2').textContent = t('Nothing here yet');
   $('empty').querySelector('p').textContent = '';
   readRoute();

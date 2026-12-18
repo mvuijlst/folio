@@ -96,6 +96,8 @@ sync server (see [Updating](#updating)); the deploy user `django` may restart on
 A public library (`/u/<name>`, see [the plan](plans/public-library-plan.md)) is the app's page as
 Django sends it, with a `<base>` and a request not to be indexed, so nginx passes `/u/` on as
 well. Its data comes from `/api/public/<name>`, open to anyone, which is limited per address.
+`/api/library/preview` gives the same of the signed-in user's own library, shared or not, never
+cached (`/u/<name>?preview` is the page for it): *See it as a visitor* before sharing.
 `server/setup-public-library.sh` (as root) makes both changes, copying the site's own
 `location /api/` block, and can allow an account at the same time; by hand it is:
 
