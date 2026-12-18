@@ -12,6 +12,15 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.1.0 · 2026-12-18
+
+- **The booklog holds when a read started.** A read's start day is published as `started` on
+  its post, and imported back from there: the booklog is the record of what was read, and the
+  import no longer has to keep a day the post doesn't hold. The 429 start days already in Folio
+  (from the booklog's history and from Goodreads) are published once, like any other change.
+- 391 reads got their start day from Goodreads (all but five whose start lay more than half a
+  year before the end).
+
 ## 3.0.1 · 2026-12-18
 
 - **The booklog import keeps the day a read started.** The post doesn't hold it, and importing

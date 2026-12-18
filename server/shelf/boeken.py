@@ -102,8 +102,18 @@ PUBLISHED = ('title', 'publisher', 'date', 'pages', 'isbn', 'series', 'seriesNum
 # What is published grew over time. A book's `boekenState` says under 'tracks' how far it
 # goes, and is only compared that far: a fact that wasn't tracked when the state was written
 # (a length the book already had) is not a change made in the app.
-TRACKED = {1: PUBLISHED[:12], 2: PUBLISHED[:14], 3: PUBLISHED[:17], 4: PUBLISHED}
-TRACKS = 4
+# 5 (3.0): `starts`, the day each read on the booklog started: {post slug: day}.
+TRACKED = {1: PUBLISHED[:12], 2: PUBLISHED[:14], 3: PUBLISHED[:17], 4: PUBLISHED, 5: (*PUBLISHED, 'starts')}
+TRACKS = 5
+
+
+def start_day(value, until=None):
+    """A read's start day as 'YYYY-MM-DD' (a post's front matter may hold a date), or '' when there
+    is none or it would come after `until`, the day the read ended."""
+    day = str(value or '')[:10]
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day):
+        return ''
+    return '' if until and day > str(until)[:10] else day
 
 # What a read was read as. A post says so under `format`; one that doesn't is an audiobook if
 # it has a length, and otherwise it isn't said. (The booklog's audiobook and kindle categories
@@ -150,6 +160,10 @@ def state_of(book):
         state['people'] = tidy_people(book['people'])
     state['tracks'] = TRACKS
     state['list'] = next((name for name in STATUS_LISTS.values() if name in (book.get('lists') or {})), None)
+    starts = {str(r['boeken']): start_day(r.get('started'), r.get('date')) for r in book.get('reviews') or []
+              if isinstance(r, dict) and r.get('boeken') and not r.get('local')}
+    if any(starts.values()):
+        state['starts'] = {k: v for k, v in sorted(starts.items()) if v}
     return state
 
 
@@ -333,6 +347,7 @@ def books(repo):
             review = {
                 'id': uid_for(post['slug']),
                 'date': post['_day'] if was_read else '',
+                **({'started': start_day(post.get('started'), post['_day'])} if was_read and start_day(post.get('started'), post['_day']) else {}),
                 'rating': post['rating'] if isinstance(post.get('rating'), int) else None,
                 'text': post['_text'],
                 'boeken': str(post['slug']),

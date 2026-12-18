@@ -63,7 +63,8 @@ def merged_reviews(old, incoming, dropped=(), held=()):
         """What only the app says of a read, kept while the booklog has it undated: a review begun
         while reading (`begun`, which Mark as read finishes as it is)."""
         undated = {k: before[k] for k in APP_REVIEW_KEYS if k in before} if before and not review.get('date') else {}
-        return {**undated, **({k: before[k] for k in KEPT_REVIEW_KEYS if k in before} if before else {})}
+        # A start day the post doesn't hold yet (not published): the post's own wins once it has one.
+        return {**undated, **({k: before[k] for k in KEPT_REVIEW_KEYS if k in before and k not in review} if before else {})}
     for review in incoming:
         if review['boeken'] in dropped:
             continue
@@ -339,6 +340,12 @@ class Command(BaseCommand):
             data.pop('reviews', None)
         works.settle(data)
         data['boekenState'] = old['boekenState'] if waiting else boeken.state_of(works.flat(data))
+        if not waiting:
+            # The start days the posts hold: one kept from the app but not on its post yet is still to publish.
+            said = {r['boeken']: r['started'] for r in incoming if r.get('started')}
+            data['boekenState'].pop('starts', None)
+            if said:
+                data['boekenState']['starts'] = dict(sorted(said.items()))
         return data, waiting, kept
 
     def ensure_abandoned_list(self, user, now):

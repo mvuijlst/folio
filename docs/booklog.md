@@ -60,6 +60,7 @@ venv/bin/python manage.py sync_boeken --user NAME             # fetch, publish, 
 | the page reached changes (on the book's page) | `pagesRead` and a line in `progressLog` |
 | a book being read moves to *Read* (*Mark as read*) | the post is finished: no status, the reading date, rating and text; a book finished straight from *To read* with its note made the review keeps that review's reading date (since 2.52.2; before, the day it was published), and a post that moves to another month keeps its old address as an alias |
 | a review is written while the book is still on *Reading* | nothing yet: it is the read in progress, and goes along when the book is marked as read (since 2.49.1; before, a date said on it finished the post) |
+| a read gets a start day, or another one (3.1) | `started: YYYY-MM-DD` on that read's post, under `date`; taken off when it is taken off in the app; imported back. A read finished, reviewed or reread in the app carries it along. Books whose state is from before 3.1 have theirs published once |
 | a read book gets another dated review | a new post, a reread of the first, with the edition read that time |
 | a read book goes back to *To read* or *Reading* | a new post, a reread of the first, with the facts and cover of the edition to be read (the audiobook, after the e-book); the posts of the reads before are left exactly as they are |
 | a book being read is marked *Did not finish* | the post's status becomes `abandoned` |
@@ -98,8 +99,9 @@ venv/bin/python manage.py sync_boeken --user NAME             # fetch, publish, 
 - **Begun, or the sentence.** A review begun in the app while reading is marked `begun`, which
   the post doesn't hold; the import keeps the mark while the read is undated, so *Mark as read*
   still finishes it as it is rather than opening the form as for the book's sentence.
-- **When a read started** (3.0) isn't in the post either: the import keeps a review's `started`,
-  and the `started` of the list entry of a read finished without a review.
+- **When a read started** is the post's `started` (since 3.1; the day a read on *Reading*
+  started is still the post's `date`). Until it is published the import keeps the app's (3.0.1),
+  and the book stays pending: its state says what start days the posts hold (`starts`, tracks 5).
 - **Not yet:** a review without a reading date on a book that is already read stays in the app.
 
 ## Adding a book to the booklog

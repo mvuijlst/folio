@@ -300,6 +300,54 @@ class PublishTests(BooklogCase):
         self.assertEqual([r['boeken'] for r in self.book('dune').data['reviews']], ['dune', 'dune-herlezing', 'dune-herlezing-2'])
         self.assertEqual(self.publish()[0]['published'], 0)
 
+    def test_the_day_a_read_started_goes_on_its_post_and_comes_back(self):
+        # 3.0: a read's start day is the booklog's too, as `started` on its post.
+        self.change('dune', lambda data: data['reviews'][0].update(started='2010-03-20'))
+        self.publish()
+        self.assertEqual(self.changed_lines('dune'), ['+started: 2010-03-20'])
+        self.assertIn('date: 2010-03-31T23:30:00+02:00\nstarted: 2010-03-20\n', self.post('dune'))
+        self.import_booklog()
+        self.assertEqual(self.flat('dune')['reviews'][0]['started'], '2010-03-20')
+        self.assertFalse(publish.is_pending(self.flat('dune')))
+        self.assertEqual(self.publish()[0]['published'], 0)
+        # Taken off in the app: off the post.
+        self.change('dune', lambda data: data['reviews'][0].pop('started'))
+        self.publish()
+        self.assertEqual(self.changed_lines('dune'), ['-started: 2010-03-20'])
+
+    def test_a_start_day_from_before_3_0_is_published_once(self):
+        # Books stamped before start days were tracked (tracks 4) have theirs published all the same.
+        row = self.book('dune')
+        data = copy.deepcopy(row.data)
+        data['boekenState'] = {**data['boekenState'], 'tracks': 4}
+        data['boekenState'].pop('starts', None)
+        row.data = data
+        row.save()
+        self.change('dune', lambda data: data['reviews'][0].update(started='2010-03-20'))
+        self.assertTrue(publish.is_pending(self.flat('dune')))
+        self.publish()
+        self.assertIn('started: 2010-03-20\n', self.post('dune'))
+
+    def test_a_start_day_from_the_app_stays_until_it_is_published(self):
+        # The import keeps it (the post doesn't hold it yet), and the book stays pending.
+        self.change('dune', lambda data: data['reviews'][0].update(started='2010-03-20'))
+        self.import_booklog()
+        self.assertEqual(self.flat('dune')['reviews'][0]['started'], '2010-03-20')
+        self.assertTrue(publish.is_pending(self.flat('dune')))
+
+    def test_a_reread_and_a_finished_book_carry_their_start_day(self):
+        self.change('dune', lambda data: data['reviews'].append({'id': 'r2', 'date': '2026-06-01', 'started': '2026-05-20', 'rating': 10, 'text': 'Third time.'}))
+        def finish(data):
+            del data['lists']['reading']
+            data['lists']['read'] = {'at': '2026-11-10T19:00:00.000Z'}
+            data['reviews'].append({'id': 'r1', 'date': '2026-11-10', 'started': '2026-11-01', 'rating': 8, 'text': 'Down.'})
+        self.change('katabasis', finish)
+        self.publish()
+        self.assertIn('date: 2026-06-01T20:00:00+02:00\nstarted: 2026-05-20\n', self.post('dune-herlezing-2'))
+        self.assertIn('started: 2026-11-01\n', self.post('katabasis'))
+        self.import_booklog()
+        self.assertEqual(self.publish()[0]['published'], 0)
+
     def test_title_and_series_are_the_books_and_change_on_every_read(self):
         self.change('dune', lambda data: data.update(title='Dune!', series='Dune Chronicles', seriesNumber=1.5, seriesLabel='1/2', pages=600))
         self.publish()

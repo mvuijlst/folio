@@ -69,7 +69,7 @@ FRONT = re.compile(r'\A---\r?\n(.*?)\r?\n---\r?\n?', re.S)
 # ───────────────────────── Front matter, line by line (after boeggn) ─────────────────────────
 
 CANON_ORDER = [
-    'title', 'series', 'series_number', 'series_number_label', 'date', 'slug',
+    'title', 'series', 'series_number', 'series_number_label', 'date', 'started', 'slug',
     'rereadOf', 'wpId', 'rating', 'review', 'publisher', 'year', 'year_until', 'format',
     'pages', 'pagesRead', 'duration', 'durationLeft', 'progressLog', 'isbn',
     'olid', 'language', 'issues', 'publication', 'roles', 'cover', 'status', 'categories',
@@ -218,6 +218,9 @@ def changed_keys(data):
     # said in the app is a change even where the state is older.
     if 'publication' not in tracked and now.get('publication') and now.get('publication') != before.get('publication'):
         changed.add('publication')
+    # Nor start days before 3.0 (tracks 5): reads that have one get it published once.
+    if 'starts' not in tracked and now.get('starts'):
+        changed.add('starts')
     return changed
 
 
@@ -427,8 +430,17 @@ def plan_book(repo, data, group, taken, now):
         edit(post)['front']['format'] = wanted or None
         return True
 
+    def set_started(post, review):
+        """The day that read started (3.0), on its post as `started`."""
+        want = boeken.start_day(review.get('started'), review.get('date')) or None
+        if want != (boeken.start_day(post.get('started')) or None):
+            edit(post)['front']['started'] = want
+            return True
+        return False
+
     def set_edition(post, review):
-        """The edition read that time, on that read's own post."""
+        """The edition read that time, on that read's own post (and the day it started)."""
+        set_started(post, review)
         if not isinstance(review.get('edition'), dict):
             return   # a review from before reviews had editions
         for key, value in edition_fields(review['edition']).items():
@@ -490,6 +502,7 @@ def plan_book(repo, data, group, taken, now):
             day = review['date']
             fields['date'] = local(now) if day == today else on_day(day, time(20))
             fields['rating'] = review.get('rating')
+            fields['started'] = boeken.start_day(review.get('started'), day) or None
             text = boeken.body_text(review.get('text') or '')
             fields['review'] = len(text.strip()) > 200 or None
             plan.links.append((review.get('id'), slug, address(slug, day)))
@@ -582,6 +595,13 @@ def plan_book(repo, data, group, taken, now):
             # The new post has its edition's facts (the main edition is that of the read last, or
             # of the one to come); the reads before keep their own.
             changed -= EDITION_KEYS
+
+    # A start day set or changed in the app, on a read the booklog already has.
+    if 'starts' in changed:
+        for review in reviews:
+            post = by_slug.get(review.get('boeken'))
+            if post and not review.get('local') and set_started(post, review):
+                kinds.append('edit')
 
     # 3. How far along: only for a book that is (still) being read.
     current = edits.get(latest['slug'], {}).get('front', {})
@@ -830,6 +850,7 @@ def plan_new(repo, data, posts, taken, now):
         'date': local(now) if day == today else on_day(day, time(20)),
         'slug': slug,
         'rating': review.get('rating') if review and shelf in ('read', 'abandoned') else None,
+        'started': boeken.start_day(review.get('started'), day) if review and shelf in ('read', 'abandoned') else None,
         'review': (shelf == 'read' and len(text) > 200) or None,
         'publisher': str(data.get('publisher') or '').strip(),
         'year': int(years.group(1)) if years else None,
