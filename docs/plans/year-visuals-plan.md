@@ -3,8 +3,8 @@
 **Status, 2026-12-18:** planned on Michel's "Plan those four", from an outside proposal of 14
 visualisations for the year deck (kept beside the repo as `Folio-year-in-review-visualisations.md`,
 not committed). His three questions answered the same day. Release 1 (timelines and the
-bookshelf) live as 3.2.0 since 2026-12-18. Release 2 (the rhythm card) built as 3.3.0 on branch
-`year-visuals`: tightened on his data to speak only where no other year was as far ahead or behind
+bookshelf) live as 3.2.0 since 2026-12-18. Release 2 (the rhythm card) live as 3.3.0 since
+2026-12-18: tightened on his data to speak only where no other year was as far ahead or behind
 (not merely 25 points off the middle: that fired in 13 of 22 years), and silent for years logged in
 part (reads in fewer than 6 months). This follows [year-wrapped-plan.md](year-wrapped-plan.md), whose deck
 (`wrapped.js`, `wrapcards.js`) is live since 2.49.0.
