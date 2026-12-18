@@ -12,6 +12,15 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.56.0 · 2026-12-18
+
+- **Saved searches.** With a filter on, *Save search* keeps the place, its filters and the
+  search text under a name; they are under the lists, under *Searches*, with how many books
+  each finds now, and keep themselves up to date. Open, the name is the first chip: a tap
+  renames or forgets it. They are word records (`kind: "search"`, with `address` and `q`),
+  synced like the others and never on a public library. The counts are made a moment after the
+  shelf is drawn, not on every key typed. From the outside review of 2.52.2.
+
 ## 2.55.0 · 2026-12-18
 
 - **A book changed on two devices keeps both changes.** Until now the later change won and the

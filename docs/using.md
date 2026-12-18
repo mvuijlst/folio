@@ -167,6 +167,16 @@ What you see is decided in three steps.
 
 Books scanned before lists existed count as being in the *Library* (their edition is).
 
+**Saved searches.** With a filter on, *Save search* (beside the chips under the search box)
+keeps the place, its filters and what is typed in the search under a name of your choosing
+(*Paper, English*, as the chips say, until you change it). They are under your lists, under
+*Searches*, each with how many books it finds now: a saved search is not a list of books but a
+question asked again, so a book read, moved or added since is in it or out of it by itself.
+Open, it shows its name first among the chips; a tap there renames it or forgets it (with
+*Undo*). The order is the place's own. Saved searches are kept like the words of Settings →
+Words: on the device, and with an account on your other devices too; a public library doesn't
+show them.
+
 **A row is always a book**, shown as the edition that fits where you are: in *Library* the
 edition that is in the library, under a filter on format the edition in that format, on *Read*
 the edition you read last, elsewhere the edition the book is about (see *main edition* below).

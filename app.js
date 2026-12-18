@@ -18,7 +18,7 @@ import * as S from './site.js';
 import * as Sync from './sync.js';
 import { merge3 } from './merge.js';
 
-const APP_VERSION = '2.55.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.56.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -677,10 +677,11 @@ function seriesMap() {
   return map;
 }
 
-function readRoute() {
+/** Where the address says you are (a saved search's `hash` says it of a place not open). */
+function readRoute(hash = location.hash) {
   const part = (s) => { try { return decodeURIComponent(s); } catch { return ''; } };
   Object.assign(view, { list: null, series: null, seriesIndex: false, author: null, filters: {}, sort: null, book: null });
-  const [path, query = ''] = location.hash.split('?');
+  const [path, query = ''] = hash.split('?');
   let m;
   if ((m = path.match(/^#\/list\/(.+)$/))) view.list = listById(part(m[1])) ? part(m[1]) : null;
   else if ((m = path.match(/^#\/series\/(.+)$/))) view.series = part(m[1]) || null;
@@ -2375,6 +2376,90 @@ function dayLabel(iso) {
 // the places books stand in, narrow what you see instead: they are filters (facetsOf).
 const isScope = (list) => FIXED.has(list.id) || !list.group;
 
+/* ───────────────────────── Saved searches ─────────────────────────
+
+   A place with its filters, and what was typed in the search, kept under a name: a word record
+   {id: "search:<id>", kind: "search", value: name, address: "#/list/read?language=fr", q},
+   kept on the device and synced like the other words. It is under the lists with the number of
+   books it finds now: it keeps itself up to date, as the books change. */
+const savedSearches = () => (VISITING ? [] : terms.filter((r) => r?.kind === 'search' && r.value && typeof r.address === 'string' && !r.gone)
+  .sort((a, b) => a.value.localeCompare(b.value, LOCALE)));
+/** The address of the open place and its filters, from # on ('' for every book, unfiltered). */
+const placeHash = () => { const address = addressOf(); const at = address.indexOf('#'); return at < 0 ? '' : address.slice(at); };
+const sameSearch = (s) => (s.address || '') === placeHash() && (s.q || '').trim() === $('search').value.trim();
+/** The saved search that is open, if one is: the same place, filters and search. */
+const searchOpen = () => (view.seriesIndex ? null : savedSearches().find(sameSearch) || null);
+/** How many books a saved search finds: as the place would show them, from its address. */
+function searchCount(s) {
+  const kept = { ...view };
+  try {
+    readRoute(s.address || '');
+    if (view.seriesIndex || (view.list && !listById(view.list))) return 0;
+    const query = fold((s.q || '').trim());
+    const { filtered } = placeBooks();
+    return query ? filtered.filter((b) => searchText(b).includes(query)).length : filtered.length;
+  } finally { Object.assign(view, kept); }
+}
+// Counting is a filtering of the whole shelf per search: not on every key typed in the search,
+// but a moment after the shelf is drawn, into the numbers already there (the last ones till then).
+const searchCounts = new Map();
+let recounting = 0;
+function recountSearches() {
+  clearTimeout(recounting);
+  recounting = setTimeout(() => {
+    for (const s of savedSearches()) {
+      const n = String(searchCount(s));
+      searchCounts.set(s.id, n);
+      for (const el of document.querySelectorAll(`[data-search="${CSS.escape(s.id)}"] b`)) el.textContent = n;
+    }
+  }, 250);
+}
+/** Opens a saved search: its place with its filters and search, a step in history like any place. */
+function openSearch(s) {
+  if (picking.on) { closeLayersThen(() => openSearch(s)); return; }
+  const leaving = { q: $('search').value, y: Math.round(window.scrollY), mode: view.mode };
+  history.replaceState({ ...history.state, view: true, ...leaving }, '');
+  history.pushState({ view: true, q: s.q || '' }, '', location.pathname + location.search + (s.address || '#/'));
+  readRoute();
+  $('search').value = s.q || '';
+  renderLibrary();
+  if (window.scrollY > $('lists').offsetTop) window.scrollTo(0, 0);
+}
+/** Save what is showing as a search (`saved` absent), or rename or forget a saved one. */
+function openSearchForm(saved) {
+  const error = h('p', { class: 'field-error', hidden: true });
+  const suggest = () => [...$('activeFilters').querySelectorAll('.active-filter')].map((chip) => chip.textContent.replace(/^[^:]*:\s*/, '')).concat($('search').value.trim() ? [`“${$('search').value.trim()}”`] : []).join(', ');
+  const name = h('input', { name: 'name', value: saved?.value || suggest(), autocomplete: 'off', 'aria-label': t('Name') });
+  async function submit(e) {
+    e.preventDefault();
+    const value = name.value.replace(/\s+/g, ' ').trim();
+    if (!value) { error.textContent = t('A search needs a name.'); error.hidden = false; name.focus(); return; }
+    if (savedSearches().some((x) => x !== saved && fold(x.value) === fold(value))) { error.textContent = t('There is already a search with that name.'); error.hidden = false; name.focus(); return; }
+    await saveTerm(saved ? { ...saved, value } : { id: `search:${newId()}`, kind: 'search', value, address: placeHash(), q: $('search').value.trim() });
+    sheet.close();
+    renderLibrary();
+    if (!saved) toast(t('Saved: “{name}” is under your lists now', { name: value }));
+  }
+  async function remove() {
+    await forgetTerm(saved.id);
+    sheet.close();
+    renderLibrary();
+    toast(t('Forgot the search “{name}”', { name: saved.value }), { action: t('Undo'), onAction: async () => { await saveTerm(saved); renderLibrary(); } });
+  }
+  sheet.open(h('form', { novalidate: true, onsubmit: submit },
+    sheetHead(saved ? t('Saved search') : t('Save this search')),
+    h('label', { class: 'field' }, h('span', { text: t('Name') }), name),
+    error,
+    h('p', { class: 'sheet-note', text: saved ? t('It shows this place with these filters, whatever books are there by then.')
+      : t('This place with these filters, and what you typed in the search, under your lists. It keeps itself up to date.') }),
+    h('div', { class: 'btn-row sheet-actions' },
+      saved && h('button', { class: 'btn btn-quiet btn-danger', type: 'button', 'aria-label': t('Forget this search'), title: t('Forget this search'), onclick: remove }, icon('trash')),
+      h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: () => sheet.close() }),
+      h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), t('Save')))));
+  name.focus();
+  name.select();
+}
+
 function renderNav() {
   const counts = new Map(lists.map((l) => [l.id, 0]));
   for (const b of books) for (const id of Object.keys(shelves(b))) if (counts.has(id)) counts.set(id, counts.get(id) + 1);
@@ -2383,7 +2468,8 @@ function renderNav() {
     e.preventDefault();
     setView(target);
   };
-  const plain = !view.series && !view.seriesIndex && !view.author;
+  const here = searchOpen();
+  const plain = !view.series && !view.seriesIndex && !view.author && !here;
   // `inSheet`: the link is in the More sheet, which closes first; only then is there a new view.
   const link = (target, href, isCurrent, name, count, inSheet) => h('a', {
     class: 'nav-item', href, 'aria-current': isCurrent ? 'page' : null, 'data-list': typeof target === 'string' ? target : null,
@@ -2396,6 +2482,14 @@ function renderNav() {
   const reading = ['reading', 'to-read', 'read', 'abandoned'].map(listById).filter((l) => l && (l.id !== 'abandoned' || worth(l)));
   const kept = lists.filter((l) => !FIXED.has(l.id) && isScope(l) && worth(l));
   const series = (inSheet) => seriesCount > 0 && link({ seriesIndex: true }, '#/series', view.seriesIndex || !!view.series, t('Series'), seriesCount, inSheet);
+  const saved = savedSearches();
+  const searchItem = (s, inSheet) => h('a', {
+    class: 'nav-item', href: s.address || '#/', 'aria-current': s === here ? 'page' : null, 'data-search': s.id,
+    onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); if (inSheet) closeLayersThen(() => openSearch(s)); else openSearch(s); },
+  }, h('span', { text: s.value }), h('b', { text: searchCounts.get(s.id) ?? '' }));
+  if (saved.length) recountSearches();
+  const searches = (inSheet) => saved.length > 0 && h('div', { class: inSheet ? 'nav-group more-searches' : 'nav-group' },
+    h('span', { class: 'nav-label', text: t('Searches') }), saved.map((s) => searchItem(s, inSheet)));
   const edit = () => !VISITING && h('button', { class: 'nav-item nav-edit', type: 'button', onclick: () => openLists() }, icon('list'), h('span', { text: t('Edit lists') }));
 
   // Beside the books on a wide screen, under adding a book (which floats over the books on a phone).
@@ -2406,6 +2500,7 @@ function renderNav() {
     kept.length > 0 && h('div', { class: 'nav-group' },
       h('span', { class: 'nav-label', text: t('Lists') }),
       kept.map((l) => item(l.id, listName(l), counts.get(l.id)))),
+    searches(false),
     h('div', { class: 'nav-group' }, edit()));
 
   // Under the thumb on a phone: the four places you go to most, and the rest behind More.
@@ -2424,7 +2519,7 @@ function renderNav() {
         sheetHead(t('More')),
         h('div', { class: 'more-nav' },
           series(true), reading.filter((l) => l.id === 'abandoned').map((l) => item(l.id, listName(l), counts.get(l.id), true)),
-          kept.map((l) => item(l.id, listName(l), counts.get(l.id), true)), edit()))),
+          kept.map((l) => item(l.id, listName(l), counts.get(l.id), true)), searches(true), edit()))),
     }, icon('more'), h('span', { text: t('More') })));
 }
 
@@ -2821,10 +2916,14 @@ function drawActiveFilters(facets, only = false) {
     chips.push(h('button', { class: 'chip go-through', type: 'button', onclick: () => openCoverQueue(coverQueueOf(shown.rows, (b) => shown.faces?.get(b) || W.mainEdition(b))) },
       icon('image'), t('Go through them')));
   }
+  // Filters chosen: they can be kept as a search; a saved search that is open: its name, to rename or forget it.
+  const set = facets.reduce((n, facet) => n + (view.filters[facet.key] || []).length, 0);
+  const saved = !only && !VISITING && searchOpen();
+  if (saved) chips.unshift(h('button', { class: 'chip saved-search', type: 'button', title: t('Rename or forget'), onclick: () => openSearchForm(saved) }, icon('bookmark'), saved.value));
+  else if (!only && !VISITING && set) chips.push(h('button', { class: 'chip go-through', type: 'button', onclick: () => openSearchForm() }, icon('bookmark'), t('Save search')));
   $('activeFilters').replaceChildren(...chips);
   $('activeFilters').hidden = !chips.length;
   // Filters only: showing the selected books isn't one.
-  const set = facets.reduce((n, facet) => n + (view.filters[facet.key] || []).length, 0);
   $('filterCount').textContent = set ? String(set) : '';
   $('filterCount').hidden = !set;
 }
@@ -3524,6 +3623,21 @@ function appendRows(upTo = shown.next + PAGE) {
   $('library').append(frag);
 }
 
+/** The books of the place that is open (`current`: its list), as `view` says: all of them
+    (inScope), and those the filters leave (filtered), each as the edition that passes them (faces). */
+function placeBooks(current = view.list ? listById(view.list) : null) {
+  // 1. The place: every book, a list, a series, a person's books.
+  const writer = view.author && fold(view.author);
+  const inScope = view.series ? books.filter((b) => b.series === view.series)
+    : writer ? books.filter((b) => everyoneIn(b).has(writer))
+    : current ? books.filter((b) => shelves(b)[current.id]) : books;
+  // 2. Narrowed by the filters (and in renderLibrary by what is searched for).
+  // Each book as the edition that is there and passes the filters (its face); without one, it isn't shown.
+  const facets = facetsOf();
+  const faces = new Map(inScope.map((b) => [b, faceOf(b, facets)]));
+  return { inScope, facets, faces, filtered: inScope.filter((b) => faces.get(b)) };
+}
+
 function renderLibrary() {
   if (view.list && !listById(view.list)) view.list = null;   // the open list was deleted
   const current = view.list ? listById(view.list) : null;
@@ -3543,17 +3657,8 @@ function renderLibrary() {
   $('activeFilters').hidden = true;
   if (view.seriesIndex) { renderSeriesIndex(query); drawPicking(); return; }
 
-  // 1. The place: every book, a list, a series, a person's books.
   const since = (b) => (current ? shelves(b)[current.id].at || b.added : b.added);
-  const writer = view.author && fold(view.author);
-  const inScope = view.series ? books.filter((b) => b.series === view.series)
-    : writer ? books.filter((b) => everyoneIn(b).has(writer))
-    : current ? books.filter((b) => shelves(b)[current.id]) : books;
-  // 2. Narrowed by the filters, and by what is searched for.
-  // Each book as the edition that is there and passes the filters (its face); without one, it isn't shown.
-  const facets = facetsOf();
-  const faces = new Map(inScope.map((b) => [b, faceOf(b, facets)]));
-  const filtered = inScope.filter((b) => faces.get(b));
+  const { inScope, facets, faces, filtered } = placeBooks(current);
   // Showing only the selected books: whatever the search and the filters say, as they are.
   const only = picking.on && picking.only;
   if (only) for (const b of inScope) if (picking.ids.has(b.id) && !faces.get(b)) faces.set(b, W.mainEdition(b));

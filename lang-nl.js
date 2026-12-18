@@ -1056,4 +1056,18 @@ export default {
   'Changed here and, later, on another device. The later change is kept; yours waits here until you choose:': 'Hier gewijzigd en later ook op een ander toestel. De latere wijziging is gebleven; de jouwe wacht hier tot je kiest:',
   'Signed in as {user} · {n} kept aside': 'Aangemeld als {user} · {n} apart',
   '{n} kept aside on this device — choose under Account before clearing it': '{n} apart op dit toestel — kies eerst onder Account voor je het leegmaakt',
+
+  // Saved searches
+  'Searches': 'Zoekopdrachten',
+  'Save search': 'Zoekopdracht bewaren',
+  'Save this search': 'Deze zoekopdracht bewaren',
+  'Saved search': 'Bewaarde zoekopdracht',
+  'A search needs a name.': 'Een zoekopdracht heeft een naam nodig.',
+  'There is already a search with that name.': 'Er is al een zoekopdracht met die naam.',
+  'Saved: “{name}” is under your lists now': 'Bewaard: “{name}” staat nu onder je lijsten',
+  'Forgot the search “{name}”': 'Zoekopdracht “{name}” vergeten',
+  'Forget this search': 'Deze zoekopdracht vergeten',
+  'Rename or forget': 'Hernoemen of vergeten',
+  'It shows this place with these filters, whatever books are there by then.': 'Ze toont deze plek met deze filters, met de boeken die er dan zijn.',
+  'This place with these filters, and what you typed in the search, under your lists. It keeps itself up to date.': 'Deze plek met deze filters, en wat je in het zoekveld typte, onder je lijsten. Ze blijft vanzelf bij.',
 };

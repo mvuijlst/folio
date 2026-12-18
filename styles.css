@@ -1326,7 +1326,8 @@ div.list-name { cursor: default; }
 .room-about { margin: 2px 0 0; color: var(--muted); font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .room-none { display: block; }
 .chip.go-through { color: var(--accent); }
-.chip.go-through .icon { width: 14px; height: 14px; margin: 0 6px 0 0; opacity: 1; }
+.chip.go-through .icon, .chip.saved-search .icon { width: 14px; height: 14px; margin: 0 6px 0 0; opacity: 1; }
+.chip.saved-search { font-weight: 600; }
 .room-title { margin: 0; min-width: 0; font-family: var(--serif); font-size: 1.2rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .room-stage {
   display: flex; align-items: center; justify-content: center; flex: none;

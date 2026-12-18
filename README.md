@@ -43,7 +43,8 @@ has not.
 - **Series.** Drawn book by book, with what you lack; one *Look up* asks Hardcover and Wikidata
   what the series has and puts the missing volumes on *To read*.
 - **Finding and changing.** Filters (a choice can also be left out), orders, four views (list,
-  covers, cards, statistics that follow the filters), and editing many books at once.
+  covers, cards, statistics that follow the filters), searches saved under a name that keep
+  themselves up to date, and editing many books at once.
 - **Your year in books.** A year as a deck of cards, with what it says that you might not notice
   (a series picked up again on the day it was left, a binge whose ratings slid), drawn on the
   device, to keep or share.
