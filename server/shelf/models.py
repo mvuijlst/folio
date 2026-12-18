@@ -76,6 +76,34 @@ class Book(Record):
         return self.title or self.data.get('isbn') or self.uid
 
 
+class BookVersion(models.Model):
+    """An earlier copy of a book: what its `data` was before a write changed it.
+
+    Kept by the database itself, not by Python: a trigger on shelf_book (migration 0006) copies the
+    row as it was whenever `data` changes, whoever writes it (a sync, the booklog import, a cover
+    job, publishing, a hand-run fix, an `.update()`). It also prunes: a book keeps its last
+    VERSIONS_KEPT copies, and every copy younger than VERSIONS_DAYS days besides. The app shows
+    them on a book's page (`/api/history`) and can bring one back as a change made now.
+    """
+    book = models.ForeignKey(Book, on_delete=models.CASCADE, related_name='versions')
+    data = models.JSONField(default=dict, blank=True)
+    deleted = models.BooleanField(default=False)
+    modified = models.DateTimeField(help_text='When a device last changed it, as it was.')
+    changed = models.DateTimeField(help_text='When the server stored it, as it was.')
+    at = models.DateTimeField(help_text='When a later write replaced it.')
+
+    class Meta:
+        ordering = ['-id']
+        indexes = [models.Index(fields=['book', '-id'])]
+
+    def __str__(self):
+        return f'{self.book} before {self.at:%Y-%m-%d %H:%M}'
+
+
+VERSIONS_KEPT = 20   # the trigger (migration 0006) says the same
+VERSIONS_DAYS = 30
+
+
 class List(Record):
     """One of a user's lists of books (to read, library, lent out, …).
 

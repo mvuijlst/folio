@@ -253,6 +253,16 @@ while it is in the Trash; put back, the app sets `boekenWanted` and it is publis
 `unpublish` (slugs) takes posts off the booklog on purpose: the posts go, the book and its reads
 stay, those reads marked `local` and never published again (`for_booklog` leaves them out).
 
+## Earlier versions of books
+
+Every write that changes a book's `data` keeps the copy it replaced in `BookVersion`: a trigger
+in the database (migration 0006) does it, so it holds whoever writes, a sync, a job, publishing,
+an `.update()`, a hand-run SQL fix. The same trigger keeps a book's last 20 copies and every copy
+of the last 30 days, and drops the rest. `/api/history` gives the app a book's copies (signed in,
+your own books only), and the app brings one back as an ordinary change. A table rebuilt by a
+later migration on SQLite loses its triggers: `HistoryTests` in shelf/tests.py fails then, and the
+migration must create the trigger again.
+
 ## Series from Hardcover
 
 With `HARDCOVER_API_TOKEN` in `server/.env` (a personal token from hardcover.app; it expires on the

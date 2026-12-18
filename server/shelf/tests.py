@@ -246,6 +246,63 @@ class JobsTogetherTests(TestCase):
         self.assertEqual(stored.modified, row.modified)
 
 
+class HistoryTests(TestCase):
+    """Every write that changes a book keeps the copy it replaced, whoever writes it."""
+    setUp, sync = SyncTests.setUp, SyncTests.sync
+
+    def history(self, uid='b1'):
+        res = self.client.post('/api/history', data=json.dumps({'id': uid}), content_type='application/json')
+        self.assertEqual(res.status_code, 200)
+        return res.json()['versions']
+
+    def test_a_review_written_over_can_be_found_again(self):
+        from shelf.models import Book
+        book = {'id': 'b1', 'title': 'Spread Me', 'reviews': [{'id': 'r1', 'date': '2026-12-17', 'rating': 8, 'text': 'Typed on the phone'}]}
+        self.sync(changes=[{'id': 'b1', 'modified': '2026-12-17T10:00:00Z', 'deleted': False, 'book': {'id': 'b1', 'title': 'Spread Me'}}])
+        self.sync(changes=[{'id': 'b1', 'modified': '2026-12-17T10:05:00Z', 'deleted': False, 'book': book}])
+        row = Book.objects.get(uid='b1')
+        # A job of the server's own then stores an older copy over it (the Spread Me afternoon).
+        Book.objects.filter(pk=row.pk).update(data={'id': 'b1', 'title': 'Spread Me', 'boeken': 'spread-me'})
+        versions = self.history()
+        self.assertEqual([v['book']['reviews'][0]['text'] if v['book'].get('reviews') else None for v in versions],
+                         ['Typed on the phone', None])
+        self.assertEqual(versions[0]['by'], 'device')
+
+    def test_the_same_data_again_is_no_new_version(self):
+        from shelf.models import Book
+        self.sync(changes=[change('b1', '2026-12-17T10:00:00Z', title='Dune')])
+        row = Book.objects.get(uid='b1')
+        Book.objects.filter(pk=row.pk).update(changed=row.changed)
+        Book.objects.filter(pk=row.pk).update(data=row.data)
+        self.assertEqual(self.history(), [])
+        self.assertEqual(row.versions.count(), 0)
+
+    def test_old_versions_go_but_the_last_twenty_stay(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from shelf.models import Book, BookVersion
+        self.sync(changes=[change('b1', '2026-12-17T10:00:00Z', title='v0')])
+        row = Book.objects.get(uid='b1')
+        for i in range(1, 26):
+            Book.objects.filter(pk=row.pk).update(data={'id': 'b1', 'title': f'v{i}'})
+        self.assertEqual(row.versions.count(), 25)   # all younger than 30 days
+        BookVersion.objects.filter(book=row).update(at=timezone.now() - timedelta(days=40))
+        Book.objects.filter(pk=row.pk).update(data={'id': 'b1', 'title': 'v26'})
+        self.assertEqual([v.data['title'] for v in row.versions.all()][:3], ['v25', 'v24', 'v23'])
+        self.assertEqual(row.versions.count(), 20)
+
+    def test_only_your_own_books(self):
+        from django.contrib.auth import get_user_model
+        self.sync(changes=[change('b1', '2026-12-17T10:00:00Z', title='Mine')])
+        self.sync(changes=[change('b1', '2026-12-17T10:01:00Z', title='Mine, again')])
+        other = get_user_model().objects.create_user('other', password='x-other-test')
+        self.client.force_login(other)
+        self.assertEqual(self.history(), [])
+        self.client.logout()
+        res = self.client.post('/api/history', data=json.dumps({'id': 'b1'}), content_type='application/json')
+        self.assertEqual(res.status_code, 401)
+
+
 class LoginTests(TestCase):
     def setUp(self):
         get_user_model().objects.create_user('reader', password='correct horse battery')

@@ -608,6 +608,17 @@ Search engines are asked not to list a public library, but it is not secret: any
 address can open it. *Stop sharing* takes it offline at once. Visitors see what the server has,
 so a change shows once it has synced.
 
+## Earlier versions
+
+Signed in, the server keeps what a book was before each change it stored: the last 20 versions,
+and every version of the last 30 days. *Earlier versions*, under *Edit details* on a book's page,
+lists them, newest first: until when each was the book, whether a device saved it or the server
+changed it (publishing, the booklog import, covers), what it differs in from the book now, and the
+text of any review that has changed since. *Bring this back* makes it the book again, as a change
+made now, with Undo. What the book has from the booklog (its post, the links of its reads) and
+whether it is in the Trash stay as they are now: bringing back a version doesn't publish it again.
+A change that never reached the server isn't there; nor is anything without an account.
+
 ## Trash
 
 Deleting a book (the bin on *Edit details*), a copy (on its sheet) or a review puts it in the

@@ -12,6 +12,18 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 2.54.0 · 2026-12-18
+
+- **Earlier versions of a book.** Signed in, a book's page has *Earlier versions* under *Edit
+  details*: what the book was before each change the server stored (the last 20, and all of the
+  last 30 days), whether a device or the server made each, what it differs in from now, and the
+  text of a review that has changed since; *Bring this back* makes one the book again, with Undo,
+  keeping its booklog post and links as they are now. The server keeps them with a trigger in
+  the database (`BookVersion`, migration 0006), so every writer is covered, also the server's own
+  jobs. (It covers what reached the server: a change the server never stored, as with Spread Me
+  in 2.51.1, is kept aside on the device since 2.52.0.) From the outside review of 2.52.2. Tests in shelf/tests.py (HistoryTests); checked in the browser with a review
+  written over by a booklog import, brought back and synced.
+
 ## 2.53.0 · 2026-12-18
 
 Four fixes from an outside review of 2.52.2, each with a test that fails without it, and in

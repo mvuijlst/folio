@@ -100,6 +100,11 @@ record since the job read it, neither a device (`modified`) nor another job (`ch
 leave it for the next run). Publishing, which must not
 skip, lays its changes over the newer copy instead (`save_row` in shelf/publish.py).
 
+Whatever writes a book, the copy it replaces is kept (a trigger, `BookVersion`, see
+[server.md](server.md#earlier-versions-of-books)); the app's *Earlier versions* (openHistory)
+brings one back through `asItIsNow`, which keeps the booklog's fields and the Trash as they are
+now. A migration that rebuilds `shelf_book` must create the trigger again (HistoryTests).
+
 ## Releasing
 
 Run the tests, add the version to [release-notes.md](release-notes.md), and bump

@@ -850,6 +850,8 @@ button.col:hover .col-bar { opacity: .75; }
 .page-title .book-meta { margin-top: 6px; white-space: normal; }
 .book-page .from-site { margin: 0; }
 .page-edit { margin-top: 10px; }
+.page-history { margin: 8px 0 0; text-align: center; font-size: 0.85em; }
+.version-text { margin: 6px 0 8px; padding-left: 16px; border-left: 2px solid var(--border); color: var(--muted); white-space: pre-wrap; font-size: 0.9em; }   /* as a quote in a review (.prose) */
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
 .section-head h3 { font-size: .76rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
 .link-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 0; color: var(--accent); font-size: .9rem; font-weight: 600; }

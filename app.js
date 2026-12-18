@@ -17,7 +17,7 @@ import * as N from './national.js';
 import * as S from './site.js';
 import * as Sync from './sync.js';
 
-const APP_VERSION = '2.53.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '2.54.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -1114,23 +1114,96 @@ function asideWhat(entry) {
   const now = entry.kind === 'book' ? books.find((b) => b.id === entry.id) || trash.find((b) => b.id === entry.id)
     : entry.kind === 'list' ? listById(entry.id) : terms.find((x) => x.id === entry.id);
   if (!now) return '';
-  const mine = entry.mine, said = [];
+  return entry.kind === 'book' ? bookDiffers(entry.mine, now) : t('other details');
+}
+
+/** In a few words, what two copies of a book differ in (a copy kept aside, an earlier version). */
+function bookDiffers(mine, now) {
+  const said = [];
   const differ = (key) => !sameAsMade(mine[key], now[key]);
-  if (entry.kind === 'book') {
-    const theirs = new Map((now.reviews || []).map((r) => [r.id, r]));
-    for (const r of mine.reviews || []) {
-      const o = theirs.get(r.id);
-      if (!o) { said.push(t('review')); continue; }
-      if ((r.text || '') !== (o.text || '')) said.push(t('review'));
-      if ((r.rating ?? null) !== (o.rating ?? null)) said.push(t('rating'));
-      if ((r.date || '') !== (o.date || '')) said.push(t('reading date'));
-    }
-    if (differ('title') || differ('author')) said.push(t('title or writers'));
-    if (differ('lists')) said.push(t('reading status or lists'));
-    if (differ('editions')) said.push(t('editions'));
-    if (differ('categories') || differ('tags')) said.push(t('categories or tags'));
+  const theirs = new Map((now.reviews || []).map((r) => [r.id, r]));
+  for (const r of mine.reviews || []) {
+    const o = theirs.get(r.id);
+    if (!o) { said.push(t('review')); continue; }
+    if ((r.text || '') !== (o.text || '')) said.push(t('review'));
+    if ((r.rating ?? null) !== (o.rating ?? null)) said.push(t('rating'));
+    if ((r.date || '') !== (o.date || '')) said.push(t('reading date'));
   }
+  const ours = new Set((mine.reviews || []).map((r) => r.id));
+  if ((now.reviews || []).some((r) => !ours.has(r.id))) said.push(t('review'));
+  if (differ('title') || differ('author')) said.push(t('title or writers'));
+  if (differ('lists')) said.push(t('reading status or lists'));
+  if (differ('editions')) said.push(t('editions'));
+  if (differ('categories') || differ('tags')) said.push(t('categories or tags'));
   return [...new Set(said)].join(', ') || t('other details');
+}
+
+/* ───────────────────────── Earlier versions ─────────────────────────
+
+   The server keeps what a book was before each change it stored (models.BookVersion: the last 20,
+   and all of the last 30 days), whoever made it: this device, another one, the booklog import,
+   publishing. A book's page shows them, signed in, and brings one back as a change made now. */
+
+// What a book has from the booklog and the Trash stays as it is now: an earlier version brings
+// back what you wrote and chose, not an older state of its post (which would publish it again).
+const KEPT_AS_NOW = ['boeken', 'url', 'boekenState', 'boekenError', 'boekenWanted', 'trashed', 'dropped'];
+const REVIEW_POST = ['boeken', 'url', 'sum'];
+
+/** Version `old` of a book, with what it has from the booklog and the Trash as `now` has it. */
+function asItIsNow(old, now) {
+  const out = structuredClone(old);
+  for (const key of KEPT_AS_NOW) { if (key in now) out[key] = structuredClone(now[key]); else delete out[key]; }
+  const posts = new Map((now.reviews || []).map((r) => [r.id, r]));
+  for (const r of out.reviews || []) {
+    const post = posts.get(r.id);
+    for (const key of REVIEW_POST) { if (post && key in post) r[key] = post[key]; else delete r[key]; }
+  }
+  out.id = now.id;
+  W.settle(out, statusIds());   // as the device keeps a book (a copy the server wrote may be put otherwise)
+  return out;
+}
+
+function openHistory(book, back) {
+  const list = h('div', { class: 'stack' }, h('p', { class: 'sheet-note', text: t('Looking…') }));
+  sheet.open(h('div', null,
+    sheetHead(t('Earlier versions'), displayTitle(book)),
+    h('p', { class: 'sheet-note', text: t('What this book was before each change the server stored, newest first. Bringing one back is a change made now, with Undo; its booklog page stays as it is.') }),
+    list,
+    h('div', { class: 'btn-row sheet-actions' }, h('button', { class: 'btn btn-outline', type: 'button', text: t('Back'), onclick: back }))));
+  api('history', { id: book.id }).then(({ versions }) => {
+    const now = books.find((b) => b.id === book.id) || book;
+    const shown = (versions || []).filter((v) => v.book && !sameAsMade(asItIsNow(v.book, now), now));
+    if (!shown.length) { fill(list, h('p', { class: 'sheet-note', text: t('No earlier versions on the server.') })); return; }
+    fill(list, h('ul', { class: 'aside-list' }, shown.map((v) => versionRow(book, v, now, back))));
+  }, (err) => fill(list, h('p', { class: 'field-error', text: err.status ? err.message : t('Couldn’t reach the server') })));
+}
+
+function versionRow(book, v, now, back) {
+  const when = new Date(v.at).toLocaleString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const by = { device: t('saved on a device'), server: t('changed by the server') }[v.by];
+  // A review whose text is not the one now: shown, as that is what one comes here for.
+  const theirs = new Map((now.reviews || []).map((r) => [r.id, r]));
+  const texts = (v.book.reviews || []).filter((r) => r.text?.trim() && r.text !== theirs.get(r.id)?.text);
+  return h('li', { class: 'aside-row' },
+    h('p', { class: 'sheet-note' },
+      h('strong', { text: t('Until {when}', { when }) }), by && ` — ${by}`,
+      h('small', { text: ` (${t('differs in: {what}', { what: bookDiffers(v.book, now) })})` })),
+    texts.map((r) => h('blockquote', { class: 'version-text', text: r.text.length > 400 ? `${r.text.slice(0, 400)}…` : r.text })),
+    h('div', { class: 'btn-row' },
+      h('button', { class: 'btn btn-outline', type: 'button', text: t('Bring this back'), onclick: () => bringBack(book, v, back) })));
+}
+
+async function bringBack(book, v, back) {
+  const live = books.find((b) => b.id === book.id);
+  if (!live) return;
+  const before = structuredClone(live);
+  const put = async (copy) => { for (const key of Object.keys(live)) delete live[key]; Object.assign(live, structuredClone(copy)); await saveBook(live); };
+  await put(asItIsNow(v.book, live));
+  back();
+  toast(t('The earlier version is back'), {
+    action: t('Undo'),
+    onAction: async () => { await put(before); if (sheet.isOpen) back(); },
+  });
 }
 
 const asideFor = (kind, id) => sync.aside.filter((x) => x.kind === kind && x.id === id);
@@ -7079,7 +7152,10 @@ function openBook(book, rows) {
         !VISITING && h('button', { class: 'link-btn', type: 'button', onclick: () => openReviewForm(book, sortedReviews(book).find((r) => r.date && !r.text && r.rating == null) || null, again) }, icon('plus'), t('Add review'))),
       reviews.length ? reviews.map(reviewEl) : h('p', { class: 'sheet-note', text: t('No reviews yet.') })),
     VISITING ? keepForMyself(book)
-      : h('button', { class: 'btn btn-outline btn-block page-edit', type: 'button', onclick: () => openBookForm({ book, back: again }) }, icon('pencil'), t('Edit details'))));
+      : h('button', { class: 'btn btn-outline btn-block page-edit', type: 'button', onclick: () => openBookForm({ book, back: again }) }, icon('pencil'), t('Edit details')),
+    // Signed in: what the server kept of it before (openHistory).
+    !VISITING && sync.user && books.includes(book) && h('p', { class: 'page-history' },
+      h('button', { class: 'link-btn', type: 'button', text: t('Earlier versions'), onclick: () => openHistory(book, again) }))));
   $('sheet').classList.toggle('have-go', haveOf(b) === 'go');   // its bookmark hangs over the page
   tintSheet(book);
   // The open book is in the address, so it can be sent to someone and comes back on a reload.
