@@ -1,8 +1,13 @@
 # Discoveries across a reading life: a plan
 
 **Status, 2026-12-19:** written on Michel's "write a plan for lifetime discoveries", from section 4
-of the outside review of 3.7.0 (pasted in the session, not committed). Nothing built. The
-questions at the end are open. This follows [year-visuals-plan.md](year-visuals-plan.md), whose
+of the outside review of 3.7.0 (pasted in the session, not committed). His four answers the same
+day (at the end): a page, comics kept out, the line on writer and book pages, the plainer name
+*Door de jaren / Over the years*. Release 1 built on his "Start release 1", on branch
+`claude/lifetime-discoveries`: `lifetime.js` and its tests, with eras counted back from now (a
+sixth of the books each, so the big year 2021 doesn't swallow the present), comics out of every
+rule, the months said only when a month is busy year after year. On his data ten of the eleven
+speak; the months stay silent. The report (`lifetime-findings.md`, not committed) is with him. This follows [year-visuals-plan.md](year-visuals-plan.md), whose
 *old friends* card is what the review points to.
 
 ## Why
@@ -57,8 +62,7 @@ release 1 counts them again by era.
    - Malazan (2015 → 2025);
    - Book of Ash (2015 → 2024).
 
-   Some of the 36 are comics writers (Kirby, Waid, Jodorowsky), so comics are kept apart here, as
-   they are in the deck.
+   Some of the 36 are comics writers (Kirby, Waid, Jodorowsky): comics are kept out.
 2. **Ratings changed on a reread: weak, and that is the finding.**
    - 34 books were read more than once, and 21 have a rating each time.
    - 15 of those 21 got the same rating. The other six moved one or two points: *Eternals* and
@@ -108,7 +112,7 @@ There is more in the data than the four ideas:
 
 ## Where it lives
 
-**A fourth choice in Statistics: Discoveries** (*Ontdekkingen*), beside Charts, Journal and
+**A fourth choice in Statistics: Over the years** (*Door de jaren*), beside Charts, Journal and
 Calendar. It is a page, not a deck. The year deck is tapped through once a year; a lifetime is
 scrolled, and read again later. Each discovery is:
 
@@ -152,8 +156,7 @@ The rules use reads in two ways:
    - Example: *Na tien jaar of langer vond je ze terug: Stephen King na 22 jaar, Dan Simmons en
      Guy Gavriel Kay na 19.*
    - Picture: one timeline row each, the empty years being the point.
-3. **Series picked up again** (`seriesAgain`). A series continued after 5 years or more, with or
-   without comics (as the deck's series rules do).
+3. **Series picked up again** (`seriesAgain`). A series continued after 5 years or more.
    - Example: *Hyperion Cantos: in 1990 begonnen, in 2023 verder gelezen.*
 4. **Settling in** (`settling`). The share of books by a writer new to the log, per year. Only
    years with 10 books or more count, bulk days left out. Said when the latest three years are
@@ -220,7 +223,7 @@ The rules use reads in two ways:
   - `describe(finding, lang)` gives its words in Dutch and English;
   - it reuses `readsOf`, `bulkDays` and `timelineOf` from `wrapped.js`, and an `erasOf(reads)`
     that sets the era boundaries from the data (four eras, each with its floor).
-- **`app.js`**: the *Discoveries* choice in `statsPage` (with `statsForm`), shown when the reads
+- **`app.js`**: the *Over the years* choice in `statsPage` (with `statsForm`), shown when the reads
   shown span 10 years and hold 100 reads. `discoveriesOf(rows, within)` draws the page in SVG,
   the way the Statistics charts are drawn. Covers come from `coverEl`, and a finding's books open
   their pages.
@@ -250,13 +253,11 @@ Each on the session branch first. What his data gives goes to Michel before anyt
 **Done when:** on his whole log, the page shows at least five discoveries he didn't already
 know, every sentence is true of his data, and none speaks from fewer reads than its floor.
 
-## Questions for Michel
+## Questions for Michel, answered (2026-12-19)
 
-1. **Page or deck?** As planned, a page to scroll in Statistics. A deck like the year's could be
-   tapped through and saved as pictures, but a lifetime reads better as a page.
-2. **Comics:** kept out of the writers' and taste rules, and counted only for series picked up
-   again, as in the year deck?
-3. **Person and book pages:** should a writer's page and a reread book's page carry their one
-   line (release 3), or should the discoveries stay in Statistics only?
-4. **Name:** *Ontdekkingen / Discoveries*, or something plainer, like *Door de jaren / Over the
-   years*?
+1. **Page or deck?** A page to scroll in Statistics, as above. *Michel: "page".*
+2. **Comics:** kept out of every discovery, series and rereads included; only the line at the top
+   counts them, apart. *Michel: "comics kept out".*
+3. **Person and book pages:** a writer's page and a reread book's page carry their one line
+   (release 3). *Michel: "put the line on the writer and book page".*
+4. **Name:** the plainer one, *Door de jaren / Over the years*. *Michel: "plainer".*
