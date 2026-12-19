@@ -41,6 +41,7 @@ export function merge3(base, mine, theirs, { prefer = 'theirs', groups = [] } = 
     const own = (side?.editions || []).find((x) => x?.id === e.id);
     oneOfEach(e.lists, own?.lists, groups, `editions.${e.id}.lists`, conflicts);
   }
+  oneListedRead(book, side, groups, conflicts);
   return { book, conflicts: [...new Set(conflicts)] };
 }
 
@@ -90,6 +91,31 @@ function asSets(base, mine, theirs) {
   const b = new Set(base), m = new Set(mine), t = new Set(theirs);
   const gone = new Set([...b].filter((x) => !m.has(x) || !t.has(x)));
   return [...new Set([...theirs, ...mine])].filter((x) => !gone.has(x));
+}
+
+/**
+ * A book kept as reads (3.13.0) is on one reading list at most: the read that list speaks of (`listed`),
+ * or a list of your own in that group. A merge that left two (a read on Reading here, another on Read
+ * there) keeps the side's. A read that no list speaks of any more and says nothing goes.
+ */
+function oneListedRead(book, side, groups, conflicts) {
+  if (!Array.isArray(book.reads)) return;
+  const group = groups.find((g) => g.includes('read')) || ['to-read', 'reading', 'read', 'abandoned'];
+  const listed = book.reads.filter((r) => isObj(r?.listed));
+  const others = group.filter((id) => isObj(book.lists) && book.lists[id]);
+  if (listed.length + others.length < 2) return;
+  conflicts.push('lists');
+  const theirs = (side?.reads || []).find((r) => isObj(r?.listed));
+  const keep = theirs ? book.reads.find((r) => r?.id === theirs.id) : null;
+  const keepList = !keep && group.find((id) => side?.lists?.[id]);
+  const says = (r) => r.date || r.review || r.local || ['boeken', 'url', 'sum'].some((k) => r[k] != null);
+  for (const r of listed) {
+    if (r === keep) continue;
+    delete r.listed;
+    if (!says(r)) book.reads.splice(book.reads.indexOf(r), 1);
+  }
+  if (keep) keep.listed = clone(theirs.listed);
+  for (const id of others) if (id !== keepList) delete book.lists[id];
 }
 
 function oneOfEach(lists, side, groups, path, conflicts) {

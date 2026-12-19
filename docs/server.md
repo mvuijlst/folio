@@ -171,8 +171,9 @@ the bottom of the settings sheet; bump `APP_VERSION` in `app.js` when you releas
 Do not uninstall the app to update it: Android offers to clear the site's data along with it,
 and that deletes the shelf.
 
-A sync says which shape of book the app speaks (`"schema": 4`: books with editions since 2.0,
-the Trash since 2.33.0, reads since 3.0, which a book is sent with both ways). The server refuses a sync without the current one (409, *This version of
+A sync says which shape of book the app speaks (`"schema": 5`: books with editions since 2.0,
+the Trash since 2.33.0, reads since 3.0, which a book is sent with both ways, and since 3.13.0
+kept on the device too and stored as they come). The server refuses a sync without the current one (409, *This version of
 Folio is out of date…*), so a copy of the app from before can never write books in an old shape
 over new ones; it shows that under Settings and updates itself the next time it is opened. The one-time
 conversion of a shelf is `manage.py to_works` (see [booklog.md](booklog.md#books-with-editions-and-what-a-version-was)).
@@ -255,7 +256,7 @@ be put back on any device. Everything that reads the shelf goes through `Book.sh
 leaves it out (the public library, publishing, covers, categories, every management command);
 `Book.kept(user)` has it too, for what must know it is there (the booklog import, which posts
 are claimed). `test_trash` fails when code asks for `deleted=False` itself. Since the Trash, a
-sync must say `"schema": 3` (since 3.0: 4); older copies of the app are answered 409 and update.
+sync must say `"schema": 3` (since 3.0: 4; since 3.13.0: 5); older copies of the app are answered 409 and update.
 
 Publishing and the Trash (`shelf/publish.py`): a trashed book is not published and its pages stay.
 A book on To read that was dropped (`trashed` + `dropped`) has its posts deleted and is unlinked
@@ -416,10 +417,20 @@ book"). The migration changes no book's `modified` or `changed`, so no device fe
 again, and files no earlier copy. It took 3 seconds on a copy of production (4,117 rows); what
 sync gives out was the same for every row afterwards, and going back gave every row as it was.
 
-Sync carries each book with its reads (schema 4): what a device sends is turned into the book as
-kept before as it arrives (`works.as_kept`, in `clean_change`), and what goes out is its reads
-(`Book.as_change`). A device sending the old shape is still understood; only the schema number
-keeps a 2.x copy out.
+Sync carries each book with its reads. From 3.0 to 3.12 (schema 4) what a device sent was turned
+into the book as kept before as it arrived, and stored as reads again. Since 3.13.0 (schema 5) the
+app keeps books with their reads too, and the server stores a book as it comes (`clean_change`
+leaves it alone, `Book.data` takes either shape) and gives it out as stored (`Book.as_change`):
+read back through the kept shape it could come back otherwise (the id of a read only its list
+speaks of, where progress waits while a book is on *To read*) without the device hearing of it.
+`works.settle` knows reads as works.js does (a planned read keeps `main`, each read an edition,
+one read for an ended list: `one_for_the_list`), and `kept_from_publishing` keeps a post on the
+read or sentence it belongs to, by id. A read finished with words and nothing else (no day, no
+rating) is, as kept, what the book's sentence looks like: `from_reads` marks it `read: true`
+where `to_reads` would take it for the sentence (`mark_reads`), so the server's jobs and
+everything else that works on `Book.data` keep it a read. Every book kept before 3.13.0 comes
+back as it was (`manage.py check_reads`). A device sending the old shape is still understood;
+only the schema number keeps an older copy out.
 
 **After deploying 3.0.0**, once: `manage.py fill_started --user NAME` (it reads
 `BOEKEN_REPO_PATH`) gives past reads the day they started, from the booklog's git history: the

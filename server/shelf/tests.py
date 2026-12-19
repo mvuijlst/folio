@@ -1,3 +1,4 @@
+import copy
 import json
 import time
 from unittest import mock
@@ -23,7 +24,7 @@ class SyncTests(TestCase):
         self.client.force_login(self.user)
 
     def sync(self, since=None, changes=(), lists=(), lists_since=None):
-        res = self.client.post('/api/sync', json.dumps({'schema': 4, 'since': since, 'changes': list(changes),
+        res = self.client.post('/api/sync', json.dumps({'schema': 5, 'since': since, 'changes': list(changes),
                                                         'listsSince': lists_since, 'lists': list(lists)}),
                                content_type='application/json')
         self.assertEqual(res.status_code, 200, res.content)
@@ -372,3 +373,68 @@ class LoginTests(TestCase):
         res = client.post('/api/login', json.dumps({'username': 'reader', 'password': 'correct horse battery'}),
                           content_type='application/json')
         self.assertEqual(res.status_code, 403)
+
+
+class ReadsAsTheyComeTests(TestCase):
+    """3.13.0 (schema 5): the app keeps books with their reads, and the server stores them as they come."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('reader', password='correct horse battery')
+        self.client.force_login(self.user)
+
+    def sync(self, changes=()):
+        res = self.client.post('/api/sync', json.dumps({'schema': 5, 'since': None, 'changes': list(changes)}), content_type='application/json')
+        self.assertEqual(res.status_code, 200, res.content)
+        return res.json()
+
+    BOOK = {'id': 'b1', 'v': 2, 'title': 'Coalescent', 'lists': {}, 'editions': [{'id': 'e1', 'format': 'paper'}],
+            'synopsis': 'Een roman over een verborgen gemeenschap.', 'synopsisRef': {'id': 's1', 'ed': 'e1', 'at': 1},
+            'reads': [
+                # Read once, not when, with words alone (Add review with no day): not the sentence.
+                {'id': 'r1', 'ed': 'e1', 'state': 'finished', 'date': '', 'review': {'text': 'The hive stayed with me.', 'rating': None}},
+                # Back on To read: a read only its list speaks of, with the id the device gave it.
+                {'id': 'k1', 'ed': 'e1', 'state': 'planned', 'date': '', 'listed': {'at': '2026-12-19T10:00:00.000Z'}}],
+            'main': 'e1'}
+
+    def test_a_book_with_reads_is_stored_and_given_out_as_it_came(self):
+        from shelf.models import Book
+        sent = {'id': 'b1', 'modified': '2026-12-19T10:00:00Z', 'deleted': False, 'book': copy.deepcopy(self.BOOK)}
+        self.assertEqual(self.sync([sent])['changes'], [])   # kept as sent: nothing comes back
+        row = Book.objects.get(uid='b1')
+        self.assertEqual({k: v for k, v in row.stored.items() if k != 'id'}, {k: v for k, v in self.BOOK.items() if k != 'id'})
+        given = self.sync()['changes'][0]['book']
+        self.assertEqual(given['reads'], self.BOOK['reads'])
+        self.assertEqual(given['main'], 'e1')   # a planned read keeps the edition it is meant to be of
+        # As kept, the read with words alone is marked a read, and comes back as one.
+        kept = row.data
+        self.assertEqual([r.get('read') for r in kept['reviews']], [True, None])
+        self.assertEqual(works.to_reads(kept)['reads'][0], self.BOOK['reads'][0])
+
+    def test_a_post_published_meanwhile_stays_on_its_read(self):
+        from shelf.models import Book
+        from django.utils import timezone
+        t = timezone.now()
+        stored = copy.deepcopy(self.BOOK)
+        stored.update(boeken='coalescent', url='https://boeken.example/coalescent/')
+        stored['reads'][0].update(boeken='coalescent', url='https://boeken.example/coalescent/', sum='4:abc')
+        Book.objects.create(user=self.user, uid='b1', title='Coalescent', modified=t, changed=t, data=stored)
+        mine = copy.deepcopy(self.BOOK)
+        mine['reads'][0]['review']['text'] = 'Changed on a device that had not heard of the post.'
+        mine['boekenWanted'] = True
+        self.sync([{'id': 'b1', 'modified': '2099-01-01T00:00:00Z', 'deleted': False, 'book': mine}])
+        row = Book.objects.get(uid='b1')
+        read = row.stored['reads'][0]
+        self.assertEqual((read['boeken'], read['sum'], read['review']['text']), ('coalescent', '4:abc', 'Changed on a device that had not heard of the post.'))
+        self.assertEqual(row.stored['boeken'], 'coalescent')
+        self.assertNotIn('boekenWanted', row.stored)
+
+    def test_settle_on_reads_as_the_app(self):
+        book = copy.deepcopy(self.BOOK)
+        book['reads'][1].update(state='finished', listed={'at': '2026-12-19T10:00:00.000Z'})
+        book['reads'][1].pop('ed')
+        book['reads'].insert(0, {'id': 'r0', 'ed': 'gone', 'state': 'finished', 'date': '2019-06-01', 'review': {'text': '', 'rating': 7}})
+        works.settle(book, works.STATUS)
+        # Read lists the latest read finished; the read only it spoke of goes; no read planned, no main.
+        self.assertEqual([(r['id'], 'listed' in r) for r in book['reads']], [('r0', True), ('r1', False)])
+        self.assertEqual(book['reads'][0]['ed'], 'e1')
+        self.assertNotIn('main', book)

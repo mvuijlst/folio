@@ -146,7 +146,27 @@ def settle(data, status=None):
             review.pop('edition', None)
             if not edition_of(data, review.get('ed')):
                 review['ed'] = fallback
-    if not is_open(data['lists']):
+    # A book with reads (as the app keeps it since 3.13.0, works.js settle): so does every read that is
+    # one (not one only a reading list speaks of), and the book's sentence; `main` lasts while a read
+    # is planned or running.
+    planned = False
+    if isinstance(data.get('reads'), list):
+        one_for_the_list(data['reads'])
+        for r in data['reads']:
+            if not isinstance(r, dict):
+                continue
+            if isinstance(r.get('more'), dict):
+                r['more'].pop('edition', None)
+                if not r['more']:
+                    r.pop('more')
+            said = r.get('date') or r.get('review') or r.get('local') or any(r.get(k) is not None for k in READ_POST) or r.get('listed') in (None, False, 0, '')
+            if said and not edition_of(data, r.get('ed')):
+                r['ed'] = fallback
+            if isinstance(r.get('listed'), dict) and r.get('state') in ('planned', 'reading'):
+                planned = True
+        if isinstance(data.get('synopsisRef'), dict) and not edition_of(data, data['synopsisRef'].get('ed')):
+            data['synopsisRef']['ed'] = fallback
+    if not is_open(data['lists']) and not planned:
         data.pop('main', None)
     data['v'] = 2
     return data
@@ -386,7 +406,7 @@ READ_STATES = ('planned', 'reading', 'finished', 'abandoned')
 LIST_OF_STATE = {'planned': 'to-read', 'reading': 'reading', 'finished': 'read', 'abandoned': 'abandoned'}
 STATE_OF_LIST = {v: k for k, v in LIST_OF_STATE.items()}
 READ_POST = ('boeken', 'url', 'sum')
-REVIEW_KEYS = {'id', 'ed', 'date', 'rating', 'text', 'dnf', 'begun', 'boeken', 'url', 'sum', 'local', 'started'}   # what a read holds
+REVIEW_KEYS = {'id', 'ed', 'date', 'rating', 'text', 'dnf', 'begun', 'boeken', 'url', 'sum', 'local', 'started', 'read'}   # what a read holds
 
 
 def _text(r):
@@ -432,7 +452,7 @@ def to_reads(book):
             else:
                 reads.append(make(r, 'finished', True))
             continue
-        if _text(r).strip() and r.get('rating') is None and not synopsis and not r.get('local'):
+        if _text(r).strip() and r.get('rating') is None and not synopsis and not r.get('local') and not r.get('read'):
             synopsis = _text(r)
             if any(r.get(k) is not None for k in READ_POST) and is_open_ and open_read is None and draft is None:
                 open_read = {**make({**r, 'text': '', 'rating': None}, STATE_OF_LIST[status]), 'sentence': True}
@@ -482,7 +502,7 @@ def from_reads(book, share=False):
     if share and isinstance(out.get('lists'), dict):
         out['lists'] = dict(out['lists'])
     reads = [r for r in out.get('reads') or [] if isinstance(r, dict)]
-    reviews, said = [], False
+    reviews, said, sentence = [], False, None
     for read in reads:
         if read.get('listed') is not None:
             if not isinstance(out.get('lists'), dict):
@@ -501,6 +521,7 @@ def from_reads(book, share=False):
         if read.get('sentence') or (not review and not read.get('date') and has_post and read.get('state') in ('planned', 'reading')):
             r['text'] = out.get('synopsis') or ''
             said = True
+            sentence = r
         for k in READ_POST:
             if read.get(k) is not None:
                 r[k] = read[k]
@@ -526,12 +547,49 @@ def from_reads(book, share=False):
                  **{k: ref[k] for k in READ_POST if ref.get(k) is not None}}   # its post, where the open read was a draft
         at = ref.get('at')
         reviews.insert(min(at, len(reviews)) if isinstance(at, int) and not isinstance(at, bool) else len(reviews), said_)
+        sentence = said_
+    mark_reads(reviews, sentence)
     out.pop('reads', None)
     out.pop('synopsis', None)
     out.pop('synopsisRef', None)
     if reviews or isinstance(book.get('reviews'), list):
         out['reviews'] = reviews
     return out
+
+
+def one_for_the_list(reads):
+    """The list of a read that ended (Read, Did not finish) speaks of the latest read of that kind, as
+    to_reads makes it (works.js oneForTheList): a review given a day on a book read once, not when, is
+    that read, not a reread. A read only the entry spoke of goes with it."""
+    listed = next((r for r in reads if isinstance(r, dict) and isinstance(r.get('listed'), dict)), None)
+    if listed is None or listed.get('state') not in ('finished', 'abandoned'):
+        return
+    latest = sorted((r for r in reads if isinstance(r, dict) and r.get('state') == listed['state']), key=lambda r: str(r.get('date') or ''))[-1]
+    if latest is listed:
+        return
+    entry = listed.pop('listed')
+    if listed.get('started') and listed['started'] == entry.get('started'):
+        listed.pop('started')   # the day was the entry's
+    latest['listed'] = entry
+    if not latest.get('started') and isinstance(entry.get('started'), str):
+        latest['started'] = entry['started']
+    says = (listed.get('date') or listed.get('review') or listed.get('local') or listed.get('sentence') or listed.get('started')
+            or listed.get('progress') or isinstance(listed.get('more'), dict) or listed.get('absent') or any(listed.get(k) is not None for k in READ_POST))
+    if not says:
+        del reads[next(i for i, r in enumerate(reads) if r is listed)]
+
+
+def mark_reads(reviews, sentence):
+    """Words with no day and no rating are, as kept, what the book's sentence is: to_reads takes the
+    first such review for it. A read finished with words and nothing else (3.13.0) is marked a read
+    (`read`) wherever to_reads would take it for the sentence: before the sentence, or with none
+    (works.js markReads). Books kept before 3.13.0 come back as they were."""
+    for r in reviews:
+        if r is sentence:
+            break
+        if not r.get('date') and not r.get('begun') and _text(r).strip() and r.get('rating') is None and not r.get('local'):
+            r['read'] = True
+    return reviews
 
 
 def as_reads(data):

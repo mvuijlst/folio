@@ -7,10 +7,28 @@ the second when something is added, the third for a fix or a touch-up. Versions 
 minor number are folded into one entry. Folio was *Bookscan* until 1.4.
 
 **Old copies can't sync.** The server refuses a sync from an app older than the data it holds:
-from before 2.0 (editions), from before 2.33.0 (the Trash, sync schema 3) and from before 3.0 (reads, sync schema 4). Such a copy says
+from before 2.0 (editions), from before 2.33.0 (the Trash, sync schema 3), from before 3.0 (reads, sync schema 4) and from before 3.13.0 (reads kept on the device, sync schema 5). Such a copy says
 so under Settings and updates itself the next time it is opened. See [server.md](server.md#updating).
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
+
+## 3.13.0 · 2026-12-19
+
+Stage 3 of the plan for the app on reads ([app-on-reads-plan.md](plans/app-on-reads-plan.md)):
+the app keeps each book with its reads, as the server does, and the sync carries them as they
+are. On opening, the books on the device are copied as they were into a store of their own (kept
+for one version) and stored as reads; the reading list a book is on is the read it speaks of.
+Backups are written with reads (format 2: 3.12 can't restore them; older files still restore
+here). An older copy of Folio is told to update before it syncs (sync schema 5), since it can't
+keep what this one stores.
+
+What you see stays as it was, with one fix: words written into a read with no day (*Read, not
+when*, through its pencil) are that read's review, no longer taken for the book's *Note*. Words
+with no day and no rating written as a new review on a book with no note, or into the note itself,
+are the note, as before. Checked on a copy of the whole shelf (4,026 books): every book the same
+through the change and back; the lists, counts, charts, Statistics forms, both exports and twelve
+book pages the same as 3.12.0; starting, progress, giving up, Mark as read, reviews, the Trash, bulk
+edit, adding a book, restoring an old backup and Undo tried on it; and the two-device journey.
 
 ## 3.12.0 · 2026-12-19
 

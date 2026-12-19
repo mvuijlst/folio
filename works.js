@@ -309,10 +309,44 @@ export function settle(work, status) {
       if (!editionOf(work, r.ed)) r.ed = fallback;
     }
   }
+  // So does every read that is one (not one only a reading list spoke of), and the book's sentence.
+  const planned = Array.isArray(work.reads) && work.reads.some((r) => isObj(r?.listed) && (r.state === 'planned' || r.state === 'reading'));
+  if (Array.isArray(work.reads)) {
+    oneForTheList(work.reads);
+    for (const r of work.reads) {
+      if (!isObj(r)) continue;
+      if (isObj(r.more)) { delete r.more.edition; if (!Object.keys(r.more).length) delete r.more; }
+      const said = r.date || r.review || r.local || POST.some((k) => r[k] != null) || !r.listed;
+      if (said && !editionOf(work, r.ed)) r.ed = fallback;
+    }
+    if (isObj(work.synopsisRef) && !editionOf(work, work.synopsisRef.ed)) work.synopsisRef.ed = fallback;
+  }
   // `main` lasts as long as the read it is about is planned or running.
-  if (!isOpen(work.lists)) delete work.main;
+  if (!isOpen(work.lists) && !planned) delete work.main;
   work.v = 2;
   return work;
+}
+
+/**
+ * The list of a read that ended (Read, Did not finish) speaks of the latest read of that kind, as toReads
+ * makes it: a review added to a book read once, not when (its day, words), is that read, not a reread.
+ * The entry goes to the latest one (with the day it started where that one has none), and a read that
+ * only the entry spoke of goes with it.
+ */
+function oneForTheList(reads) {
+  const listed = reads.find((r) => isObj(r?.listed));
+  if (!listed || (listed.state !== 'finished' && listed.state !== 'abandoned')) return;
+  const latest = reads.filter((r) => isObj(r) && r.state === listed.state)
+    .sort((a, b) => (String(a.date || '') < String(b.date || '') ? -1 : String(a.date || '') > String(b.date || '') ? 1 : 0)).at(-1);
+  if (latest === listed) return;
+  const entry = listed.listed;
+  delete listed.listed;
+  if (listed.started && listed.started === entry.started) delete listed.started;   // the day was the entry's
+  latest.listed = entry;
+  if (!latest.started && typeof entry.started === 'string') latest.started = entry.started;
+  const says = listed.date || listed.review || listed.local || listed.sentence || listed.started || listed.progress
+    || isObj(listed.more) || listed.absent || POST.some((k) => listed[k] != null);
+  if (!says) reads.splice(reads.indexOf(listed), 1);
 }
 
 /**
@@ -393,6 +427,12 @@ export function upgrade(book, status) {
   delete work.v;
   work.v = 2;
   return settle(work, status);
+}
+
+/** `book` itself, made to hold what `other` holds (the same object: what the app holds of it stays right). */
+function replaceWith(book, other) {
+  for (const key of Object.keys(book)) delete book[key];
+  return Object.assign(book, other);
 }
 
 /** A flat proposal (from a lookup, the assistant, a form) as a new book with one edition. */
@@ -593,6 +633,13 @@ const PROGRESS = ['pagesRead', 'durationLeft', 'percentRead', 'progressUnit'];
  * absorbed book's (with its place in a series).
  */
 export function combine(survivor, absorbed, { title = 'mine' } = {}) {
+  // Books kept as reads (3.13.0) are put together as kept before, which this is the rule of, and
+  // made reads again: two books' reads, lists and sentences rearranged exactly as they always were.
+  if (Array.isArray(survivor.reads) || Array.isArray(absorbed.reads)) {
+    const kept = asKept(survivor);
+    combine(kept, asKept(absorbed), { title });
+    return replaceWith(survivor, toReads(kept));
+  }
   const ids = new Map();
   const differ = !!absorbed.title && !sameTitle(survivor.title, absorbed.title);
   if (differ && title === 'theirs') {
@@ -638,6 +685,12 @@ export function combine(survivor, absorbed, { title = 'mine' } = {}) {
  * (work changed in place). A read of it that was planned or running goes along with it.
  */
 export function split(work, edId, { id, added, status } = {}) {
+  // As combine: books kept as reads are split as kept before, and made reads again.
+  if (Array.isArray(work.reads)) {
+    const kept = asKept(work);
+    const { piece } = split(kept, edId, { id, added, status });
+    return { work: replaceWith(work, toReads(kept)), piece: toReads(piece) };
+  }
   const edition = editionOf(work, edId);
   const reading = isOpen(work.lists) && mainEdition(work) === edition;
   const piece = { id, added };
@@ -712,7 +765,7 @@ const hasWords = (r) => textOf(r).trim() !== '';
 
 /** A book as kept now → the same book with `reads` and `synopsis` (a new object; `book` is left as it is). */
 // What a review has that a read holds; anything else on a review is kept on the read as `more`.
-const REVIEW_KEYS = new Set(['id', 'ed', 'date', 'rating', 'text', 'dnf', 'begun', 'boeken', 'url', 'sum', 'local', 'started']);
+const REVIEW_KEYS = new Set(['id', 'ed', 'date', 'rating', 'text', 'dnf', 'begun', 'boeken', 'url', 'sum', 'local', 'started', 'read']);
 
 export function toReads(book) {
   const out = clone(book);
@@ -746,7 +799,7 @@ export function toReads(book) {
       if (r === draft) { openRead = make(r, STATE_OF_LIST[status], true); reads.push(openRead); } else reads.push(make(r, 'finished', true));
       continue;
     }
-    if (hasWords(r) && r.rating == null && !synopsis && !r.local) {
+    if (hasWords(r) && r.rating == null && !synopsis && !r.local && !r.read) {
       // The book's sentence. Its post, if it has one, is the open read's (a to-read or reading post);
       // else the review it was keeps its id and edition for the way back (synopsisRef).
       synopsis = textOf(r);
@@ -792,7 +845,7 @@ export function fromReads(book) {
   const out = clone(book);
   const reads = Array.isArray(out.reads) ? out.reads.filter(isObj) : [];
   const reviews = [];
-  let synopsisSaid = false;
+  let synopsisSaid = false, sentence = null;
   for (const read of reads) {
     if (read.listed) {
       if (!isObj(out.lists)) out.lists = {};   // only where a read was on one: a deleted book's {} stays {}
@@ -808,6 +861,7 @@ export function fromReads(book) {
     if (read.sentence || (!read.review && !read.date && hasPost && (read.state === 'planned' || read.state === 'reading'))) {
       r.text = out.synopsis || '';   // an open post's text is the book's sentence
       synopsisSaid = true;
+      sentence = r;
     }
     for (const k of POST) if (read[k] != null) r[k] = read[k];
     if (read.state === 'abandoned') r.dnf = true;
@@ -826,12 +880,29 @@ export function fromReads(book) {
     const said = { id: ref.id, ...(ref.ed != null && { ed: ref.ed }), date: '', rating: null, text: out.synopsis };
     for (const k of POST) if (ref[k] != null) said[k] = ref[k];   // its post, where the open read was a draft
     reviews.splice(Number.isInteger(ref.at) ? Math.min(ref.at, reviews.length) : reviews.length, 0, said);
+    sentence = said;
   }
+  markReads(reviews, sentence);
   delete out.reads;
   delete out.synopsis;
   delete out.synopsisRef;
   if (reviews.length || Array.isArray(book.reviews)) out.reviews = reviews;
   return out;
+}
+
+/**
+ * Words with no day and no rating are, in this shape, what the book's sentence is: toReads takes the
+ * first such review for it. A read finished with words and nothing else (since 3.13.0: Add review
+ * with no day) is marked a read (`read: true`) wherever toReads would take it for the sentence,
+ * before the sentence or with none; one after it needs no mark (a second such text is a read), so
+ * every book kept before 3.13.0 comes back as it was. `sentence`: the review that is the sentence.
+ */
+export function markReads(reviews, sentence) {
+  for (const r of reviews) {
+    if (r === sentence) return reviews;
+    if (!r.date && !r.begun && hasWords(r) && r.rating == null && !r.local) r.read = true;
+  }
+  return reviews;
 }
 
 /** A book as sync carries it from 3.0 (schema 4): with its reads. One that has them already is left as it is. */

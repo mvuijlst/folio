@@ -1,0 +1,62 @@
+{
+  "about": "Read once, not when, with words and no rating (3.13.0: Add review with no day), before the book's sentence: as kept it is marked a read (read: true), so it is not taken for the sentence.",
+  "before": {
+    "id": "b12",
+    "v": 2,
+    "title": "Coalescent",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reviews": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "date": "",
+        "rating": null,
+        "text": "Read it long ago; the hive stayed with me.",
+        "read": true
+      },
+      {
+        "id": "s1",
+        "ed": "e1",
+        "date": "",
+        "rating": null,
+        "text": "Een roman over een verborgen gemeenschap in Rome."
+      }
+    ]
+  },
+  "after": {
+    "id": "b12",
+    "v": 2,
+    "title": "Coalescent",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "synopsisRef": {
+      "id": "s1",
+      "ed": "e1",
+      "at": 1
+    },
+    "reads": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "state": "finished",
+        "date": "",
+        "review": {
+          "text": "Read it long ago; the hive stayed with me.",
+          "rating": null
+        }
+      }
+    ],
+    "synopsis": "Een roman over een verborgen gemeenschap in Rome."
+  }
+}

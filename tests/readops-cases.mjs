@@ -23,15 +23,17 @@ export const GROUP = ['to-read', 'reading', 'read', 'abandoned', 'later'];
 
 // Each step as the app takes it (app.js: bookActions, finishRead, openReviewForm, the progress form);
 // `n`, the step's place in its sequence, makes the ids a new read is given new each time, as the app's are.
+/** Whether the book is being read: asked of reading.js where it can say (a book as reads), else of the lists as kept. */
+const reading = (M, b) => (M.readingList ? M.readingList(b) === 'reading' : !!b.lists?.reading);
 export const STEPS = {
   start: (M, b, n) => M.startReading(b, { at: AT, id: `k${n}`, group: GROUP }),
   'start the audiobook': (M, b, n) => M.startReading(b, { at: AT, ed: 'e2', id: `k${n}`, group: GROUP }),
   'progress in percent': (M, b) => M.updateProgress(b, { percent: 40, pages: 120 }),
   'progress in pages': (M, b) => M.updateProgress(b, { pages: 50 }),
-  'Add review midway': (M, b, n) => { const target = M.reviewTarget(b); M.editReading(b, target?.id || `w${n}`, { date: '', rating: 7, text: 'Begun.', ed: 'e1' }, { midway: !!b.lists?.reading }); },
+  'Add review midway': (M, b, n) => { const target = M.reviewTarget(b); M.editReading(b, target?.id || `w${n}`, { date: '', rating: 7, text: 'Begun.', ed: 'e1' }, { midway: reading(M, b) }); },
   'Mark as read': (M, b, n) => {
     const w = M.undated(b);
-    if (w?.begun && b.lists?.reading) return M.finishReading(b, { review: w.id, group: GROUP, at: LATER });
+    if (w?.begun && reading(M, b)) return M.finishReading(b, { review: w.id, group: GROUP, at: LATER });
     const id = w?.id || `w${n}`;
     M.editReading(b, id, { date: '2026-12-18', rating: 8, text: w?.text || 'Done.', ed: 'e1' });
     M.finishReading(b, { review: id, day: '2026-12-18', group: GROUP, at: LATER });

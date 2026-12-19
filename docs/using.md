@@ -337,7 +337,7 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   beside *Add review*: it goes on *Read* with a read of no day (*Read, not when*), counted in no
   year and published nowhere (*Reading status → Read* in *Edit* does the same for many). Its
   pencil, or *Add review*, can still give that read a day, or **Only the year** when that is
-  all you remember: such a read (*in 1995*) counts in its year under *Year read* and in *Over the
+  all you remember (words alone, through its pencil, are that read's review, not a *Note*): such a read (*in 1995*) counts in its year under *Year read* and in *Over the
   years*, never on a day (the calendar, the year deck), and isn't published to the booklog, whose
   posts are of a day. A book to look things up in, a cookbook or a dictionary, is a **Reference
   work** (*Edit details*, or *Edit* for many): it says so beside its categories and doesn't offer

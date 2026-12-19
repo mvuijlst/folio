@@ -6,8 +6,9 @@
 //
 // Pure functions only, no DOM: the app (app.js) and the tests (tests/backup.test.mjs) use them.
 
-/** The shape of the file. A file of a later format is refused: it may hold what this copy can't keep. */
-export const FORMAT = 1;
+/** The shape of the file. A file of a later format is refused: it may hold what this copy can't keep.
+    2 (3.13.0): books with their reads. A file of format 1 has them as reviews and reading lists, made reads on restoring (app.js). */
+export const FORMAT = 2;
 /** What the file says it is, so another JSON file is not taken for one. */
 export const KIND = 'folio-backup';
 /** The three kinds of record, as the file names them. */

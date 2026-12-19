@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.12.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.13.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -213,7 +213,12 @@ function table(database, name) {
     del: (id) => run('readwrite', (s) => s.delete(id)),
   };
 }
-const DB = { ...table('bookscan', 'books'), lists: table('bookscan-lists', 'lists'), terms: table('bookscan-terms', 'terms') };
+const DB = { ...table('bookscan', 'books'), lists: table('bookscan-lists', 'lists'), terms: table('bookscan-terms', 'terms'),
+  // Each book as it was kept before 3.13.0 (reviews and reading lists), written once when it was made
+  // reads on this device: kept for one version, should anything have come out otherwise.
+  kept: table('bookscan-kept', 'books') };
+/** A book as the app keeps it since 3.13.0, whatever shape it comes in (an old file, the server's history, an old copy): with its reads. */
+const ours = (b) => guarded(W.asReads(b));
 
 /** In-memory copy of the shelf, newest first. */
 let books = [];
@@ -221,8 +226,9 @@ let books = [];
    is still a record (`trashed`: when it went), stored and synced like any other, so it can be put
    back on any device; but it is never in `books`, so nothing that shows, counts, filters or
    exports books sees it. It is kept apart where books come in: at load and in applyRemote.
-   A copy or a read deleted from a book goes into that book's own `trash` ([{at, edition,
-   reviews} | {at, review}]), out of its editions and reviews. */
+   A copy or a read deleted from a book goes into that book's own `trash` ([{at, edition, reads}
+   | {at, read} | {at, review}: the book's sentence]), out of its editions and reads; entries made
+   before 3.13.0 have `reviews` and `review` as books were kept then, and are put back as reads. */
 let trash = [];
 
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -254,7 +260,8 @@ const guarded = (b) => { if (GUARD && b && Object.getPrototypeOf(b) === Object.p
 /** A new book from a flat proposal (a lookup, the assistant, a form): one edition. */
 async function addBook(data) {
   if (Array.isArray(data.people)) data = { ...data, people: rolesStored(data.people) };
-  const book = guarded(W.newWork({ id: newId(), added: new Date().toISOString(), title: '', author: '', lists: {}, ...data }, statusIds()));
+  // A proposal says its reading list and its sentence as books were kept before 3.13.0: the book made of it has reads.
+  const book = R.adopt(ours(W.newWork({ id: newId(), added: new Date().toISOString(), title: '', author: '', lists: {}, ...data }, statusIds())), { group: readingGroup() });
   books.unshift(book);
   touch(book.id, book);
   renderLibrary();
@@ -312,16 +319,19 @@ async function saveBooks(changed) {
 
 /** What follows from a change, before a book is saved. → true when it is no longer on its way to the booklog. */
 function settle(book) {
+  // A reading list put among the book's lists (as books were kept before 3.13.0) goes on its reads.
+  R.adopt(book, { group: readingGroup() });
   // Everything at the level it belongs to (works.js): lists, the facts of editions, which edition each read was of.
   W.settle(book, statusIds());
-  // How progress is said (page or percentage) is chosen per read: it ends with the read.
-  if (!book.lists.reading) { delete book.progressUnit; delete book.percentRead; }
+  // How progress is said (page or percentage) is chosen per read: it ends with the read (reading.js
+  // keeps how far the read going on got on that read; what is left on the book is of one that ended).
+  if (R.readingList(book) !== 'reading') { delete book.progressUnit; delete book.percentRead; }
   // Why the booklog refused the book was said about how it was; changed, it gets another
   // try, and the server says so again if it still won't do.
   delete book.boekenError;
   // A book on its way to the booklog goes there on a reading list (to read, reading, read):
   // that is what a post says. Taken off all of them before it got there, it isn't added.
-  if (book.boekenWanted && !book.boeken && ![...FIXED.keys()].some((id) => book.lists[id])) {
+  if (book.boekenWanted && !book.boeken && !R.readingList(book)) {
     delete book.boekenWanted;
     return true;
   }
@@ -358,7 +368,7 @@ async function putBackBook(book) {
   delete book.trashed;
   if (book.dropped) {
     delete book.dropped;
-    if (!book.boeken && [...FIXED.keys()].some((id) => book.lists?.[id])) book.boekenWanted = true;
+    if (!book.boeken && R.readingList(book)) book.boekenWanted = true;
   }
   trash = trash.filter((b) => b !== book);
   if (!books.includes(book)) books.push(guarded(book));
@@ -478,7 +488,7 @@ const shelves = (book) => W.shelves(book);
 
 /** The lists a book (or, given `ed`, that edition of it with the book's reading status) is on, in list order: [{list, at, note}]. */
 function listsOf(book, ed) {
-  const on = ed ? { ...book.lists, ...ed.lists } : shelves(book);
+  const on = ed ? { ...R.ownLists(book), ...ed.lists } : shelves(book);
   return lists.filter((l) => on[l.id] && !on[l.id].again).map((l) => ({ list: l, at: on[l.id].at || book.added, note: on[l.id].note || '' }));
 }
 
@@ -487,7 +497,13 @@ function listsOf(book, ed) {
 function putLists(book, ed, on) {
   const status = {}, rest = {};
   for (const [id, entry] of Object.entries(on)) (isStatus(id) ? status : rest)[id] = entry;
-  book.lists = status;
+  // The reading list goes on the read it speaks of (reading.js), the one as it was where it is the same.
+  const fixed = Object.keys(status).find((id) => FIXED.has(id));
+  const now = R.readingList(book);
+  const custom = Object.fromEntries(Object.entries(status).filter(([id]) => !FIXED.has(id)));
+  if (!fixed) { R.leave(book, { group: readingGroup() }); book.lists = custom; }
+  else if (fixed === now) { R.listedRead(book).listed = status[fixed]; book.lists = custom; }
+  else { book.lists = { ...custom, [fixed]: status[fixed] }; R.adopt(book, { group: readingGroup() }); }
   if (!ed) return;
   if (Object.keys(rest).length) ed.lists = rest; else delete ed.lists;
 }
@@ -495,8 +511,12 @@ function putLists(book, ed, on) {
 /** Puts a book (or, for a list of where a copy is, its edition `ed`) on list `id`, off the others of its set. */
 function putOn(book, ed, id, at) {
   const own = isStatus(id);
-  const map = own ? (book.lists ||= {}) : ((ed || W.mainEdition(book)).lists ||= {});
-  place(map, id, at);
+  // A reading list is the read's it speaks of (reading.js); one of your own in that group takes the book off those.
+  if (FIXED.has(id)) R.moveTo(book, id, { at: at || new Date().toISOString(), group: readingGroup() });
+  else {
+    if (own) R.leave(book, { group: readingGroup().filter((x) => x !== id) });
+    place(own ? (book.lists ||= {}) : ((ed || W.mainEdition(book)).lists ||= {}), id, at);
+  }
   // A read planned of a particular edition: that is the one being read.
   if (own && W.OPEN.includes(id) && ed && several(book)) book.main = ed.id;
 }
@@ -937,12 +957,12 @@ async function runSync({ loud = false } = {}) {
           term: () => terms.map((term) => ({ ...term, value: term.value || T.valueOf(term) })),
         },
         // 2: books with editions (works.js); 3: books in the Trash; 4: books with their reads (3.0). A server that has them
-        // refuses copies of the app from before. The app keeps books as before (reviews and reading lists); on the way
-        // they are reads, both ways exactly (works.js toReads, fromReads).
+        // refuses copies of the app from before. Books go and come with their reads, as the app keeps them since 3.13.0
+        // (one that comes otherwise is made reads: works.js asReads).
         send: async (body) => {
-          const out = { schema: 4, ...body, ...(Array.isArray(body.changes) && { changes: body.changes.map((c) => (c?.book ? { ...c, book: W.asReads(c.book) } : c)) }) };
+          const out = { schema: 5, ...body, ...(Array.isArray(body.changes) && { changes: body.changes.map((c) => (c?.book ? { ...c, book: W.asReads(c.book) } : c)) }) };
           const res = await api('sync', out);
-          if (Array.isArray(res?.changes)) res.changes = res.changes.map((c) => (c?.book ? { ...c, book: W.asKept(c.book) } : c));
+          if (Array.isArray(res?.changes)) res.changes = res.changes.map((c) => (c?.book ? { ...c, book: W.asReads(c.book) } : c));
           return res;
         },
         signedIn: () => !!sync.user,
@@ -1031,10 +1051,10 @@ async function applyRemote(changes, overruled = new Set()) {
       await keep(DB.del(c.id));
     } else {
       // A server that has not converted the shelf yet sends books in the old shape: made new here.
-      const book = guarded(W.upgrade({ ...c.book, id: c.id, modified: c.modified }, statusIds()));
+      const book = ours(W.upgrade({ ...c.book, id: c.id, modified: c.modified }, statusIds()));
       if (local) {
-        // Keep the same objects: an open form may hold the book, one of its editions or a review.
-        for (const key of ['editions', 'reviews']) {
+        // Keep the same objects: an open form may hold the book, one of its editions or a read.
+        for (const key of ['editions', 'reads']) {
           const mine = new Map((local[key] || []).filter((x) => x && x.id).map((x) => [x.id, x]));
           if (Array.isArray(book[key])) {
             book[key] = book[key].map((x) => {
@@ -1159,7 +1179,8 @@ async function mergeAside(entry, prefer = 'theirs') {
   let base;
   try { base = (await api('history', { id: entry.id, at: entry.base })).book; } catch { return false; }
   if (!base) { entry.unmerged = true; return false; }
-  const { book: both, conflicts } = merge3(W.upgrade(base, statusIds()), entry.mine, book, { prefer, groups: listGroups() });
+  // The server's history gives a book as kept before, and a copy put aside before 3.13.0 is so too: as reads, all three.
+  const { book: both, conflicts } = merge3(W.asReads(W.upgrade(base, statusIds())), W.asReads(entry.mine), book, { prefer, groups: listGroups() });
   if (conflicts.length && prefer === 'theirs') {
     // Both changed the same thing: you choose (Use mine keeps the rest of theirs too).
     entry.conflicts = conflicts;
@@ -1186,8 +1207,11 @@ async function mergeAside(entry, prefer = 'theirs') {
 /** Where two devices changed the same thing (merge.js paths), in a few words. */
 function conflictWords(paths) {
   const words = paths.map((path) => {
-    const [top, , field] = path.split('.');
+    const [top, , field, part] = path.split('.');
     if (top === 'reviews') return { rating: t('rating'), date: t('reading date') }[field] || t('review');
+    if (top === 'synopsis' || top === 'synopsisRef') return t('review');   // the book's note, a review as kept before
+    if (top === 'reads') return field === 'date' ? t('reading date') : field === 'review' ? (part === 'rating' ? t('rating') : t('review'))
+      : ['state', 'listed'].includes(field) ? t('reading status or lists') : t('review');
     return { lists: t('reading status or lists'), editions: t('editions'), title: t('title or writers'), author: t('title or writers'),
       categories: t('categories or tags'), tags: t('categories or tags') }[top] || t('other details');
   });
@@ -1212,20 +1236,21 @@ function asideWhat(entry) {
 
 /** In a few words, what two copies of a book differ in (a copy kept aside, an earlier version). */
 function bookDiffers(mine, now) {
+  mine = W.asReads(mine);   // a copy put aside, or a version from the server's history, as kept before 3.13.0
   const said = [];
   const differ = (key) => !sameAsMade(mine[key], now[key]);
-  const theirs = new Map((now.reviews || []).map((r) => [r.id, r]));
-  for (const r of mine.reviews || []) {
+  const theirs = new Map(R.reviewsOf(now).map((r) => [r.id, r]));
+  for (const r of R.reviewsOf(mine)) {
     const o = theirs.get(r.id);
     if (!o) { said.push(t('review')); continue; }
     if ((r.text || '') !== (o.text || '')) said.push(t('review'));
     if ((r.rating ?? null) !== (o.rating ?? null)) said.push(t('rating'));
     if ((r.date || '') !== (o.date || '')) said.push(t('reading date'));
   }
-  const ours = new Set((mine.reviews || []).map((r) => r.id));
-  if ((now.reviews || []).some((r) => !ours.has(r.id))) said.push(t('review'));
+  const ours = new Set(R.reviewsOf(mine).map((r) => r.id));
+  if (R.reviewsOf(now).some((r) => !ours.has(r.id))) said.push(t('review'));
   if (differ('title') || differ('author')) said.push(t('title or writers'));
-  if (differ('lists')) said.push(t('reading status or lists'));
+  if (differ('lists') || !sameAsMade(W.shelves(mine), W.shelves(now))) said.push(t('reading status or lists'));
   if (differ('editions')) said.push(t('editions'));
   if (differ('categories') || differ('tags')) said.push(t('categories or tags'));
   return [...new Set(said)].join(', ') || t('other details');
@@ -1244,10 +1269,11 @@ const REVIEW_POST = ['boeken', 'url', 'sum'];
 
 /** Version `old` of a book, with what it has from the booklog and the Trash as `now` has it. */
 function asItIsNow(old, now) {
-  const out = structuredClone(old);
+  const out = W.asReads(structuredClone(old));   // the server's history gives a book as kept before 3.13.0
   for (const key of KEPT_AS_NOW) { if (key in now) out[key] = structuredClone(now[key]); else delete out[key]; }
-  const posts = new Map((now.reviews || []).map((r) => [r.id, r]));
-  for (const r of out.reviews || []) {
+  // Each read's post (and the sentence's) as the book has it now.
+  const posts = new Map([...(now.reads || []), ...(now.synopsisRef ? [now.synopsisRef] : [])].map((r) => [r.id, r]));
+  for (const r of [...(out.reads || []), ...(out.synopsisRef ? [out.synopsisRef] : [])]) {
     const post = posts.get(r.id);
     for (const key of REVIEW_POST) { if (post && key in post) r[key] = post[key]; else delete r[key]; }
   }
@@ -1346,8 +1372,8 @@ function versionRow(book, v, now, back) {
   const when = new Date(v.at).toLocaleString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const by = { device: t('saved on a device'), server: t('changed by the server') }[v.by];
   // A review whose text is not the one now: shown, as that is what one comes here for.
-  const theirs = new Map((now.reviews || []).map((r) => [r.id, r]));
-  const texts = (v.book.reviews || []).filter((r) => r.text?.trim() && r.text !== theirs.get(r.id)?.text);
+  const theirs = new Map(R.reviewsOf(now).map((r) => [r.id, r]));
+  const texts = R.reviewsOf(W.asReads(v.book)).filter((r) => r.text?.trim() && r.text !== theirs.get(r.id)?.text);
   return h('li', { class: 'aside-row' },
     h('p', { class: 'sheet-note' },
       h('strong', { text: t('Until {when}', { when }) }), by && ` — ${by}`,
@@ -1394,7 +1420,7 @@ async function beat(entry, record, dirty, key, db) {
 
 /** The copy kept aside becomes the record again, as a change made now (so it wins), with Undo. */
 async function useMine(entry, again) {
-  const copy = structuredClone(entry.mine);
+  const copy = entry.kind === 'book' ? W.asReads(structuredClone(entry.mine)) : structuredClone(entry.mine);
   if (entry.kind === 'book') {
     const book = books.find((b) => b.id === entry.id) || trash.find((b) => b.id === entry.id);
     const before = book && structuredClone(book);
@@ -3609,7 +3635,7 @@ const searchCache = new WeakMap();
 function searchText(b) {
   const cached = searchCache.get(b);
   if (cached && cached.modified === b.modified) return cached.text;
-  const text = fold([b.title, b.author, b.series, ...listsOf(b).map((m) => m.note), ...(b.reviews || []).map((r) => r.text),
+  const text = fold([b.title, b.author, b.series, ...listsOf(b).map((m) => m.note), ...R.reviewsOf(b).map((r) => r.text),
     ...editionsOf(b).flatMap((e) => [e.title, e.publisher, e.publication, e.isbn, e.date, ...(e.people || []).map((person) => person.name)])].join(' '));
   searchCache.set(b, { modified: b.modified, text });
   return text;
@@ -4906,9 +4932,9 @@ function openBulkEdit(chosen) {
     name: (id) => listName(listById(id)), has: (b, id) => !!shelves(b)[id], none,
     set: (book, id) => {
       if (isStatus(members[0].id)) {
-        const on = { ...book.lists };
-        if (id) place(on, id); else for (const l of members) delete on[l.id];
-        book.lists = on;
+        // A reading list is the read's it speaks of (reading.js, putOn); none of them: off them all.
+        if (id) putOn(book, null, id);
+        else { R.leave(book, { group: readingGroup() }); for (const l of members) delete book.lists?.[l.id]; }
         return;
       }
       // Where a copy is: off this set wherever it was, and on the paper copy where the row shows the e-book.
@@ -6396,8 +6422,8 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
   for (const [id, entry] of Object.entries(src.lists || {})) on[id] = { ...entry };
   const cover = coverControl(() => view, () => form, () => ({ isbn: facts.f.isbn.value.replace(/[^0-9Xx]/g, '') || src.isbn, title: title.value.trim() || book.title, author: book.author }));
   const again = () => openEditionForm(book, ed, { back, from, onSaved });
-  const reads = isNew ? [] : (book.reviews || []).filter((r) => r.ed === ed.id);
-  const open = W.OPEN.some((id) => book.lists?.[id]);
+  const reads = isNew ? [] : R.reviewsOf(book).filter((r) => r.ed === ed.id);
+  const open = W.OPEN.includes(R.readingList(book));
   const quiet = (name, text, onclick) => h('button', { class: 'link-btn', type: 'button', onclick }, icon(name), text);
 
   const form = h('form', {
@@ -6649,7 +6675,7 @@ function addedToast() {
 function byIsbn(isbn, target = [], { paper = false } = {}) {
   const found = books.flatMap((book) => editionsOf(book).filter((e) => e.isbn === isbn
     && (!paper || !['ebook', 'audiobook'].includes(formatOf({ ...e, boeken: book.boeken })))).map((edition) => ({ book, edition })));
-  return found.find(({ book, edition }) => target.every((id) => (isStatus(id) ? book.lists?.[id] : edition.lists?.[id]))) || found[0] || null;
+  return found.find(({ book, edition }) => target.every((id) => (isStatus(id) ? R.ownLists(book)[id] : edition.lists?.[id]))) || found[0] || null;
 }
 
 /**
@@ -6681,8 +6707,8 @@ async function addFound(flat, { say = true, match = false, sibling = null } = {}
   const edition = blank ? W.fillEdition(same, blank, flat, { status: statusIds() }) : W.addEdition(same, flat, { status: statusIds(), added: new Date().toISOString() });
   // Put on a reading list while adding: the book goes there, and a read planned is of this edition.
   const status = Object.entries(flat.lists || {}).filter(([id]) => isStatus(id));
-  for (const [id, entry] of status) place(same.lists, id, entry.at);
-  if (status.length && W.OPEN.some((id) => same.lists[id])) same.main = edition.id;
+  for (const [id, entry] of status) putOn(same, null, id, entry.at);
+  if (status.length && W.OPEN.includes(R.readingList(same))) same.main = edition.id;
   for (const key of ['olid', 'series', 'seriesNumber', 'seriesLabel', 'originalLanguage', 'originalTitle']) if (!same[key] && flat[key]) same[key] = flat[key];
   await saveBook(same);
   findOriginal(same);
@@ -6711,14 +6737,22 @@ function attachedText({ book, copy, filled }) {
  * was then): that edition is put back as it was, and the reading status the adding gave the book.
  * → {undo, keepSeparate}: keepSeparate makes what was found a book of its own.
  */
+/** The reading status of `book` as `before` (a copy of it from earlier) had it: the list and its entry, on its reads. */
+function statusAsIn(book, before) {
+  const was = R.readingList(before);
+  book.lists = structuredClone(before.lists || {});
+  if (was) { book.lists[was] = structuredClone(R.listedRead(before).listed); R.adopt(book, { group: readingGroup() }); }
+  else R.leave(book, { group: readingGroup() });
+}
+
 function refillable(book, edition, before, flat) {
   const undo = async () => {
     const was = W.editionOf(before, edition.id);
     if (!books.includes(book) || !was || !W.editionOf(book, edition.id)) return;
     for (const key of Object.keys(edition)) delete edition[key];
     Object.assign(edition, structuredClone(was));
-    if (!W.OPEN.some((id) => before.lists?.[id]) || before.main !== book.main) {
-      book.lists = structuredClone(before.lists || {});
+    if (!W.OPEN.includes(R.readingList(before)) || before.main !== book.main) {
+      statusAsIn(book, before);
       if (before.main && W.editionOf(book, before.main)) book.main = before.main; else delete book.main;
     }
     await saveBook(book);
@@ -6746,8 +6780,8 @@ function detachable(book, edition, before, flat) {
     if (!books.includes(book) || !W.editionOf(book, edition.id)) return null;
     const { piece } = W.split(book, edition.id, { id: newId(), added: new Date().toISOString(), status: statusIds() });
     // The reading status as it was before the adding (the read planned of this edition went with it).
-    if (!W.OPEN.some((id) => before.lists?.[id]) || before.main !== book.main) {
-      book.lists = structuredClone(before.lists || {});
+    if (!W.OPEN.includes(R.readingList(before)) || before.main !== book.main) {
+      statusAsIn(book, before);
       if (before.main && W.editionOf(book, before.main)) book.main = before.main; else delete book.main;
     }
     settleRating(book);
@@ -6844,7 +6878,7 @@ async function combineWith(book, other, back, title) {
 }
 
 /** Whether any read of a book is a page in the booklog. */
-const inBooklog = (book) => (book.reviews || []).some((r) => r.boeken);
+const inBooklog = (book) => R.reviewsOf(book).some((r) => r.boeken);
 
 /** `book` and `other` are two books: neither is "possibly the same book" as the other any more. */
 async function notTheSame(book, other, again) {
@@ -6883,7 +6917,7 @@ function twinsSection(book, again) {
     booklog become a group of their own there with the next publish (plan_regroup). */
 async function splitOff(book, edition, back) {
   const before = structuredClone(book);
-  const moving = (book.reviews || []).some((r) => r.ed === edition.id && r.boeken);
+  const moving = R.reviewsOf(book).some((r) => r.ed === edition.id && r.boeken);
   const { piece } = W.split(book, edition.id, { id: newId(), added: new Date().toISOString(), status: statusIds() });
   if (moving) book.regroup = piece.regroup = true;
   W.setApart(book, piece);   // split on purpose: not "possibly the same book" any more
@@ -7113,7 +7147,7 @@ function bookBySlug(slug) {
   // have been decoded on its way here: compare both in one spelling.
   const plain = (s) => { try { return decodeURIComponent(s || ''); } catch { return s || ''; } };
   const wanted = plain(slug);
-  return books.find((b) => plain(b.boeken) === wanted || (b.reviews || []).some((r) => r.boeken && plain(r.boeken) === wanted));
+  return books.find((b) => plain(b.boeken) === wanted || R.reviewsOf(b).some((r) => r.boeken && plain(r.boeken) === wanted));
 }
 
 /** Opens the book the address names, if it names one. `retry`: the shelf may not have synced it yet. */
@@ -7193,7 +7227,7 @@ function handleShare(share) {
     try {
       const page = new URL(url);
       const slug = page.host === host && (page.pathname.match(/^\/\d{4}\/\d{2}\/([^/]+)\/?$/) || [])[1];
-      const book = slug && books.find((b) => b.boeken === slug || (b.reviews || []).some((r) => r.boeken === slug));
+      const book = slug && books.find((b) => b.boeken === slug || R.reviewsOf(b).some((r) => r.boeken === slug));
       if (book) { openBook(book, null); return; }
     } catch {}
   }
@@ -7280,13 +7314,13 @@ function addToBooklog(book, again) {
 function openBooklogForm(book, back) {
   const host = booklogHost();
   const status = lists.filter((l) => l.group === READING);
-  const on = { ...book.lists };   // its reading status
+  const on = { ...R.ownLists(book) };   // its reading status
   const main = W.mainEdition(book);
   let language = main.language || '';
   const chosen = new Set(book.categories || []);
   const tags = h('input', { name: 'tags', value: (book.tags || []).map(tagName).join(', '), autocomplete: 'off', autocapitalize: 'off' });
   // A book without a review can get a sentence about it: the text of its page until it is reviewed.
-  const note = !(book.reviews || []).length && h('textarea', { name: 'note', rows: 2, autocapitalize: 'sentences' });
+  const note = !R.reviewsOf(book).length && h('textarea', { name: 'note', rows: 2, autocapitalize: 'sentences' });
   const error = h('p', { class: 'field-error', hidden: true });
   // The assistant fills in what it knows of the book; nothing is saved until Add.
   const suggest = sync.user && sync.assistant && h('button', {
@@ -7327,7 +7361,7 @@ function openBooklogForm(book, back) {
     const fail = (message) => { error.textContent = message; error.hidden = false; };
     if (!status.some((l) => on[l.id])) return fail(t('Choose a reading status.'));
     // A read's post on the booklog is of a day: one read without a day (or only a year) gets one first, never today made up.
-    if ((on.read || on.abandoned) && !(book.reviews || []).some((r) => isDay(r.date))) return fail(t('Read, but not when: give the read its day first (Add review), then add it.'));
+    if ((on.read || on.abandoned) && !W.readsOfBook(book).some((r) => isDay(r.date))) return fail(t('Read, but not when: give the read its day first (Add review), then add it.'));
     if (!language) return fail(t('Choose a language.'));
     if (!chosen.size) return fail(t('Choose at least one category.'));
     main.language = language;
@@ -7336,7 +7370,8 @@ function openBooklogForm(book, back) {
       tags: tagsOf(commaList(tags.value)),
       boekenWanted: true, boekenError: '',
     });
-    if (note && note.value.trim()) book.reviews = [{ id: newId(), date: '', rating: null, text: note.value.trim() }];
+    // The sentence about it: the book's own (its synopsis), the text of its page until it is reviewed.
+    if (note && note.value.trim()) { book.synopsis = note.value.trim(); book.synopsisRef = { id: newId(), at: 0 }; }
     await saveBook(book);
     back();
   }
@@ -7368,10 +7403,9 @@ function openBooklogForm(book, back) {
  * read (or drop it), finish or give up one you are reading.
  */
 function bookActions(book, again) {
-  const on = book.lists || {};
+  const on = R.ownLists(book);
   const move = async (id, message, at) => {
-    const before = book.lists, { main } = book, said = { progressUnit: book.progressUnit, percentRead: book.percentRead, pagesRead: book.pagesRead, durationLeft: book.durationLeft };
-    const reviews = structuredClone(book.reviews), rating = book.rating;
+    const before = structuredClone(book);
     // A read begun starts at the beginning, of the edition it was meant to be of; one given up takes
     // the review begun for it along, one read (reading.js).
     if (id === 'reading') R.startReading(book, { at, group: readingGroup() });
@@ -7381,15 +7415,7 @@ function bookActions(book, again) {
     again();
     toast(message, {
       action: t('Undo'),
-      onAction: async () => {
-        book.lists = before || {};
-        if (reviews) book.reviews = reviews; else delete book.reviews;
-        if (rating != null) book.rating = rating; else delete book.rating;
-        if (main) book.main = main; else delete book.main;
-        for (const key in said) if (said[key] != null) book[key] = said[key];
-        await saveBook(book);
-        if (sheet.isOpen) again();
-      },
+      onAction: async () => { await putBack(book, before); if (sheet.isOpen) again(); },
     });
   };
   if (on.reading) {
@@ -7399,7 +7425,7 @@ function bookActions(book, again) {
   }
   if (on['to-read']) {
     // Dropping a book you meant to read takes it off the shelf; one you have read before just goes back to Read.
-    const before = (book.reviews || []).some((r) => r.date && !r.dnf);
+    const before = W.readsOfBook(book).some((r) => r.date && r.state !== 'abandoned');
     return h('div', { class: 'btn-row book-actions' },
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => move('reading', t('Started reading')) }, icon('book'), t('Start reading')),
       before
@@ -7473,29 +7499,26 @@ function confirmDelete(book) {
 
 /** An edition into its book's own trash, with what was read of it. The book is saved by the caller. */
 function binEdition(book, ed) {
-  const reviews = (book.reviews || []).filter((r) => r.ed === ed.id);
-  (book.trash ||= []).push({ at: new Date().toISOString(), edition: structuredClone(ed), ...(reviews.length && { reviews: structuredClone(reviews) }) });
+  // Its reads (a read that only a reading list speaks of is the book's status, and stays).
+  const ids = R.reviewsOf(book).filter((r) => r.ed === ed.id && R.readById(book, r.id)).map((r) => r.id);
+  const reads = ids.map((id) => R.takeOut(book, id)).filter(Boolean);
+  (book.trash ||= []).push({ at: new Date().toISOString(), edition: structuredClone(ed), ...(reads.length && { reads }) });
   book.editions = book.editions.filter((e) => e.id !== ed.id);
-  book.reviews = (book.reviews || []).filter((r) => r.ed !== ed.id);
-  if (!book.reviews.length) delete book.reviews;
   if (book.main === ed.id) delete book.main;
   settleRating(book);
 }
-/** A read (a review) into its book's own trash. */
+/** A read (a review, or the book's sentence) into its book's own trash. */
 function binReview(book, review) {
-  (book.trash ||= []).push({ at: new Date().toISOString(), review: structuredClone(review) });
-  book.reviews = (book.reviews || []).filter((r) => r !== review);
-  if (!book.reviews.length) delete book.reviews;
+  const out = R.takeOut(book, review.id);
+  if (out) (book.trash ||= []).push({ at: new Date().toISOString(), ...(out.state ? { read: out } : { review: out }) });
   settleRating(book);
 }
-/** Out of the book's trash and back in it (a read whose edition went meanwhile is of the main one: works.js settle). */
+/** Out of the book's trash and back in it (a read whose edition went meanwhile is of the main one: works.js settle). As kept before 3.13.0, an entry has reviews. */
 function unbin(book, entry) {
   book.trash = (book.trash || []).filter((x) => x !== entry);
   if (!book.trash.length) delete book.trash;
-  if (entry.edition) {
-    book.editions.push(entry.edition);
-    if (entry.reviews) (book.reviews ||= []).push(...entry.reviews);
-  } else if (entry.review) (book.reviews ||= []).push(entry.review);
+  if (entry.edition) book.editions.push(entry.edition);
+  for (const x of [...(entry.reads || []), ...(entry.reviews || []), ...(entry.read ? [entry.read] : []), ...(entry.review ? [entry.review] : [])]) R.putBackIn(book, x);
   settleRating(book);
 }
 
@@ -7511,7 +7534,7 @@ function onTheBooklog(back, n) {
 /** Taking a whole book off the booklog (published by mistake): its pages go, the book and its reads stay, never published again. */
 function confirmUnpublish(book, back) {
   const host = booklogHost() || 'the booklog';
-  const posts = [...new Set([book.boeken, ...(book.reviews || []).map((r) => r.boeken)].filter(Boolean))];
+  const posts = [...new Set([book.boeken, ...R.reviewsOf(book).map((r) => r.boeken)].filter(Boolean))];
   sheet.open(h('div', null,
     sheetHead(t('Remove from {host}?', { host }), displayTitle(book)),
     h('p', { class: 'sheet-note drop-note', text: posts.length > 1
@@ -7569,7 +7592,8 @@ const doneAt = (percent, total) => Math.round((total * percent) / 100);
 /** → { audio, total, done, percent, byPercent }: pages (audiobook: minutes) in all and so far; null where unknown. */
 function progressOf(x) {
   // Of a book's read under way: its own progress, the totals of the edition being read.
-  const book = x.editions ? look(x) : x;
+  // (a book or its flat view: how far it got is the read's, reading.js)
+  const book = { ...(x.editions ? look(x) : x), ...R.progressOf(x) };
   const audio = formatOf(book) === 'audiobook' && !!book.duration;
   const total = audio ? minutesOf(book.duration) : (book.pages > 0 ? book.pages : null);
   const left = audio ? minutesOf(book.durationLeft) : null;
@@ -7584,17 +7608,18 @@ function progressOf(x) {
 }
 
 function progressBox(book, again) {
-  if (!book.lists?.reading) return null;
+  if (R.readingList(book) !== 'reading') return null;
   if (VISITING) return progressLine(book);
   const { audio, total, percent, byPercent } = progressOf(book);
+  const got = R.progressOf(book);
   const reading = W.mainEdition(book);
   // With more than one edition: which one is being read, and a way to say it is another.
   const which = several(book) && h('p', { class: 'sheet-note progress-which' },
     t('Reading: {edition}', { edition: editionLine(reading, book) || formatName(formatOf({ ...reading, boeken: book.boeken })) || t('this edition') }), ' ',
     h('button', { class: 'link-btn', type: 'button', text: t('Another one'), onclick: () => chooseEdition(book, reading, async (e) => { book.main = e.id; await saveBook(book); again(); }, again) }));
   const amount = audio
-    ? h('input', { name: 'left', value: book.durationLeft || '', placeholder: '3u 12m', autocomplete: 'off' })
-    : h('input', { name: 'page', type: 'number', min: 0, max: total, inputmode: 'numeric', value: book.pagesRead ?? '' });
+    ? h('input', { name: 'left', value: got.durationLeft || '', placeholder: '3u 12m', autocomplete: 'off' })
+    : h('input', { name: 'page', type: 'number', min: 0, max: total, inputmode: 'numeric', value: got.pagesRead ?? '' });
   const share = h('input', { name: 'percent', type: 'number', min: 0, max: 100, inputmode: 'numeric', value: percent ?? '', 'aria-label': t('Percentage read') });
   const error = h('p', { class: 'field-error', hidden: true });
   const fail = (input, message) => { error.textContent = message; error.hidden = false; input.focus(); };
@@ -7660,7 +7685,8 @@ function progressBox(book, again) {
 /** How far a read under way is, as a line: a public library's book page. */
 function progressLine(book) {
   const { audio, total, done, percent } = progressOf(book);
-  const amount = audio ? (book.durationLeft && t('{time} to go', { time: book.durationLeft }))
+  const left = R.progressOf(book).durationLeft;
+  const amount = audio ? (left && t('{time} to go', { time: left }))
     : done != null && (total ? t('Page {page} of {n}', { page: done, n: total }) : t('Page {page}', { page: done }));
   const said = [amount, percent != null && `${percent}%`].filter(Boolean).join(' · ');
   return said ? h('p', { class: 'sheet-note progress-line' }, icon('book-open'), said) : null;
@@ -7777,13 +7803,13 @@ function openBook(book, rows) {
   const b = look(book, main);
   const multi = several(book);
   // With more than one read, or more than one edition, each read says which edition it was: its cover and a line about it.
-  const shownEditions = multi || (book.reviews || []).filter((r) => r.date).length > 1;
-  // The book as reads (3.0, works.js toReads): each time it was read or is being read, with its
-  // dates, edition and review; the book's sentence on its own. The review of a read is edited as
-  // the review it is kept as (book.reviews, by the read's id).
-  const asReads = W.readsView(book);   // shared: read, never changed here
-  const reviewOf = (id) => (book.reviews || []).find((r) => r.id === id) || null;
-  const sentenceReview = book.reviews?.find((r) => r.id === (asReads.synopsisRef?.id ?? asReads.reads.find((x) => x.sentence)?.id)) || null;
+  const shownEditions = multi || R.reviewsOf(book).filter((r) => r.date).length > 1;
+  // The book's reads (as kept since 3.13.0): each time it was read or is being read, with its dates,
+  // edition and review; the book's sentence on its own. A read's review is edited by the read's id
+  // (reading.js reviewById: what it says, as a review).
+  const asReads = W.readsView(book);   // the book itself: read here, never changed here
+  const reviewOf = (id) => R.reviewById(book, id);
+  const sentenceReview = R.reviewById(book, asReads.synopsisRef?.id ?? asReads.reads.find((x) => x.sentence)?.id ?? `${book.id}-sentence`);
   const readText = (read) => {
     const day = (d) => d && longDate(d);
     const when = read.state === 'reading' ? (read.started ? t('Reading since {day}', { day: day(read.started) }) : t('Reading'))
@@ -7904,10 +7930,10 @@ async function openAddressedBook(retry = true) {
 
 /** An edition in the Editions section of its book's page: its cover, a line about it, the lists it is on, when it was read. Tapping it opens its sheet. */
 function editionRow(book, e, again) {
-  const reads = (book.reviews || []).filter((r) => r.ed === e.id && r.date).sort((x, y) => (x.date < y.date ? -1 : 1))
+  const reads = R.reviewsOf(book).filter((r) => r.ed === e.id && r.date).sort((x, y) => (x.date < y.date ? -1 : 1))
     .map((r) => new Date(`${r.date}T12:00:00`).toLocaleDateString(LOCALE, { month: 'short', year: 'numeric' }));
-  const reading = W.OPEN.some((id) => book.lists?.[id]) && W.mainEdition(book) === e;
-  const tags = listsOf({ ...book, lists: {} }, e).map(({ list, note }) => (note ? `${listName(list)}: ${note}` : listName(list)));
+  const reading = W.OPEN.includes(R.readingList(book)) && W.mainEdition(book) === e;
+  const tags = listsOf({ ...book, lists: {}, reads: [] }, e).map(({ list, note }) => (note ? `${listName(list)}: ${note}` : listName(list)));
   return h(VISITING ? 'div' : 'button', VISITING ? { class: 'edition-row' } : { class: 'edition-row', type: 'button', onclick: () => openEditionForm(book, e, { back: again }) },
     coverEl(look(book, e)),
     h('span', { class: 'review-what' },
@@ -7941,7 +7967,7 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
   // (text, reading date, rating, edition) is brought back whole, not just its text (review of 2.52.2).
   const base = {
     text: review?.text || '',
-    date: review?.date || (!dateless && (finish || (!review && book.lists?.read)) ? today : ''),
+    date: review?.date || (!dateless && (finish || (!review && R.readingList(book) === 'read')) ? today : ''),
     rating: String(review?.rating ?? ''),
     ed: (W.editionOf(book, review?.ed) || W.mainEdition(book))?.id,
   };
@@ -7955,7 +7981,7 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
   // Written while still reading (a new review, or one not yet finished): it has no reading date, and
   // stays with the read until that is finished, when Mark as read gives it its date (publish.py
   // holds such a review back from the booklog as well).
-  const midway = !finish && !!book.lists?.reading && !review?.date;
+  const midway = !finish && R.readingList(book) === 'reading' && !review?.date;
   // A read remembered by its year says only that (case 2 of docs/plans/app-on-reads-plan.md): the
   // field takes a whole day, or with Only the year, a year.
   const opened = from ? from.date : base.date;
@@ -8013,15 +8039,18 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
     // copy this form was handed earlier that the shelf no longer holds.
     const live = books.find((b) => b.id === book.id) || book;
     // One gone from the shelf meanwhile (deleted on another device) comes back as it was, then changed.
-    if (review && !R.reviewById(live, review.id)) (live.reviews ||= []).push({ ...review });
-    const id = review?.id || (blank ? null : newId());
+    if (review && !R.reviewById(live, review.id)) R.putBackIn(live, { ...review });
+    // Read, not when (only its list said it): what is given here is that read's, words alone too.
+    const notWhen = dateless && W.readsOfBook(live).find((r) => r.listed && r.state === 'finished' && !r.date && !r.review);
+    const id = review?.id || notWhen?.id || (blank ? null : newId());
     // Saved undated while reading: the review begun for this read, which Mark as read finishes as it is.
     const target = id ? R.editReading(live, id, data, { midway }) : null;
     if (finish) R.finishReading(live, { review: target?.id ?? null, day: data.date, group: readingGroup() });
     await saveBook(live);
     // Read back from the shelf: only once text, date and rating are there as typed is the draft let go
     // (the edition may be settled to another one of the same book, works.js).
-    const stored = target && (await DB.get(live.id).catch(() => null))?.reviews?.find((r) => r.id === target.id);
+    const saved = target && (await DB.get(live.id).catch(() => null));
+    const stored = saved && R.reviewById(saved, target.id);
     if (target && (!stored || ['text', 'date', 'rating'].some((f) => (stored[f] ?? null) !== (data[f] ?? null)))) {
       return fail(t('That didn’t save: your text is still here, and kept on this device. Try Save again, or copy it somewhere safe.'), text);
     }
@@ -8319,7 +8348,7 @@ function exportJson(src = books, { reviews = true, picked = null } = {}) {
   const named = (on) => lists.filter((l) => on?.[l.id] && exported(picked)(l)).map((l) => ({ list: listName(l), since: on[l.id].at || '', ...(on[l.id].note && { note: on[l.id].note }) }));
   const rows = [...src].reverse().map((b) => ({
     title: b.title, author: b.author, added: b.added,
-    lists: named(b.lists),
+    lists: named(R.ownLists(b)),
     ...(b.series && { series: b.series, seriesNumber: seriesNo(b) }),
     ...(b.rating != null && { rating: b.rating }),
     // Each edition: its own facts, and the lists of where it is.
@@ -8328,7 +8357,7 @@ function exportJson(src = books, { reviews = true, picked = null } = {}) {
       isbn: e.isbn, language: e.language, cover: e.cover ? abs(e.cover) : '', people: e.people, lists: named(e.lists),
       have: haveOf({ ...e, boeken: b.boeken }) !== 'keep' ? e.have : '',
     }).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)))),
-    ...(b.reviews?.length && { reviews: sortedReviews(b).map((r) => ({ date: r.date || '', rating: r.rating ?? null, ...(reviews && { text: r.text || '' }), edition: r.ed, ...(r.dnf && { dnf: true }) })) }),
+    ...(R.reviewsOf(b).length && { reviews: sortedReviews(b).map((r) => ({ date: r.date || '', rating: r.rating ?? null, ...(reviews && { text: r.text || '' }), edition: r.ed, ...(r.dnf && { dnf: true }) })) }),
   }));
   return JSON.stringify(rows, null, 2);
 }
@@ -8369,7 +8398,7 @@ function exportGoodreads(src = books, { reviews = true, picked = null } = {}) {
   const quoted = (isbn) => (isbn ? `="${isbn}"` : '');   // as Goodreads writes them, so a spreadsheet keeps the zeros
   const slug = (text) => fold(text).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const rows = [...src].reverse().flatMap((book) => {
-    const status = Object.keys(book.lists || {}).find((id) => FIXED.has(id));
+    const status = R.readingList(book);
     const shelf = GOODREADS_SHELF[status] || 'to-read';
     /** One row: the book as edition `ed`, for `read` (a review with a reading date) or for where it stands now. */
     const row = (ed, read) => {
@@ -8460,7 +8489,7 @@ async function pictureBytes(url) {
 function siteEntries(src, { reviews = true } = {}) {
   const out = [];
   for (const book of src) {
-    const status = Object.keys(book.lists || {}).find((id) => FIXED.has(id));
+    const status = R.readingList(book);
     const entry = (ed, read) => {
       const b = look(book, ed);
       const people = peopleOf(b);
@@ -8473,7 +8502,7 @@ function siteEntries(src, { reviews = true } = {}) {
         categories: (book.categories || []).map(categoryName), tags: (book.tags || []).map(tagName),
         lists: listsOf(book, ed).filter(({ list }) => !FIXED.has(list.id)).map(({ list }) => listName(list)),
         status: read ? (read.dnf ? 'did-not-finish' : 'read') : SITE_STATUS[status] || '',
-        date: String(read?.date || book.lists?.[status]?.at || book.added || '').slice(0, 10), dated: !!read,
+        date: String(read?.date || R.ownLists(book)[status]?.at || book.added || '').slice(0, 10), dated: !!read,
         rating: read ? read.rating ?? null : status === 'read' ? book.rating ?? null : null,
         text,
         edition: { format: formatOf(b), publisher: b.publisher || '', year: yearOf(b.date), pages: b.pages || '', duration: b.duration || '', minutes: minutesOf(b.duration), isbn: b.isbn || '', language: b.language || '' },
@@ -8493,7 +8522,7 @@ function siteBooks(src, { picked, reviews = true }) {
   return src.map((book) => {
     const main = W.mainEdition(book);
     const b = look(book, main);
-    const status = Object.keys(book.lists || {}).find((id) => FIXED.has(id));
+    const status = R.readingList(book);
     const order = seriesOrder(b);
     return {
       id: book.id, title: book.title || b.title,
@@ -8742,7 +8771,7 @@ function putRecord(kind, record) {
   let row = record;
   if (kind === 'books') {
     if (!(row.v === 2 && Array.isArray(row.editions) && row.editions.length)) row = { ...W.upgrade(row, statusIds()), modified: record.modified };
-    guarded(row);
+    row = ours(row);   // a file made before 3.13.0 has books kept as reviews and reading lists
     if (sync.drops[row.id]) { delete sync.drops[row.id]; store.set('syncDrops', sync.drops); }
   }
   const all = keep.rows();
@@ -8814,6 +8843,9 @@ function openRestorePage() {
     const got = B.readBackup(text);
     if (got.error === 'newer') { start(t('This backup was made by a newer Folio ({version}). Update Folio (close and reopen it), then restore it.', { version: got.app || '?' })); return; }
     if (got.error) { start(t('This file is not a Folio backup. An export can’t be read back; a backup, made with Back up, can.')); return; }
+    // A file made before 3.13.0 has books kept as reviews and reading lists: made reads, as this device made its own.
+    got.backup.books = got.backup.books.map((row) => (Array.isArray(row?.reads) ? row
+      : { ...W.toReads(row.v === 2 && Array.isArray(row.editions) && row.editions.length ? row : W.upgrade(row, statusIds())), ...(row.modified && { modified: row.modified }) }));
     const { gone, unsure } = await goneSince(got.backup);
     preview(file, got.backup, B.compare(got.backup, { books: [...books, ...trash], lists, terms }, gone), unsure);
   }
@@ -9301,7 +9333,7 @@ const publicLists = () => lists.filter((l) => l.public === true);
 function publicBooks() {
   const open = new Set(publicLists().map((l) => l.id));
   const on = (map) => Object.keys(map || {}).some((id) => open.has(id));
-  return books.filter((b) => on(b.lists) || editionsOf(b).some((e) => on(e.lists)));
+  return books.filter((b) => on(R.ownLists(b)) || editionsOf(b).some((e) => on(e.lists)));
 }
 const libraryAddress = () => (sharing?.slug ? new URL(`u/${sharing.slug}`, abs('./')).href : '');
 const previewAddress = () => new URL(`u/${sharing?.slug || 'preview'}?preview`, abs('./')).href;
@@ -9463,8 +9495,9 @@ function openTrashPage() {
     const items = trashItems(), old = items.filter((it) => Date.now() - time(it.at) > OLD);
     const what = ({ book, entry }) => {
       if (!entry) return { title: displayTitle(book), about: [book.dropped && book.boeken && t('Dropped: its page goes from {host}', { host: booklogHost() }), book.boeken && !book.dropped && t('Its page on {host} stays', { host: booklogHost() })].filter(Boolean).join(' · ') };
-      if (entry.edition) return { title: displayTitle(book), about: [t('Edition'), editionLine(entry.edition, book), entry.reviews && plural(entry.reviews.length, 'read')].filter(Boolean).join(' · ') };
-      return { title: displayTitle(book), about: [t('A read'), entry.review.date && longDate(entry.review.date), entry.review.rating != null && `★ ${entry.review.rating}`].filter(Boolean).join(' · ') || t('Review') };
+      if (entry.edition) return { title: displayTitle(book), about: [t('Edition'), editionLine(entry.edition, book), (entry.reads || entry.reviews) && plural((entry.reads || entry.reviews).length, 'read')].filter(Boolean).join(' · ') };
+      const said = entry.read ? R.reviewOf(entry.read) : entry.review || {};
+      return { title: displayTitle(book), about: [t('A read'), said.date && longDate(said.date), said.rating != null && `★ ${said.rating}`].filter(Boolean).join(' · ') || t('Review') };
     };
     const row = (it) => {
       const { title, about } = what(it);
@@ -9650,7 +9683,7 @@ const coverIsPhoto = (e) => !!(e.coverPhoto || e.coverOriginal || (/^covers\/own
  * by their cover, a description or a list (a barcode always gives one): they are left as they are.
  */
 const paperToScan = () => books.filter((book) => !book.pending).flatMap((book) => editionsOf(book)
-  .filter((e) => isPaper(book, e) && !e.isbn && !coverIsPhoto(e) && (book.reviews || []).some((r) => r.ed === e.id && r.boeken))
+  .filter((e) => isPaper(book, e) && !e.isbn && !coverIsPhoto(e) && R.reviewsOf(book).some((r) => r.ed === e.id && r.boeken))
   .map((paper) => ({ book, paper }))).sort(byTitle);
 function paperAbout() {
   const covers = paperWithoutCover().length, scan = paperToScan().length;
@@ -9672,7 +9705,7 @@ function openPaperPage() {
       copyBtn.lastChild.textContent = chosen.size ? t('Copy {n}', { n: plural(chosen.size, 'cover') }) : t('Choose the covers to copy');
     }
   };
-  const inBooklog = ({ book, paper }) => (book.reviews || []).some((r) => r.ed === paper.id && r.boeken);
+  const inBooklog = ({ book, paper }) => R.reviewsOf(book).some((r) => r.ed === paper.id && r.boeken);
 
   async function copy() {
     const changed = [], before = [];
@@ -10822,7 +10855,7 @@ async function retryPending() {
       if (like) { book.categories = like; W.cameFrom(book, 'categories', 'shelf', 'workFrom'); }
       // Another edition of a book on the shelf: it becomes one of its editions, as when it was scanned
       // online (addFound says so, with Keep separate).
-      const flat = { ...W.flatView(book, ed), lists: { ...book.lists, ...ed.lists } };
+      const flat = { ...W.flatView(book, ed), lists: { ...R.ownLists(book), ...ed.lists } };
       for (const key of ['id', 'modified', 'pending', 'unresolved', 'v', 'main']) delete flat[key];
       if (W.findWork(flat, books.filter((b) => b !== book && !b.pending))) {
         await removeBook(book);
@@ -10952,7 +10985,7 @@ async function visit() {
   sortLists();
   terms = Array.isArray(data.terms) ? data.terms : [];
   termsChanged();
-  books = (Array.isArray(data.books) ? data.books : []).filter((b) => b && Array.isArray(b.editions) && b.editions.length).map(guarded);
+  books = (Array.isArray(data.books) ? data.books : []).filter((b) => b && Array.isArray(b.editions) && b.editions.length).map(ours);
   sortBooks();
   const title = inLang(library.title) || library.slug || 'Folio';   // a preview before it has a name
   document.querySelector('.wordmark').textContent = title;
@@ -10988,11 +11021,16 @@ async function init() {
     terms = await DB.terms.all();
     termsChanged();
     // Books kept here in the shape from before editions are made new (works.js), and written back
-    // as they are now without counting as a change: the server makes them new the same way.
-    const all = (await DB.all()).map((b) => {
-      if (b.v === 2 && Array.isArray(b.editions) && b.editions.length) return guarded(b);
-      const up = W.upgrade(b, statusIds());
-      DB.put(up).catch(storageFailed);
+    // as they are now without counting as a change: the server makes them new the same way. So are
+    // books kept before 3.13.0, with reviews and reading lists: made reads (works.js toReads, the
+    // server's shape since 3.0), each first kept as it was in a store of its own (DB.kept).
+    const stored = await DB.all();
+    const before = stored.filter((b) => !Array.isArray(b.reads));
+    for (const b of before) await DB.kept.put(b);
+    const all = stored.map((b) => {
+      let up = b.v === 2 && Array.isArray(b.editions) && b.editions.length ? b : W.upgrade(b, statusIds());
+      if (!Array.isArray(up.reads)) up = W.toReads(up);
+      if (up !== b) DB.put(up).catch(storageFailed);
       return guarded(up);
     });
     // The Trash apart from the shelf (see `trash`).

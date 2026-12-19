@@ -3,14 +3,16 @@
 // was read without saying when. Each acts on one read, found by its id, and leaves the others as they
 // were; a read keeps its identity from the day it is planned or starts to the day it ends.
 //
-// Since stage 1 of docs/plans/app-on-reads-plan.md the operations work on a book with reads (works.js
-// toReads: `reads`, `synopsis`), the shape the server and the sync keep. The app still keeps a book as
-// reviews and reading lists, so what it calls (startReading, finishReading…, below the operations)
-// goes in through toReads and out through fromReads, and gives the book the earlier operations on that
-// shape gave (tests/kept-reading.mjs; tests/readops.test.mjs holds the two side by side). Nothing here
-// saves, draws or asks: app.js does, around these. `group`: the ids of the reading lists, of which a
+// The operations work on a book with reads (works.js toReads: `reads`, `synopsis`), the shape the
+// server and the sync keep, and since 3.13.0 (stage 3 of docs/plans/app-on-reads-plan.md) the shape
+// the app keeps too: what the app calls (startReading, finishReading…, below the operations) acts on
+// the book itself. A book still kept as reviews and reading lists (a test, old code) goes in through
+// toReads and out through fromReads, and gets what the earlier operations on that shape gave
+// (tests/kept-reading.mjs; tests/readops.test.mjs and readqueries.test.mjs hold the two side by side).
+// What the app asks of a book (its reviews, reading list, progress) is answered here for both shapes.
+// Nothing here saves, draws or asks: app.js does, around these. `group`: the ids of the reading lists, of which a
 // book is on one at most (app.js passes its own, which can hold a list put back by ensureFixedLists).
-import { localDay, mainEdition, editionOf, STATUS, toReads, fromReads } from './works.js';
+import { localDay, mainEdition, editionOf, STATUS, toReads, fromReads, markReads } from './works.js';
 
 /** How far the read going on got: on that read (`progress`); the book's own fields in the shape the app keeps. */
 export const PROGRESS = ['progressUnit', 'percentRead', 'pagesRead', 'durationLeft'];
@@ -71,16 +73,21 @@ const startFromList = (read) => {
     || (read.state === 'reading' && !listed.started && typeof listed.at === 'string' && listed.at.slice(0, 10) === read.started));
 };
 
+/** How far a read got is the read going on's; one that is no longer that leaves it with the book (as kept). */
+function release(book, read) {
+  if (isObj(read.progress)) Object.assign(book, read.progress);
+  delete read.progress;
+}
+
 function setAside(book, read) {
+  release(book, read);
   if (startFromList(read)) delete read.started;
   delete read.listed;
   if (read.sentence) {
     const at = readsOf(book).filter((r) => !blank(r)).indexOf(read);
     book.synopsisRef = { id: read.id, ...(read.ed != null && { ed: read.ed }), at, ...postOf(read) };
-    if (read.progress) Object.assign(book, read.progress);
     drop(book, read);
   } else if (blank(read)) {
-    if (read.progress) Object.assign(book, read.progress);
     drop(book, read);
   } else if (OPEN.has(read.state)) read.state = 'finished';
 }
@@ -111,10 +118,15 @@ function putOn(book, listId, entry) {
     target = readsOf(book).filter((r) => r.state === state).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).at(-1);
     if (!target) readsOf(book).push(target = { id: `${book.id}-${listId}`, state, date: '' });
   }
-  target.listed = entry;
-  if (!target.started && typeof entry.started === 'string') target.started = entry.started;
-  if (state === 'reading' && !target.started && typeof entry.at === 'string') target.started = entry.at.slice(0, 10);
-  return target;
+  return relist(target, entry);
+}
+
+/** `entry` as what the read's list says of it, and the day the read started where the read doesn't say it. → the read. */
+function relist(read, entry) {
+  read.listed = entry;
+  if (!read.started && typeof entry.started === 'string') read.started = entry.started;
+  if (read.state === 'reading' && !read.started && typeof entry.at === 'string') read.started = entry.at.slice(0, 10);
+  return read;
 }
 
 /**
@@ -136,6 +148,100 @@ export function move(book, listId, { at = now(), group = STATUS } = {}) {
   }
   if (current) setAside(book, current);
   return putOn(book, listId, { at, ...(listId === 'reading' && localDay(at) && { started: localDay(at) }) });
+}
+
+/** Off every reading list of `group`: the read the list spoke of stays a read if it says anything (else it goes). */
+export function leave(book, { group = STATUS } = {}) {
+  offGroup(book, null, group);
+  const read = listedRead(book);
+  if (read) setAside(book, read);
+  return book;
+}
+
+/**
+ * A reading list put among the book's lists the way books were kept before 3.13.0 (by code written for
+ * that shape, a file, a copy): taken off them and put on the reads, its entry as it is (its time, its
+ * note, its start day). → the book.
+ */
+export function adopt(book, { group = STATUS } = {}) {
+  if (!isObj(book.lists)) return book;
+  const id = ['reading', 'to-read', 'read', 'abandoned'].find((x) => isObj(book.lists[x]));
+  for (const x of Object.keys(STATE_OF_LIST)) if (x !== id) delete book.lists[x];
+  if (!id) return book;
+  const entry = book.lists[id];
+  delete book.lists[id];
+  offGroup(book, id, group);
+  const current = listedRead(book);
+  if (current && (current.state === STATE_OF_LIST[id] || (OPEN.has(current.state) && OPEN.has(STATE_OF_LIST[id])))) {
+    // The same read, with this entry: its start day as the entry says it, where the old one said it.
+    if (startFromList(current)) delete current.started;
+    current.state = STATE_OF_LIST[id];
+    relist(current, entry);
+    return book;
+  }
+  if (current) setAside(book, current);
+  putOn(book, id, entry);
+  return book;
+}
+
+/** The lists the book itself is on, as kept before: its reading list (from the read it speaks of) and any of the group put there by hand. */
+export function ownLists(book) {
+  if (!isReads(book)) return isObj(book.lists) ? book.lists : {};
+  const read = listedRead(book);
+  const id = listOf(book);
+  return { ...(isObj(book.lists) ? book.lists : {}), ...(read && id && { [id]: read.listed }) };
+}
+
+/**
+ * Read `id` out of the book (into its trash, say: → a copy of it, without what makes it the read a list
+ * speaks of). The book's sentence (its id) goes the same way. Where a reading list spoke of the read, the
+ * list stays, on a read that says nothing (as kept: the list is the book's, the review was apart from it).
+ */
+export function takeOut(book, id) {
+  const read = readById(book, id);
+  if (!read) {
+    const ref = isObj(book.synopsisRef) ? book.synopsisRef : null;
+    if (book.synopsis && (!ref || ref.id === id)) {
+      const said = { id, ...(ref?.ed != null && { ed: ref.ed }), date: '', rating: null, text: book.synopsis, ...(ref && postOf(ref)) };
+      delete book.synopsis; delete book.synopsisRef;
+      return said;
+    }
+    return null;
+  }
+  const copy = JSON.parse(JSON.stringify(read));
+  delete copy.listed; delete copy.progress;
+  if (read.listed) {
+    const state = read.state;
+    const stands = { id: OPEN.has(state) ? `${book.id}-open` : `${book.id}-${Object.keys(STATE_OF_LIST).find((k) => STATE_OF_LIST[k] === state)}`,
+      ...(OPEN.has(state) && book.main && { ed: book.main }), state, date: '', listed: read.listed, ...(read.progress && { progress: read.progress }) };
+    if (startFromList(read)) stands.started = read.started;
+    readsOf(book).splice(readsOf(book).indexOf(read), 1, stands);
+  } else drop(book, read);
+  if (read.sentence) {
+    // An open read that held the sentence's post: the sentence goes with it.
+    delete book.synopsis; delete book.synopsisRef;
+  }
+  settle(book);
+  return copy;
+}
+
+/**
+ * Something taken out of the book back in it: a read (takeOut), or a review as kept before 3.13.0 (an
+ * old trash entry): that one as a read, or as the book's sentence where it is one and the book has none.
+ */
+export function putBackIn(book, x) {
+  if (!isObj(x)) return book;
+  if (x.state) { readsOf(book).push(JSON.parse(JSON.stringify(x))); return settle(book); }
+  const text = String(x.text ?? '');
+  if (!x.date && !x.dnf && !x.begun && x.rating == null && text.trim() && !x.local && !x.read && !book.synopsis) {
+    book.synopsis = text;
+    book.synopsisRef = { id: x.id, ...(x.ed != null && { ed: x.ed }), ...postOf(x) };
+    return book;
+  }
+  const read = { id: x.id, ...(x.ed != null && { ed: x.ed }), state: x.dnf ? 'abandoned' : 'finished', ...(x.started && { started: x.started }), date: x.date || '', ...postOf(x), ...(x.local && { local: true }) };
+  if (text.trim() || x.rating != null) read.review = { text, rating: x.rating ?? null, ...(x.begun && !x.date && { draft: true }) };
+  readsOf(book).push(read);
+  return settle(book);
 }
 
 /** To read: a planned read. */
@@ -195,7 +301,12 @@ export function start(book, { at = now(), ed = null, group = STATUS, id = makeId
 export function progress(book, { percent = null, pages = null, left = null } = {}) {
   const listed = listedRead(book);
   const read = listed && OPEN.has(listed.state) ? listed : null;
-  const said = read ? (read.progress ||= {}) : book;
+  if (read) {
+    // What the book still says of how far it got is this read's (as kept: the book's, until it moves to the read going on).
+    read.progress = { ...Object.fromEntries(PROGRESS.filter((k) => book[k] != null).map((k) => [k, book[k]])), ...read.progress };
+    for (const k of PROGRESS) delete book[k];
+  }
+  const said = read ? read.progress : book;
   if (percent != null) {
     said.progressUnit = 'percent';
     said.percentRead = percent;
@@ -233,11 +344,35 @@ function readFor(book, id) {
 }
 
 /**
+ * Words with no day and no rating are the book's note (docs/using.md: "a note of yours without a
+ * date") where they are written into the note itself, or as a new review on a book that has no note:
+ * as the app showed them before 3.13.0, when the shape could not tell the two apart. Written into a
+ * read (Read, not when; its pencil), they are that read's review. → whether they went to the note.
+ */
+function asNote(book, id, fields, midway) {
+  const text = String(fields.text ?? '');
+  if (midway || fields.date || fields.rating != null || !text.trim()) return false;
+  const ref = isObj(book.synopsisRef) ? book.synopsisRef : null;
+  const sentenceRead = readsOf(book).find((r) => r.sentence && r.id === id);
+  const isNote = book.synopsis && (ref ? ref.id === id : sentenceRead || id === `${book.id}-sentence`);
+  if (isNote) {
+    book.synopsis = text;
+    if (ref && 'ed' in fields && fields.ed != null) ref.ed = fields.ed;
+    return true;
+  }
+  if (book.synopsis || readById(book, id)) return false;
+  book.synopsis = text;
+  book.synopsisRef = { id, ...(fields.ed != null && { ed: fields.ed }), at: 0 };
+  return true;
+}
+
+/**
  * Writes `fields` (text, date, rating, ed) into read `id`, or into a new one with that id. Saved undated
  * while the book is being read (`midway`), it is the words begun for the read going on, which finishing
  * it completes (draft); dated, it is a read of its own. → the read.
  */
 export function edit(book, id, fields, { midway = false } = {}) {
+  if (asNote(book, id, fields, midway)) return null;
   const read = readFor(book, id);
   if ('date' in fields) read.date = fields.date || '';
   if ('ed' in fields) { if (fields.ed != null) read.ed = fields.ed; else delete read.ed; }
@@ -300,7 +435,7 @@ function end(book, listId, written, { day, at, started, group }) {
     if (started) written.started = started;
   }
   if (going && going !== written) setAside(book, going);
-  else if (going) delete going.listed;
+  else if (going) { release(book, going); delete going.listed; }
   const target = move(book, listId, { at, group });
   if (!written && started) {
     target.listed = { ...target.listed, started };
@@ -338,35 +473,76 @@ export function giveUp(book, { day = localDay(), group = STATUS, id = makeId(), 
   return end(book, 'abandoned', written, { day, at, group, started: startOf(going.listed) });
 }
 
-/* --------------------------------------------- the shape the app keeps */
+/* ------------------------------------------- what the app asks of a book */
 
-/** Does `op` on the book as reads and puts the result back into `book` itself (never a copy: the Fisherman review). */
-function onReads(book, op) {
-  const reads = toReads(book);
-  const result = op(reads);
-  const kept = fromReads(reads);
-  for (const key of Object.keys(book)) delete book[key];
-  Object.assign(book, kept);
-  return result;
+// Since 3.13.0 the app keeps a book as reads (stage 3 of docs/plans/app-on-reads-plan.md). What it
+// asks of a book's reads it gets as reviews, the words it has always used: {id, ed, date, rating,
+// text, dnf, begun, boeken, url, sum, local, started}, made from a read (or from the book's sentence)
+// each time it is asked, never to be changed: what changes a read is one of the operations above,
+// by the read's id. A book as kept before (an old file, an old copy, the tests) is asked as it is.
+const isReads = (book) => Array.isArray(book?.reads);
+
+/**
+ * A read as a review: what it says, made new each time (changing it changes nothing). An open read
+ * that holds the book's post and has no words of its own says the book's sentence (`synopsis`), as
+ * the booklog's to-read and reading posts do.
+ */
+export function reviewOf(read, synopsis = '') {
+  const r = { id: read.id, ...(read.ed != null && { ed: read.ed }), date: read.date || '',
+    rating: read.review?.rating ?? null, ...(!read.review || 'text' in read.review ? { text: read.review ? String(read.review.text ?? '') : '' } : {}) };
+  if (read.sentence || (!read.review && !read.date && hasPost(read) && OPEN.has(read.state))) r.text = synopsis || '';
+  for (const k of POST) if (read[k] != null) r[k] = read[k];
+  if (read.state === 'abandoned') r.dnf = true;
+  if (read.review?.draft) r.begun = true;
+  if (read.local) r.local = true;
+  if (read.started && !startFromList(read)) r.started = read.started;   // where its list entry doesn't say it
+  if (isObj(read.more)) Object.assign(r, JSON.parse(JSON.stringify(read.more)));
+  for (const k of Array.isArray(read.absent) ? read.absent : []) delete r[k];
+  return r;
+}
+
+/** The book's reviews: each read with something in it (not one only a reading list spoke of), and its sentence where it stood. */
+export function reviewsOf(book) {
+  if (!isReads(book)) return book.reviews || [];
+  const out = [];
+  let said = null;
+  for (const read of readsOf(book)) {
+    if (!isObj(read) || (blank(read) && read.listed)) continue;
+    const r = reviewOf(read, book.synopsis);
+    if (read.sentence || (!read.review && !read.date && hasPost(read) && OPEN.has(read.state))) said = r;
+    out.push(r);
+  }
+  if (book.synopsis && !said) {
+    const ref = isObj(book.synopsisRef) ? book.synopsisRef : { id: `${book.id}-sentence`, ...(book.main && { ed: book.main }) };
+    const r = { id: ref.id, ...(ref.ed != null && { ed: ref.ed }), date: '', rating: null, text: book.synopsis };
+    for (const k of POST) if (ref[k] != null) r[k] = ref[k];
+    out.splice(Number.isInteger(ref.at) ? Math.min(ref.at, out.length) : out.length, 0, r);
+    said = r;
+  }
+  return markReads(out, said);   // as fromReads: a read with words alone is not taken for the sentence
 }
 
 /** Newest read first; reviews without a reading date after those. */
 export function sortedReviews(book) {
-  return [...(book.reviews || [])].sort((a, b) => (!a.date - !b.date) || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  return [...reviewsOf(book)].sort((a, b) => (!a.date - !b.date) || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
 /** The book's `rating`, shown in lists: that of the latest review that gives one. */
 export function settleRating(book) {
+  if (isReads(book)) return settle(book);
   const rated = sortedReviews(book).find((r) => r.rating != null);
   if (rated) book.rating = rated.rating; else delete book.rating;
   return book;
 }
 
-/** The review with this id, in the book as it is (never a copy handed out earlier: the lost Fisherman review). */
-export const reviewById = (book, id) => (book.reviews || []).find((r) => r.id === id) || null;
+/** The review with this id, as the book now has it (never a copy handed out earlier: the lost Fisherman review). */
+export const reviewById = (book, id) => reviewsOf(book).find((r) => r.id === id) || null;
+
+/** The reading list a book is on, of the four ('to-read', 'reading', 'read', 'abandoned', or null): as reads say it, or (as kept) its lists. */
+export const readingList = (book) => (isReads(book) ? listOf(book) : ['reading', 'to-read', 'read', 'abandoned'].find((id) => book.lists?.[id]) || null);
 
 /** The review begun for the read going on, if any. */
-export const draftOf = (book) => (book.lists?.reading ? (book.reviews || []).find((r) => r.begun && !r.date) || null : null);
+export const draftOf = (book) => (readingList(book) === 'reading' ? reviewsOf(book).find((r) => r.begun && !r.date) || null : null);
 
 /**
  * What Mark as read opens on: the review begun for the read going on, else the book's undated one
@@ -374,7 +550,7 @@ export const draftOf = (book) => (book.lists?.reading ? (book.reviews || []).fin
  * is about, not what you wrote about this read (outside review of 3.7.0, 2.1).
  */
 export const undated = (book) => draftOf(book)
-  || (book.reviews || []).find((r) => !r.date && !r.dnf && !r.begun && r.rating == null && String(r.text ?? '').trim()) || null;
+  || reviewsOf(book).find((r) => !r.date && !r.dnf && !r.begun && r.rating == null && String(r.text ?? '').trim()) || null;
 
 /**
  * The review Add review is for. While a book is being read (again), the read going on: the review
@@ -383,12 +559,30 @@ export const undated = (book) => draftOf(book)
  * that has only its date (marked as read, nothing said), else a new one.
  */
 export function reviewTarget(book) {
-  if (book.lists?.reading) return draftOf(book);
+  if (readingList(book) === 'reading') return draftOf(book);
   return sortedReviews(book).find((r) => r.date && !r.text && r.rating == null) || null;
 }
 
 /** The day the read going on began: as said when it began, else (begun before 3.2) the day of its time here. */
-export const startedDay = (book) => startOf(book.lists?.reading);
+export const startedDay = (book) => (isReads(book) ? (readGoingOn(book) ? startOf(readGoingOn(book).listed) : '') : startOf(book.lists?.reading));
+
+/** How far the read going on got ({progressUnit, percentRead, pagesRead, durationLeft}): on that read, else on the book. */
+export function progressOf(book) {
+  const from = { ...book };
+  if (isReads(book)) for (const read of readsOf(book)) if (isObj(read.progress)) Object.assign(from, read.progress);
+  return Object.fromEntries(PROGRESS.filter((k) => from[k] != null).map((k) => [k, from[k]]));
+}
+
+/** Does `op` on the book: on its reads (since 3.13.0, as the app keeps it), or, as kept before, as reads and back into `book` itself (never a copy: the Fisherman review). */
+function onReads(book, op) {
+  if (isReads(book)) return op(book);
+  const reads = toReads(book);
+  const result = op(reads);
+  const kept = fromReads(reads);
+  for (const key of Object.keys(book)) delete book[key];
+  Object.assign(book, kept);
+  return result;
+}
 
 /** On reading list `id`, off the others of `group` (move, on the book as kept). */
 export const moveTo = (book, id, { at = now(), group = STATUS } = {}) => (onReads(book, (b) => move(b, id, { at, group })), book);

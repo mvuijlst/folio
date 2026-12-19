@@ -124,9 +124,30 @@ query. The two shapes are exact copies of each other for every book on productio
 (`manage.py check_reads`); the earlier copies the history keeps are stored as written, and
 `/api/history` gives them as kept before (`works.as_kept`).
 
-The app keeps books in the old shape too; only sync carries reads (schema 4): `send` in app.js
-turns each book sent into reads (`W.asReads`) and each book received back (`W.asKept`), and the
-server does the same the other way (`clean_change`, `Book.as_change`). The day a read started
+Since 3.13.0 the app keeps books with their reads as well (stage 3 of
+[plans/app-on-reads-plan.md](plans/app-on-reads-plan.md)), and sync carries them as they are
+(schema 5; 4, from 3.0 to 3.12, carried reads that the app turned back into reviews and lists). On
+opening, a device with books stored the earlier way copies them as they were into a database of
+their own (`bookscan-kept`, kept for one version) and stores them as reads (`ours` in app.js:
+`W.asReads`, after `W.upgrade` for older records); a book received, restored, put back from a copy
+set aside or from the server's history (which gives books as kept before) goes through `ours`
+too. The reading list of a book is on the read it speaks of (`listed`), never in `book.lists`
+(where lists of your own in the reading group stay); `reading.js` answers what the app asks of
+either shape (`readingList`, `ownLists`, `reviewsOf`, `reviewById`, `progressOf`), and `R.adopt`
+puts a reading list that arrives in `book.lists` (a proposal, an import) on the reads. Backup files
+are format 2 (books with reads); a format 1 file is read as reads on restoring. `merge.js` merges
+reads by id and keeps one listed read (`oneListedRead`, the side preferred); `works.js settle`
+gives the list of a read that ended to the latest read of that kind, as `toReads` does
+(`oneForTheList`: a review given a day on a book read once, not when, is that read, not a reread).
+Combining and splitting books still go through the kept shape and back (`W.combine`, `W.split`):
+they are rare, and the same rule as before. The server stores a book as the device sends it and
+gives it out as stored (see [server.md](server.md)); what still speaks the old shape on the server
+(publishing, the booklog import, Hardcover) reads `Book.data`. Words with no day and no rating
+were, as kept, the book's sentence; since 3.13.0 they are a note only where the app writes them as
+one (`reading.js asNote`: into the note itself, or a new review on a book with no note, as before),
+and a read's review where written into a read (*Read, not when*'s pencil). `fromReads`/`from_reads`
+mark such a read `read: true` where `toReads` would take it for the sentence (`markReads`), so the
+kept shape says it too, and every book kept before comes back as it was. The day a read started
 lives on its review (`started`), or, for a read finished without one, on its list entry
 (`lists.read.started`). Since 3.12.0 everything that looks at a book's history does it on reads:
 `W.readsView(book)` is `toReads` worked out once per version of the book (a WeakMap on the book

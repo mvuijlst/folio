@@ -74,7 +74,7 @@ logger = logging.getLogger(__name__)
 
 MAX_BOOK_BYTES = 300_000      # a book with a cover thumbnail is ~30 kB
 MAX_CHANGES = 5000
-SCHEMA = 4                    # the shape of a book the app must speak (works.py); 3: books in the Trash (`trashed`); 4: reads (3.0)
+SCHEMA = 5                    # the shape of a book the app must speak (works.py); 3: books in the Trash (`trashed`); 4: reads (3.0); 5: reads kept on the device too (3.13.0)
 OUT_OF_DATE = 'This version of Folio is out of date. Close and reopen it to update.'
 LOGIN_LIMIT = 10              # failed attempts …
 LOGIN_WINDOW = 15 * 60        # … per this many seconds, per address and per username
@@ -517,10 +517,9 @@ def clean_change(raw, key):
     else:
         data = {k: v for k, v in data.items() if k not in ('modified', 'deleted')}
         data['id'] = uid
-        if key == 'book':
-            # A book comes with its reads (schema 4); the server works on it as kept before
-            # (models.Book.data) and stores the reads again, exactly.
-            data = works.as_kept(data)
+        # A book comes with its reads (schema 5, 3.13.0) and is stored as it comes (models.Book.data
+        # takes either shape): read back through the kept shape, it could come back otherwise (the
+        # id of a read only its list speaks of, where progress waits), and the device not hear of it.
     return {'uid': uid, 'modified': modified, 'deleted': deleted, 'data': data, 'drop': deleted and bool(raw.get('drop')),
             'base': None if deleted else when(raw.get('base'))}
 
@@ -549,6 +548,20 @@ def kept_from_publishing(old, new):
     for key in PUBLISHED_KEYS:
         if key in old and key not in new:
             new[key] = old[key]
+    if isinstance(new.get('reads'), list):
+        # A book with its reads (3.13.0): the posts of its reads and of its sentence, by id.
+        stored = works.as_reads(old)
+        ref = [stored['synopsisRef']] if isinstance(stored.get('synopsisRef'), dict) else []
+        linked = {r['id']: r for r in [*(stored.get('reads') or []), *ref] if isinstance(r, dict) and r.get('id') and r.get('boeken')}
+
+        def keep(r):
+            if isinstance(r, dict) and r.get('id') in linked and not r.get('boeken'):
+                return {**r, **{k: linked[r['id']][k] for k in PUBLISHED_REVIEW_KEYS if k in linked[r['id']]}}
+            return r
+        new['reads'] = [keep(r) for r in new['reads']]
+        if isinstance(new.get('synopsisRef'), dict):
+            new['synopsisRef'] = keep(new['synopsisRef'])
+        return new
     linked = {r['id']: r for r in old.get('reviews') or [] if isinstance(r, dict) and r.get('id') and r.get('boeken')}
     if isinstance(new.get('reviews'), list):
         new['reviews'] = [{**r, **{k: linked[r['id']][k] for k in PUBLISHED_REVIEW_KEYS if k in linked[r['id']]}}

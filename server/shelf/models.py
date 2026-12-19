@@ -1,3 +1,5 @@
+import copy
+
 from django.conf import settings
 from django.db import models
 
@@ -91,11 +93,11 @@ class Book(Record):
 
 
     def as_change(self):
-        """As sync gives it out (schema 4, 3.0): with its reads."""
+        """As sync gives it out (schema 4, 3.0; 5, 3.13.0): with its reads, as stored."""
         from .works import as_reads
         change = super().as_change()
         if not self.deleted:
-            change['book'] = as_reads(self.data)
+            change['book'] = copy.deepcopy(self.stored) if isinstance(self.stored, dict) and 'reads' in self.stored else as_reads(self.data)
         return change
 
     def save(self, *args, **kwargs):

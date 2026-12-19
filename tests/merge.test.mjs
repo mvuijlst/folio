@@ -102,3 +102,17 @@ test('a note added on both devices, differently, is a conflict of its own', () =
   const { conflicts } = merge(mine, theirs);
   assert.deepEqual(conflicts, ['editions.e1.lists.lent.at', 'editions.e1.lists.lent.note']);
 });
+
+test('merge3: two copies kept as reads, on Reading here and on Read there: one reading list, the side preferred', async () => {
+  const { merge3 } = await import('../merge.js');
+  const base = { id: 'b', reads: [{ id: 'r1', state: 'finished', date: '2025-01-01', listed: { at: '2025-01-01T10:00:00.000Z' } }] };
+  const mine = { id: 'b', reads: [{ id: 'r1', state: 'finished', date: '2025-01-01' }, { id: 'b-open', state: 'reading', date: '', listed: { at: '2026-12-01T10:00:00.000Z' } }] };
+  const theirs = { id: 'b', reads: [{ id: 'r1', state: 'finished', date: '2025-01-01', listed: { at: '2025-02-01T10:00:00.000Z' } }] };
+  const groups = [['to-read', 'reading', 'read', 'abandoned']];
+  const { book, conflicts } = merge3(base, mine, theirs, { prefer: 'theirs', groups });
+  assert.deepEqual(book.reads.filter((r) => r.listed).map((r) => r.id), ['r1']);
+  assert.ok(!book.reads.some((r) => r.id === 'b-open'), 'the read only Reading spoke of goes');
+  assert.ok(conflicts.includes('lists'));
+  const kept = merge3(base, mine, theirs, { prefer: 'mine', groups }).book;
+  assert.deepEqual(kept.reads.filter((r) => r.listed).map((r) => r.id), ['b-open']);
+});

@@ -268,20 +268,25 @@ try {
   const [id] = await ids();
   const csrf = `decodeURIComponent(document.cookie.match(/csrftoken=([^;]+)/)[1])`;
   const onServer = () => b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ${csrf} },
-    body: JSON.stringify({ schema: 4, since: null, changes: [], lists: [], terms: [] }) }).then((r) => r.json())
+    body: JSON.stringify({ schema: 5, since: null, changes: [], lists: [], terms: [] }) }).then((r) => r.json())
     .then(async (r) => { const c = r.changes.find((x) => x.id === ${JSON.stringify(id)});
-      // Sync carries a book with its reads (schema 4); this test reads and changes it as the app keeps it.
-      return c && c.book ? { ...c, book: (await import('/works.js')).asKept(c.book) } : c; })`);
+      // Sync carries a book with its reads (schema 5), as the app keeps it: B reads and changes it so.
+      return c; })`);
 
   /** B, a device of its own, changes the book on the server a little later than now: `change(book)` → what it changes. */
   const bChanges = async (change, ahead = 5000) => {
     const now = await onServer();
     await b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ${csrf} },
-      body: JSON.stringify({ schema: 4, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: ${ahead === 'just after' ? JSON.stringify(new Date(Date.parse(now.modified) + 1).toISOString()) : `new Date(Date.now() + ${ahead}).toISOString()`},
+      body: JSON.stringify({ schema: 5, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: ${ahead === 'just after' ? JSON.stringify(new Date(Date.parse(now.modified) + 1).toISOString()) : `new Date(Date.now() + ${ahead}).toISOString()`},
         deleted: false, book: ${JSON.stringify({ ...now.book, ...change(now.book) })} }], lists: [], terms: [] }) })
       .then((r) => { if (!r.ok) throw new Error('B could not save: ' + r.status); })`);
   };
   const aside = () => a.eval(`localStorage.getItem('bookscan.syncAside')`);
+  /** Whether the book says these words: as its note (words with no day or rating on a book not read), or a read's review. */
+  const said = (book, text) => book?.synopsis === text || (book?.reads || []).some((r) => r.review?.text === text);
+  /** B's own words in place of A's, wherever they are. */
+  const rewritten = (book, text) => (book.synopsis != null ? { synopsis: text }
+    : { reads: book.reads.map((r) => (r.review ? { ...r, review: { ...r.review, text } } : r)) });
 
   // Spread Me, 2026-12-17, and the review of 2.52.2: A writes a review offline; B adds a tag later
   // and gets there first. Back online, A's review must not vanish, nor B's tag: the two are put
@@ -297,7 +302,7 @@ try {
   await a.see('both changes are kept');
   await until('[A] the review and the tag together on the server', async () => {
     const book = (await onServer())?.book;
-    return (book?.reviews || []).some((r) => r.text === 'Words typed on A.') && (book?.tags || []).includes('changed-on-b');
+    return said(book, 'Words typed on A.') && (book?.tags || []).includes('changed-on-b');
   });
   if ((await aside()) !== '[]') throw new Error('[A] nothing should be kept aside once both are together');
   log('A: its review and B’s tag were put together, and reached the server');
@@ -309,7 +314,7 @@ try {
   await a.eval(`(() => { const t = document.querySelector('textarea[name="text"]'); t.value += ' And more on A.'; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await a.click('button[type="submit"]', 'Save');
   await sleep(600);
-  await bChanges((book) => ({ tags: [...(book.tags || []), 'second-on-b'], reviews: book.reviews.map((r) => ({ ...r, text: 'Words changed on B.' })) }));
+  await bChanges((book) => ({ tags: [...(book.tags || []), 'second-on-b'], ...rewritten(book, 'Words changed on B.') }));
   await a.setOffline(false);
   await a.see('What you changed here is kept aside');
   await a.see('both changed: review');
@@ -319,7 +324,7 @@ try {
   await a.see('And more on A.');
   await until('[A] its review, with B’s tag, to reach the server', async () => {
     const book = (await onServer())?.book;
-    return (book?.reviews || []).some((r) => r.text === 'Words typed on A. And more on A.') && (book?.tags || []).includes('second-on-b');
+    return said(book, 'Words typed on A. And more on A.') && (book?.tags || []).includes('second-on-b');
   });
   if ((await aside()) !== '[]') throw new Error('[A] the copy aside should be gone once used');
   log('A: Use mine brought its review back and kept B’s tag, on the server too');
@@ -349,7 +354,7 @@ try {
   await a.see('both changes are kept');
   await until('[A] its later review and B’s earlier tag together on the server', async () => {
     const book = (await onServer())?.book;
-    return (book?.reviews || []).some((r) => r.text === 'Words typed on A. And more on A. Later on A.') && (book?.tags || []).includes('first-on-b');
+    return said(book, 'Words typed on A. And more on A. Later on A.') && (book?.tags || []).includes('first-on-b');
   });
   if ((await aside()) !== '[]') throw new Error('[A] nothing should be kept aside once both are together');
   log('A: a change made on an older copy, later than B’s, kept B’s tag too');
@@ -364,7 +369,7 @@ try {
   // without a reload, the deletion must reach A's disk; reloaded, the book must stay gone.
   await b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json',
     'X-CSRFToken': decodeURIComponent(document.cookie.match(/csrftoken=([^;]+)/)[1]) },
-    body: JSON.stringify({ schema: 4, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date(Date.now() + 10000).toISOString(), deleted: true, book: null }], lists: [], terms: [] }) })
+    body: JSON.stringify({ schema: 5, since: null, changes: [{ id: ${JSON.stringify(id)}, modified: new Date(Date.now() + 10000).toISOString(), deleted: true, book: null }], lists: [], terms: [] }) })
     .then((r) => { if (!r.ok) throw new Error('B could not delete: ' + r.status); })`);
   await a.eval(`(() => {
     const del = IDBObjectStore.prototype.delete;
