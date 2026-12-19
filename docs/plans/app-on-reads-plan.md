@@ -4,7 +4,7 @@ From the outside review of 3.7.0 (section 4: Work, Edition, Reading, Review, Syn
 Publication as separate concepts) and Michel's request of 2026-12-19: *"write a plan for the app on
 reads, if this takes into account books I have possibly read but not logged, books on the to read
 list, books like cooking books and dictionaries that are more reference works than books to read
-from cover to cover, etc."* Status: **proposed, 2026-12-19; nothing built.** Questions at the end.
+from cover to cover, etc."* Status: **decided, 2026-12-19** (answers at the end): the cases he named first (stage 4), then stages 1 to 3.
 
 ## Where it stands
 
@@ -175,15 +175,16 @@ shape has no row that could be either.
 - **Two devices on two versions** during the cut-over: handled as in 3.0, by the sync schema.
 - **Size.** Stages 1 to 3 are about as large as 3.0 was. Stage 4 is small and could ship first.
 
-## Questions for Michel
+## Questions for Michel, answered (2026-12-19)
 
 1. **Read, I don't know when.** Do you want a quick way to mark books as read without a date, on a
-   book's page and for many at once? Should they show on *Read* (the 49 do now)?
+   book's page and for many at once? Should they show on *Read* (the 49 do now)? *Michel: "yes".*
 2. **Roughly when.** Should a remembered read be able to say only its year (*about 1995*), and
-   count in that year on *Year read* and Over the years, though never on a day?
+   count in that year on *Year read* and Over the years, though never on a day? *Michel: "yes".*
 3. **Reference works.** A mark on the book (proposed), or is your *Kitchen* place, a tag, or a
    category enough? Which kinds: cookbooks, dictionaries, encyclopedias, field guides, manuals; art
-   and design books?
-4. **To read without a copy.** A planned read with no edition until you have one: fine?
+   and design books? *Michel: "mark".* Which kinds: the ones proposed above, confirmed book by
+   book when the marks are proposed.
+4. **To read without a copy.** A planned read with no edition until you have one: fine? *Michel: "fine".*
 5. **Order.** The cases you named first (small, visible, stage 4), or the move to reads first
-   (stages 1 to 3, nothing visible)?
+   (stages 1 to 3, nothing visible)? *Michel: "cases first".*
