@@ -186,10 +186,11 @@ test('comics are kept out of every discovery', () => {
 
 test('the reads of a shelf, through readsOf', () => {
   const book = (id, author, dates) => ({ id, title: id, author, categories: ['fantasy'], editions: [{ id: 'e1', format: 'ebook', pages: 300, language: 'en' }], reviews: dates.map((date, i) => ({ id: `r${i}`, ed: 'e1', date, rating: 7 })) });
-  const shelf = [book('Hogfather', 'Terry Pratchett', ['1990-01-02']), book('Snuff', 'Terry Pratchett', ['2001-01-02', '2004-02-02', '2008-03-03', '2011-04-04'])];
+  const shelf = [book('Hogfather', 'Terry Pratchett', ['1990-01-02']), book('Snuff', 'Terry Pratchett', ['2001-01-02', '2011-04-04']),
+    ...['Mort', 'Eric', 'Jingo'].map((title, i) => book(title, 'Terry Pratchett', [`${2002 + i}-02-02`]))];
   for (let y = 1990; y <= 2011; y++) for (let i = 0; i < 5; i++) shelf.push(book(`f${y}-${i}`, `Filler ${y}-${i}`, [`${y}-0${1 + i}-15`]));
   const f = L.findingsOf(readsOf(shelf)).find((x) => x.kind === 'companion');
-  assert.deepEqual([f.writer, f.first, f.last, f.count], ['Terry Pratchett', 1990, 2011, 5]);
+  assert.deepEqual([f.writer, f.first, f.last, f.count], ['Terry Pratchett', 1990, 2011, 5], 'five books, one of them read twice');
 });
 
 test('describe: every finding has words in Dutch and English, with nothing left undefined', () => {
@@ -204,4 +205,41 @@ test('describe: every finding has words in Dutch and English, with nothing left 
     assert.ok(d.kicker && d.text, `${f.kind} ${lang}`);
     assert.doesNotMatch(`${d.kicker} ${d.big} ${d.text}`, /undefined|NaN/, `${f.kind} ${lang}`);
   }
+});
+
+test('writerLine: the stretch of a writer\'s books, a gap only from the year the log is kept, the companion', () => {
+  const king = [1989, 2011, 2012, 2023, 2026].map((year) => read({ writer: 'King', year }));
+  const other = [2000, 2026].map((year) => read({ writer: 'Other', year }));
+  const reads = [...king, ...other, ...plain(2011, 2026, 3)];
+  const f = L.writerLine(reads, (w) => w === 'King', { kept: 2011 });
+  assert.equal(f.first, 1989); assert.equal(f.last, 2026); assert.equal(f.count, 5); assert.equal(f.years, 5);
+  assert.deepEqual(f.again, { before: 2012, after: 2023, gap: 11 }, '1989 to 2011 is before the log is kept');
+  assert.equal(f.companion, true);
+  assert.equal(L.writerLine(reads, (w) => w === 'Other', { kept: 2011 }).companion, false);
+  assert.match(L.describe(f, 'nl').text, /^5 boeken in 5 verschillende jaren, van 1989 tot 2026\. Tussen 2012 en 2023: 11 jaar niets\.$/);
+  assert.deepEqual(f.timeline.marks, [2012, 2023]);
+});
+
+test('writerLine says nothing of a writer read over a few years, of one book, or of comics', () => {
+  assert.equal(L.writerLine([2018, 2020, 2024].map((year) => read({ writer: 'A', year })), (w) => w === 'A'), null);
+  assert.equal(L.writerLine([read({ writer: 'A', year: 1990 })], (w) => w === 'A'), null);
+  assert.equal(L.writerLine([1990, 2020].map((year) => read({ writer: 'A', year, comic: true })), (w) => w === 'A'), null);
+});
+
+test('bookLine: how far apart, and whether the rating held', () => {
+  const twice = (a, b) => L.describe(L.bookLine([read({ book: 'x', year: 2003, rating: a }), read({ book: 'x', year: 2019, rating: b }), read({ year: 2010 })], 'x'), 'nl').text;
+  assert.equal(twice(8, 8), 'Twee keer gelezen, 16 jaar uit elkaar, beide keren ★ 8.');
+  assert.equal(twice(6, 9), 'Twee keer gelezen, 16 jaar uit elkaar, van ★ 6 naar ★ 9.');
+  assert.equal(twice(null, 9), 'Twee keer gelezen, 16 jaar uit elkaar.');
+  const thrice = L.bookLine([2003, 2011, 2019].map((year) => read({ book: 'y', year, rating: 8 })), 'y');
+  assert.equal(L.describe(thrice, 'en').text, 'Read three times, from 2003 to 2019, ★ 8 each time.');
+  assert.equal(L.bookLine([read({ book: 'z', year: 2003 })], 'z'), null, 'read once');
+  assert.equal(L.bookLine([2003, 2019].map((year) => read({ book: 'c', year, comic: true })), 'c'), null, 'a comic');
+});
+
+test('a writer\'s books are counted once, however often read', () => {
+  const reads = [read({ writer: 'A', book: 'h', year: 1990 }), read({ writer: 'A', book: 'h', year: 2008 }), read({ writer: 'A', book: 'i', year: 2008 })];
+  assert.equal(L.writerLine(reads, (w) => w === 'A').count, 2);
+  const once = [1990, 1995, 2000, 2005, 2010].map((year) => read({ writer: 'B', book: 'one', year }));
+  assert.equal(L.findingsOf([...once, ...plain(1990, 2010, 5)]).find((f) => f.kind === 'companion'), undefined, 'one book read five times is no companion');
 });

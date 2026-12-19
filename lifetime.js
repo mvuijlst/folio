@@ -111,9 +111,10 @@ const RULES = {
   companion({ books }) {
     let best = null;
     for (const [writer, rs] of group(books, (r) => r.writers)) {
-      if (rs.length < 5) continue;
+      const count = new Set(rs.map((r) => r.book)).size;   // books, a reread once
+      if (count < 5) continue;
       const ys = yearsOf(rs), stretch = ys.at(-1) - ys[0];
-      if (stretch >= 15 && (!best || stretch > best.stretch || (stretch === best.stretch && rs.length > best.count))) best = { writer, first: ys[0], last: ys.at(-1), stretch, count: rs.length, years: ys.length };
+      if (stretch >= 15 && (!best || stretch > best.stretch || (stretch === best.stretch && count > best.count))) best = { writer, first: ys[0], last: ys.at(-1), stretch, count, years: ys.length };
     }
     if (!best) return null;
     return { kind: 'companion', score: clamp(0.35 + best.stretch / 80 + best.count / 150), ...best,
@@ -361,10 +362,62 @@ const name = (c, labels) => (labels && labels[c]) || c;
  * A discovery's words: { kicker, big, text }. `labels`: how categories and tags are called in
  * the language shown (the app's own names); the stored name otherwise.
  */
+/* ───────────────────────── On a writer's and a book's page ───────────────────────── */
+
+/**
+ * The line on a writer's page, from all the reads of the shelf (comics and books given up out):
+ * the stretch of years their books were read over, ten years at least, or a gap of ten years or
+ * more in the years the log is kept (`kept`, as for Found again); and whether they are the
+ * shelf's longest companion. `isWriter(name)` says which of a read's writers is this one.
+ * → { kind: 'writerLine', first, last, count (books, a reread once), years, again: { before, after, gap } | null, companion, timeline } | null
+ */
+export function writerLine(reads, isWriter, { kept = -Infinity } = {}) {
+  const books = (reads || []).filter((r) => !r.dnf && !r.comic);
+  const rs = books.filter((r) => r.writers.some(isWriter));
+  if (rs.length < 2) return null;
+  const ys = yearsOf(rs), first = ys[0], last = ys.at(-1);
+  const gap = widest(ys, kept);
+  const again = gap && gap.gap >= 10 ? gap : null;
+  if (last - first < 10 && !again) return null;
+  const best = RULES.companion({ books });
+  return { kind: 'writerLine', first, last, count: new Set(rs.map((r) => r.book)).size, years: ys.length, again, companion: !!best && isWriter(best.writer),
+    timeline: timelineOf(rs, [{ name: '', of: () => true }], last, again ? [again.before, again.after] : [first, last]) };
+}
+
+/**
+ * The line on a book's page: read more than once (comics and reads given up out), how far
+ * apart, and whether its rating held. → { kind: 'bookLine', times, first, last, ratings } | null
+ */
+export function bookLine(reads, id) {
+  const rs = (reads || []).filter((r) => r.book === id && !r.dnf && !r.comic);
+  if (rs.length < 2) return null;
+  return { kind: 'bookLine', times: rs.length, first: rs[0].year, last: rs.at(-1).year, ratings: rs.map((r) => r.rating ?? null) };
+}
+
 export function describe(f, lang = 'nl', labels = null) {
   const nl = lang === 'nl';
   const S = (a, b) => (nl ? a : b);
   switch (f.kind) {
+    case 'writerLine': {
+      const said = S(`${f.count} boeken in ${f.years} verschillende jaren, van ${f.first} tot ${f.last}.`, `${f.count} books in ${f.years} different years, from ${f.first} to ${f.last}.`);
+      const again = f.again && S(` Tussen ${f.again.before} en ${f.again.after}: ${f.again.gap} jaar niets.`, ` Between ${f.again.before} and ${f.again.after}: nothing for ${f.again.gap} years.`);
+      return { kicker: f.companion ? S('Je trouwste schrijver', 'Your longest companion') : f.again ? S('Teruggevonden', 'Found again') : S('Door de jaren', 'Over the years'),
+        big: `${f.first}–${f.last}`, text: said + (again || '') };
+    }
+    case 'bookLine': {
+      const times = f.times === 2 ? S('Twee keer', 'twice') : f.times === 3 ? S('Drie keer', 'three times') : S(`${f.times} keer`, `${f.times} times`);
+      const gap = f.last - f.first;
+      const when = gap === 0 ? S(`in ${f.first}`, `in ${f.first}`)
+        : f.times === 2 ? S(`${gap} jaar uit elkaar`, `${gap} year${gap === 1 ? '' : 's'} apart`)
+        : S(`van ${f.first} tot ${f.last}`, `from ${f.first} to ${f.last}`);
+      const rated = f.ratings.filter((r) => r != null);
+      const star = (r) => `★ ${r}`;
+      const rating = rated.length < 2 ? ''
+        : rated.length === f.ratings.length && rated.every((r) => r === rated[0]) ? S(f.times === 2 ? `, beide keren ${star(rated[0])}` : `, telkens ${star(rated[0])}`, f.times === 2 ? `, ${star(rated[0])} both times` : `, ${star(rated[0])} each time`)
+        : rated.length === 2 || rated.length < f.ratings.length ? (rated[0] === rated.at(-1) ? S(`, ${star(rated[0])} als eerst`, `, ${star(rated[0])} as at first`) : S(`, van ${star(rated[0])} naar ${star(rated.at(-1))}`, `, from ${star(rated[0])} to ${star(rated.at(-1))}`))
+        : `: ${rated.map(star).join(', ')}`;
+      return { kicker: S('Herlezen', 'Read again'), big: S(times, times[0].toUpperCase() + times.slice(1)), text: S(`${times} gelezen, ${when}${rating}.`, `Read ${times}, ${when}${rating}.`) };
+    }
     case 'companion': return { kicker: S('Je trouwste schrijver', 'Your longest companion'), big: `${f.first}–${f.last}`,
       text: S(`${f.writer}: ${f.count} boeken in ${f.years} verschillende jaren.`, `${f.writer}: ${f.count} books in ${f.years} different years.`) };
     case 'foundAgain': {

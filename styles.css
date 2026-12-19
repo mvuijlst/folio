@@ -580,6 +580,12 @@ button.col:hover .col-bar { opacity: .75; }
 .discovery-links { margin-top: 10px; font-size: .86rem; color: var(--faint); }
 .discovery-links a, .discovery-links .link-btn { color: var(--text); }
 .scatter.life { margin-top: 14px; max-width: 520px; }
+/* The line on a writer's page (and a book's): one sentence and its years */
+.series-head .life-note { margin-top: 10px; max-width: 520px; }
+.series-head .life-note p { margin-top: 0; }
+.life-kicker { text-transform: uppercase; letter-spacing: .08em; font-size: .72rem; color: var(--faint); margin-right: 4px; }
+.life-note .scatter.life { margin-top: 6px; }
+.sheet-note.life-book { margin: 2px 0 10px; }
 .life .row-name { fill: var(--muted); font-size: 11.5px; }
 .life .life-line { stroke: var(--border); stroke-width: 2; }
 .life .life-dot { fill: var(--series-1); fill-opacity: .85; }
