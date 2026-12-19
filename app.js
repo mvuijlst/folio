@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.11.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.12.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -2637,10 +2637,13 @@ function surnameFirst(name) {
 const sortKey = (s) => fold(s).replace(/^[^\p{L}\p{N}]+/u, '')
   .replace(/^(?:(?:the|a|an|de|het|een|t|le|la|les|der|die|das|ein|eine|un|une|el|los|las|il|lo|gli)\s+|l['’]\s*)(?=[\p{L}\p{N}])/u, '');
 const titleKey = (b) => sortKey(b.title);
-/** The day a book was last read ('' if it wasn't, or it isn't said when). */
-const lastRead = (b) => (b.reviews || []).reduce((latest, r) => (r.date && r.date > latest ? r.date : latest), '');
+/** The day a book was last read ('' if it wasn't, or it isn't said when): of its reads (works.js readsView). */
+const lastRead = (b) => W.readsOfBook(b).reduce((latest, r) => (r.date && r.date > latest ? r.date : latest), '');
 /** The years a book was read in. */
-const readYears = (b) => [...new Set((b.reviews || []).map((r) => String(r.date || '').slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))];
+const readYears = (b) => [...new Set(W.readsOfBook(b).map((r) => String(r.date || '').slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))];
+/** A book's reads with a date, oldest first, as the exports give them: {date, rating, text, dnf, ed}. */
+const datedReads = (book) => W.readsOfBook(book).filter((r) => r.date).sort((a, b) => (a.date < b.date ? -1 : 1))
+  .map((r) => ({ id: r.id, date: r.date, rating: r.review?.rating ?? null, text: r.review?.text, dnf: r.state === 'abandoned', ed: r.ed }));
 /** The span of years a Year read filter holds ("2009-2015", or "2015" for one), as [from, to]; null when there is none. */
 function yearRange(values) {
   const years = (values || []).flatMap((v) => String(v).match(/\d{4}/g) || []).map(Number);
@@ -2796,7 +2799,7 @@ function facetsOf() {
     { value: 'nopages', name: t('No page count'), notName: t('With a page count'), ...ofCopy((b, e) => ['paper', 'ebook'].includes(formatIn(b, e)) && !e.pages && !e.publication) },
     { value: 'notfound', name: t('Not found by the catalogues'), notName: t('Found by the catalogues'), test: (b) => !!(b.unresolved || b.pending) },
     host && { value: 'unpublished', name: t('Not published to {host}', { host }), notName: t('Published without trouble'), test: (b) => !!b.boekenError },
-    { value: 'begun', name: t('Review begun'), notName: t('No review begun'), test: (b) => (b.reviews || []).some((r) => r.begun) },
+    { value: 'begun', name: t('Review begun'), notName: t('No review begun'), test: (b) => W.readsOfBook(b).some((r) => r.review?.draft) },
     { value: 'reference', name: t('Reference work'), notName: t('Not a reference work'), test: (b) => b.reference === true },
     { value: 'maybereference', name: t('Maybe a reference work'), notName: t('Not maybe a reference work'), test: maybeReference },
   ].filter(Boolean) });
@@ -3881,22 +3884,22 @@ function toggleFilter(key, value) {
   refine({ filters: { ...view.filters, [key]: chosen.includes(value) ? chosen.filter((x) => x !== value) : [...chosen, value] } });
 }
 
-/** The dated reads of `rows` that count with the filters on, oldest first. → [{book, review, flat}] */
+/** The dated reads of `rows` that count with the filters on, oldest first (works.js readsView). → [{book, read, flat}] */
 function readsIn(rows, facets) {
   const test = copyTest(facets);
   const span = facets.some((facet) => facet.key === 'year') ? yearRange(view.filters.year) : null;
   const out = [];
   for (const book of rows) {
-    for (const review of book.reviews || []) {
-      if (!/^\d{4}/.test(review.date || '')) continue;
-      const year = Number(review.date.slice(0, 4));
+    for (const read of W.readsOfBook(book)) {
+      if (!/^\d{4}/.test(read.date || '')) continue;
+      const year = Number(read.date.slice(0, 4));
       if (span && (year < span[0] || year > span[1])) continue;
-      const edition = W.editionOf(book, review.ed) || W.mainEdition(book);
+      const edition = W.editionOf(book, read.ed) || W.mainEdition(book);
       if (test && edition && !test(book, edition)) continue;
-      out.push({ book, review, flat: look(book, edition) });
+      out.push({ book, read, flat: look(book, edition) });
     }
   }
-  return out.sort((a, b) => (a.review.date < b.review.date ? -1 : a.review.date > b.review.date ? 1 : 0));
+  return out.sort((a, b) => (a.read.date < b.read.date ? -1 : a.read.date > b.read.date ? 1 : 0));
 }
 
 /** Rows of bars: a name, a bar as long as its number, the number. `items`: [{key, label, value}]. */
@@ -3914,7 +3917,7 @@ function barList(items, { onPick, pressed } = {}) {
 
 /** The few numbers that say the most: books, reads, pages, hours, writers, the average rating. */
 function statFigures(rows, reads) {
-  const finished = reads.filter((x) => !x.review.dnf);
+  const finished = reads.filter((x) => x.read.state !== 'abandoned');
   let pages = 0, minutes = 0;
   for (const { flat } of finished) {
     if (formatOf(flat) === 'audiobook') minutes += minutesOf(flat.duration) || 0;
@@ -3941,7 +3944,7 @@ function yearChart(finished, facets) {
   const amount = (x) => (measure === 'pages' ? lengthOf(x.flat) || 0 : 1);
   const byYear = new Map();
   for (const x of finished) {
-    const year = Number(x.review.date.slice(0, 4));
+    const year = Number(x.read.date.slice(0, 4));
     const per = byYear.get(year) || byYear.set(year, {}).get(year);
     const format = formatOf(x.flat) || '';
     per[format] = (per[format] || 0) + amount(x);
@@ -4072,7 +4075,7 @@ function tickStep(span) {
 
 /** A dot per read: the year the edition came out, against the day it was read. */
 function ageChart(finished) {
-  const dots = finished.map((x) => ({ x, when: Number(x.review.date.slice(0, 4)) + ((Number(x.review.date.slice(5, 7)) || 7) - .5) / 12, year: Number(yearOf(x.flat.date)) }))
+  const dots = finished.map((x) => ({ x, when: Number(x.read.date.slice(0, 4)) + ((Number(x.read.date.slice(5, 7)) || 7) - .5) / 12, year: Number(yearOf(x.flat.date)) }))
     .filter((d) => d.year);
   if (dots.length < 3) return null;
   const width = Math.max(280, $('library').clientWidth || 640), height = 270;
@@ -4103,7 +4106,7 @@ function ageChart(finished) {
   for (let x = Math.ceil(x0 / xStep) * xStep; x <= x1; x += xStep) ticks.push(svg('text', { x: X(x), y: height - 6, 'text-anchor': 'middle' }, String(x)));
   const trail = [...new Set(dots.map((d) => d.x.book))];
   const when = (date) => (/^\d{4}-\d\d/.test(date) ? monthLabel(`${date.slice(0, 7)}-15`) : date.slice(0, 4));
-  const label = (d) => `${d.x.book.title} (${d.year}) · ${when(d.x.review.date)}`;
+  const label = (d) => `${d.x.book.title} (${d.year}) · ${when(d.x.read.date)}`;
   return h('section', { class: 'stat stat-wide' },
     h('h2', { text: t('Published, and read') }),
     h('p', { class: 'stat-note', text: t('A dot per read: the year the edition read came out, against when it was read.') }),
@@ -4261,7 +4264,7 @@ function translationChart(rows, faces, facets) {
 /** The statistics of the books `rows` (each shown as its edition in `faces`), with the filters `facets`. */
 function statsOf(rows, faces, facets) {
   const reads = readsIn(rows, facets);
-  const finished = reads.filter((x) => !x.review.dnf);
+  const finished = reads.filter((x) => x.read.state !== 'abandoned');
   const has = (key) => facets.some((facet) => facet.key === key);
   const pressed = (key) => (value) => (view.filters[key] || []).includes(value);
   const panel = (title, note, body) => h('section', { class: 'stat' }, h('h2', { text: title }), note && h('p', { class: 'stat-note', text: note }), body);
@@ -4346,7 +4349,7 @@ function statsPage(rows, faces, facets) {
 
 /** The dated reads of the books shown, as lifetime.js takes them, narrowed as the filters narrow single reads. */
 function lifeReadsOf(rows, within) {
-  const shown = within.keep ? rows.map((b) => ({ ...b, reviews: (b.reviews || []).filter((r) => within.keep(b, r)) })) : rows;
+  const shown = within.keep ? rows.map((b) => { const v = W.readsView(b); return { ...v, reads: v.reads.filter((r) => within.keep(b, r)) }; }) : rows;
   const reads = L.readsOf(shown);
   return within.span ? reads.filter((r) => r.year >= within.span[0] && r.year <= within.span[1]) : reads;
 }
@@ -7414,7 +7417,7 @@ function bookActions(book, again) {
 const REFERENCE_TAGS = new Set(['kookboek', 'woordenboek', 'encyclopedie', 'naslagwerk', 'natuurgids', 'game-guide', 'recepten', 'snelle-recepten']);
 const REFERENCE_CATEGORIES = new Set(['koken', 'taal', 'informatica']);
 const maybeReference = (b) => b.reference == null && ((b.tags || []).some((tag) => REFERENCE_TAGS.has(tag))
-  || ((b.categories || []).some((c) => REFERENCE_CATEGORIES.has(c)) && !(b.reviews || []).some((r) => r.date) && !lists.some((l) => l.group === READING && shelves(b)[l.id])));
+  || ((b.categories || []).some((c) => REFERENCE_CATEGORIES.has(c)) && !W.readsOfBook(b).some((r) => r.date) && !lists.some((l) => l.group === READING && shelves(b)[l.id])));
 
 /**
  * Read, I don't know when: a book read once but never logged goes on Read without a day, a read
@@ -7778,7 +7781,7 @@ function openBook(book, rows) {
   // The book as reads (3.0, works.js toReads): each time it was read or is being read, with its
   // dates, edition and review; the book's sentence on its own. The review of a read is edited as
   // the review it is kept as (book.reviews, by the read's id).
-  const asReads = W.toReads(book);
+  const asReads = W.readsView(book);   // shared: read, never changed here
   const reviewOf = (id) => (book.reviews || []).find((r) => r.id === id) || null;
   const sentenceReview = book.reviews?.find((r) => r.id === (asReads.synopsisRef?.id ?? asReads.reads.find((x) => x.sentence)?.id)) || null;
   const readText = (read) => {
@@ -8389,7 +8392,7 @@ function exportGoodreads(src = books, { reviews = true, picked = null } = {}) {
         read ? 1 : 0, haveOf({ ...ed, boeken: book.boeken }) !== 'gone' && (isPaper(book, ed) ? Object.keys(ed.lists || {}).length > 0 || ed.have === 'go' : !!formatOf({ ...ed, boeken: book.boeken })) ? 1 : 0,
       ];
     };
-    const reads = (book.reviews || []).filter((r) => r.date).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const reads = datedReads(book);
     const out = reads.map((r) => row(W.editionOf(book, r.ed) || W.mainEdition(book), r));
     // Not read yet, or being read (again): a row for where it stands.
     if (!reads.length || (shelf !== 'read' && shelf !== 'did-not-finish')) out.push(row(W.mainEdition(book), null));
@@ -8477,7 +8480,7 @@ function siteEntries(src, { reviews = true } = {}) {
         cover: markdownCover(b),
       };
     };
-    const reads = (book.reviews || []).filter((r) => r.date).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const reads = datedReads(book);
     for (const r of reads) out.push(entry(W.editionOf(book, r.ed) || W.mainEdition(book), r));
     if (!reads.length || (status !== 'read' && status !== 'abandoned')) out.push(entry(W.mainEdition(book), null));
   }
@@ -8510,7 +8513,7 @@ function siteBooks(src, { picked, reviews = true }) {
           main: e === main, cover: pageCover(f),
         };
       }),
-      reads: (book.reviews || []).filter((r) => r.date).map((r) => ({ date: r.date, rating: r.rating ?? null, dnf: !!r.dnf, html: html(r.text), edition: r.ed })),
+      reads: W.readsOfBook(book).filter((r) => r.date).map((r) => ({ date: r.date, rating: r.review?.rating ?? null, dnf: r.state === 'abandoned', html: html(r.review?.text), edition: r.ed })),
       note: html(sortedReviews(book).find((r) => !r.date && r.text?.trim())?.text),
     };
   });

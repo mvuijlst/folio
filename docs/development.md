@@ -128,7 +128,15 @@ The app keeps books in the old shape too; only sync carries reads (schema 4): `s
 turns each book sent into reads (`W.asReads`) and each book received back (`W.asKept`), and the
 server does the same the other way (`clean_change`, `Book.as_change`). The day a read started
 lives on its review (`started`), or, for a read finished without one, on its list entry
-(`lists.read.started`); the book page shows `W.toReads(book)`. Since 3.8.0 a review begun while
+(`lists.read.started`). Since 3.12.0 everything that looks at a book's history does it on reads:
+`W.readsView(book)` is `toReads` worked out once per version of the book (a WeakMap on the book
+object, with a signature of what it is made of: its reviews, lists, progress and `modified`), the
+book itself when it has reads already; `W.readsOfBook`, `W.listedReadOf` and `W.statusOf` read it.
+`shelves` takes the reading list from the read it speaks of; `lastRead`, `readYears`, *Review
+begun*, the reference proposals, the charts (`readsIn` gives `{book, read, flat}`), the year deck and
+Over the years (`wrapped.js readsOf`), the journal and calendar, the book page and the exports
+(`datedReads`, `siteBooks`) all read reads. Never change a view: it is shared, and what changes a
+read is `reading.js`. Since 3.8.0 a review begun while
 reading is the read going on even where the book's sentence, carrying the reading post, comes
 before it among the reviews (the sentence keeps that post on `synopsisRef`); a book stored the
 earlier way comes back the same (`from_reads` reads both) and takes the new shape when it is next

@@ -12,6 +12,15 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.12.0 · 2026-12-19
+
+Stage 2 of the plan for the app on reads ([app-on-reads-plan.md](plans/app-on-reads-plan.md)),
+nothing to see again: what looks at a book's history now reads its reads, the shape the server
+keeps, worked out once for each version of a book: the reading lists, *Year read* and the other
+filters on a read, the charts, Your year in books, Over the years, the journal and the calendar,
+the book's page and the exports. Checked on a copy of the whole shelf against 3.11.0: every list,
+count, chart, export and book page tried came out the same.
+
 ## 3.11.0 · 2026-12-19
 
 Stage 1 of the plan for the app on reads ([app-on-reads-plan.md](plans/app-on-reads-plan.md)),

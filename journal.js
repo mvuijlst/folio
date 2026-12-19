@@ -5,18 +5,18 @@
 // it started; a read with only the day it ended is a mark on that day, never a span made up for it.
 //
 // Both take the books the place shows (app.js: its filters and search) and their reads as works.js
-// toReads gives them, and the filters that are about one read rather than the book (`within`): Year
+// works.js readsView gives them, and the filters that are about one read rather than the book (`within`): Year
 // read and the filters of a copy, as the charts count reads (outside review of 3.7.0, 2.3). A book
 // read in 2020 and in 2026 shows under Year read 2020 only what happened in 2020. Nothing here draws;
 // app.js does (statsPage).
-import { toReads, localDay } from './works.js';
+import { readsView, localDay } from './works.js';
 
 export const KINDS = ['started', 'finished', 'abandoned'];
 const FULL = /^\d{4}-\d{2}-\d{2}$/;
 const PARTIAL = /^\d{4}(-\d{2})?(-\d{2})?$/;
 
-/** The reads of `book` as toReads has them, with the book; with `keep(book, read)`, those it keeps. */
-const readsOf = (book, keep) => (toReads(book).reads || []).filter((read) => !keep || keep(book, read)).map((read) => ({ book, read }));
+/** The reads of `book` (works.js readsView), with the book; with `keep(book, read)`, those it keeps. */
+const readsOf = (book, keep) => (readsView(book).reads || []).filter((read) => !keep || keep(book, read)).map((read) => ({ book, read }));
 
 /**
  * What a filter says of reads: `span` [from, to] (years: Year read), `keep(book, read)` (the filters

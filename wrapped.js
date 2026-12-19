@@ -16,7 +16,7 @@
  * Each rule looks at all the reads, not only the year's: a year means more beside the others. A
  * rule gives nothing, or one card. A card is { kind, family, score, ...what its words need }.
  */
-import { editionOf, mainEdition } from './works.js';
+import { editionOf, mainEdition, readsOfBook } from './works.js';
 
 const DAY = 86400000;
 const dayOf = (date) => Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / DAY;
@@ -47,23 +47,25 @@ export function readsOf(books, { years: byYear = false } = {}) {
     const years = editions.filter((e) => e.format !== 'audiobook').map((e) => parseInt(String(e.date || ''), 10)).filter((y) => y > 1000);
     const published = years.length ? Math.min(...years) : null;
     const writers = String(book.author || '').split(',').map((s) => s.trim()).filter(Boolean);
-    for (const review of book.reviews || []) {
-      const yearOnly = byYear && /^\d{4}$/.test(review?.date || '');
-      if (!review || (!yearOnly && !/^\d{4}-\d\d-\d\d/.test(review.date || ''))) continue;
-      const e = editionOf(book, review.ed) || mainEdition(book) || {};
+    // Its reads (works.js readsView: as the server keeps them), each with its review, if any.
+    for (const read of readsOfBook(book)) {
+      const review = read.review || {};
+      const yearOnly = byYear && /^\d{4}$/.test(read.date || '');
+      if (!yearOnly && !/^\d{4}-\d\d-\d\d/.test(read.date || '')) continue;
+      const e = editionOf(book, read.ed) || mainEdition(book) || {};
       const format = e.format || (e.duration && !e.pages ? 'audiobook' : '');
       const issues = Number(e.issues) > 1 ? Number(e.issues) : 1;
       out.push({
-        book: book.id, key: `${book.id}|${review.id || review.date}`, title: book.title || '', writers,
+        book: book.id, key: `${book.id}|${read.id || read.date}`, title: book.title || '', writers,
         series: book.series || '', number: Number.isFinite(Number(book.seriesNumber)) && book.seriesNumber !== '' ? Number(book.seriesNumber) : null,
-        date: review.date.slice(0, 10), day: dayOf(yearOnly ? `${review.date}-01-01` : review.date), year: Number(review.date.slice(0, 4)),
+        date: read.date.slice(0, 10), day: dayOf(yearOnly ? `${read.date}-01-01` : read.date), year: Number(read.date.slice(0, 4)),
         ...(yearOnly && { yearOnly: true }),
         rating: review.rating != null && review.rating !== '' && Number.isFinite(Number(review.rating)) ? Number(review.rating) : null,
-        dnf: !!review.dnf, format, pages: format === 'audiobook' ? 0 : (Number(e.pages) || 0) * issues,
+        dnf: read.state === 'abandoned', format, pages: format === 'audiobook' ? 0 : (Number(e.pages) || 0) * issues,
         minutes: format === 'audiobook' ? minutesOf(e.duration) : 0,
         language: e.language || '', original: book.originalLanguage || '', published,
         tags: book.tags || [], categories: book.categories || [], comic: (book.categories || []).includes('comic'),
-        words: review.text != null ? String(review.text).split(/\s+/).filter(Boolean).length : Number(review.words) || 0,
+        words: review.text != null ? String(review.text).split(/\s+/).filter(Boolean).length : Number(read.more?.words) || 0,
         added: String(book.added || '').slice(0, 10),
         // Its cover, for the cards: the read edition's, else the book's (addresses as stored; the app makes them whole).
         ...(({ cover = '', coverFull = '', thumb = '', coverRatio = null }) => ({ cover, large: coverFull, thumb, ratio: coverRatio }))(

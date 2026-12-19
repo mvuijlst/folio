@@ -225,10 +225,14 @@ export function shelves(work) {
     if (at && at < on[id].at) on[id].at = at;
     if (entry?.note) on[id].note = on[id].note ? `${on[id].note}; ${entry.note}` : entry.note;
   };
-  for (const [id, entry] of Object.entries(isObj(work.lists) ? work.lists : {})) add(id, entry);
+  // The reading list from the book's reads (the read it speaks of), the others as they are kept.
+  const view = readsView(work);
+  for (const [id, entry] of Object.entries(isObj(view.lists) ? view.lists : {})) add(id, entry);
+  const listed = (view.reads || []).find((r) => isObj(r.listed));
+  if (listed) add(LIST_OF_READ[listed.state] || 'read', listed.listed);
   for (const e of work.editions || []) for (const [id, entry] of Object.entries(isObj(e.lists) ? e.lists : {})) add(id, entry);
-  if (!on.read && isOpen(work.lists)) {
-    const read = byDate(work.reviews || []).filter((r) => !r.dnf).pop();
+  if (!on.read && (['planned', 'reading'].includes(listed?.state) || isOpen(view.lists))) {
+    const read = byDate(view.reads || []).filter((r) => r.state !== 'abandoned').pop();
     if (read) on.read = { at: `${read.date}T12:00:00.000Z`, again: true };
   }
   return on;
@@ -834,3 +838,36 @@ export function fromReads(book) {
 export const asReads = (book) => (isObj(book) && !('reads' in book) ? toReads(book) : book);
 /** A book with reads as the app keeps it: reviews and reading lists. One without reads is left as it is. */
 export const asKept = (book) => (isObj(book) && 'reads' in book ? fromReads(book) : book);
+
+/*
+ * A book as reads, for everything that looks at its history (stage 2 of docs/plans/app-on-reads-plan.md):
+ * the reading lists, Year read and the filters, the charts, the year deck, Over the years, the journal,
+ * the calendar, the book's page, the exports. The app still keeps a book as reviews and reading lists,
+ * so this is toReads, worked out once per version of the book: the same object again while nothing it
+ * is made of has changed. A book that has reads already is its own view. Never changed by those who
+ * read it (it is shared); what changes a read is reading.js.
+ */
+const views = new WeakMap();
+const versionOf = (book) => {
+  const lists = isObj(book.lists) ? book.lists : {};
+  const reviews = Array.isArray(book.reviews) ? book.reviews : [];
+  return [book.modified, book.main, book.synopsis, ...PROGRESS.map((k) => book[k]),
+    Object.entries(lists).map(([id, e]) => `${id}:${e?.at}:${e?.started}`).join(),
+    reviews.map((r) => (isObj(r) ? [r.id, r.ed, r.date, r.rating, r.dnf, r.begun, r.started, r.local, r.boeken, r.url, r.sum, String(r.text ?? '').length, r.text == null].join('~') : '')).join('|')].join('¦');
+};
+export function readsView(book) {
+  if (!isObj(book) || 'reads' in book) return book;
+  const version = versionOf(book);
+  const cached = views.get(book);
+  if (cached && cached.version === version) return cached.view;
+  const view = toReads(book);
+  views.set(book, { version, view });
+  return view;
+}
+/** The reads of a book (as kept or as reads). */
+export const readsOfBook = (book) => readsView(book)?.reads || [];
+/** The read the book's reading list speaks of, if any. */
+export const listedReadOf = (book) => readsOfBook(book).find((r) => isObj(r.listed)) || null;
+const LIST_OF_READ = { planned: 'to-read', reading: 'reading', finished: 'read', abandoned: 'abandoned' };
+/** The reading list a book is on ('to-read', 'reading', 'read', 'abandoned'), or null: from its reads. */
+export const statusOf = (book) => { const read = listedReadOf(book); return read ? LIST_OF_READ[read.state] || null : null; };
