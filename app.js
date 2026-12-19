@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.10.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.9.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -3819,8 +3819,7 @@ function renderLibrary() {
     const read = inScope.filter((b) => shelves(b).read).length;
     $('library').append(h('div', { class: 'series-head' },
       h('h2', { text: view.author }),
-      h('p', { text: inScope.length ? `${plural(inScope.length, 'book')} · ${t('{n} read', { n: read })}` : t('No books by this author.') }),
-      !VISITING && writerLife(view.author)));
+      h('p', { text: inScope.length ? `${plural(inScope.length, 'book')} · ${t('{n} read', { n: read })}` : t('No books by this author.') })));
   }
   if (!view.series && !view.author && current && !isScope(current)) {
     // A list that is a filter elsewhere, opened by its address: say where you are.
@@ -4350,32 +4349,11 @@ function lifeReadsOf(rows, within) {
   return within.span ? reads.filter((r) => r.year >= within.span[0] && r.year <= within.span[1]) : reads;
 }
 
-// The whole shelf's reads, and the year the log is kept from, whatever the filters show (lifetime.js keptFrom).
-let keptCache = { of: null, size: -1, reads: [], year: null };
-function shelfLife() {
-  if (keptCache.of !== books || keptCache.size !== books.length) {
-    const reads = L.readsOf(books);
-    keptCache = { of: books, size: books.length, reads, year: L.keptFrom(reads) };
-  }
-  return keptCache;
-}
-const keptYear = () => shelfLife().year;
-
-/** On a writer's page: the years their books were read over, and a gap of ten years, with its timeline (lifetime.js writerLine). */
-function writerLife(name) {
-  const writer = fold(name);
-  const found = L.writerLine(shelfLife().reads, (w) => fold(w) === writer, { kept: keptYear() });
-  if (!found) return null;
-  const words = L.describe(found, lang);
-  return h('div', { class: 'life-note' },
-    h('p', null, h('span', { class: 'life-kicker', text: words.kicker }), ' ', words.text),
-    timelineSvg(found.timeline, () => found.timeline.marks));
-}
-
-/** On a book's page: read more than once, how far apart, whether the rating held (lifetime.js bookLine). */
-function bookLife(book) {
-  const found = L.bookLine(L.readsOf([book]), book.id);
-  return found && h('p', { class: 'sheet-note life-book', text: L.describe(found, lang).text });
+// The year the log is kept from is the whole shelf's, whatever the filters show (lifetime.js keptFrom).
+let keptCache = { of: null, size: -1, year: null };
+function keptYear() {
+  if (keptCache.of !== books || keptCache.size !== books.length) keptCache = { of: books, size: books.length, year: L.keptFrom(L.readsOf(books)) };
+  return keptCache.year;
 }
 
 function yearsPage(reads) {
@@ -4441,8 +4419,7 @@ function yearsPage(reads) {
 const PICTURE_W = 360;
 /** Years across, a row per name: a faint line from the first read to the last, a dot for each year with a read (larger for more), the years the sentence names (`litOf(row)`) in the accent, and a row's stretch (`spans`) as a band. */
 function timelineSvg({ from, to, rows }, litOf = () => [], spans = []) {
-  const named = rows.some((r) => r.name);   // a single row without a name (a writer's page) is drawn lower
-  const W = PICTURE_W, ROW = named ? 30 : 18, top = 4, left = 4, right = 8, axis = 18;
+  const W = PICTURE_W, ROW = 30, top = 4, left = 4, right = 8, axis = 18;
   const x = (y) => left + (to === from ? 0 : ((y - from) / (to - from)) * (W - left - right));
   const height = top + rows.length * ROW + axis;
   const decades = [];
@@ -4455,10 +4432,10 @@ function timelineSvg({ from, to, rows }, litOf = () => [], spans = []) {
     out.push(svg('text', { x: x(d), y: height - 4, 'text-anchor': d === from ? 'start' : d === to ? 'end' : 'middle' }, String(d)));
   }
   rows.forEach((row, i) => {
-    const y = top + i * ROW + (named ? 22 : 10);
+    const y = top + i * ROW + 22;
     const years = row.years || [];
     const span = spans[i];
-    if (row.name) out.push(svg('text', { class: 'row-name', x: left, y: y - 10 }, row.name));
+    out.push(svg('text', { class: 'row-name', x: left, y: y - 10 }, row.name));
     if (years.length) out.push(svg('line', { class: 'life-line', x1: x(years[0][0]), x2: x(years.at(-1)[0]), y1: y, y2: y }));
     if (span) out.push(svg('rect', { class: 'life-span', x: x(span.from) - 4, y: y - 6, width: Math.max(8, x(span.to) - x(span.from) + 8), height: 12, rx: 6 }));
     for (const [year, n] of years) {
@@ -7836,7 +7813,6 @@ function openBook(book, rows) {
       h('div', { class: 'section-head' },
         h('h3', { text: t('Reads') }),
         !VISITING && h('button', { class: 'link-btn', type: 'button', onclick: () => openReviewForm(book, reviewTarget(book), again) }, icon('plus'), t('Add review'))),
-      !VISITING && bookLife(book),
       synopsisEl,
       shownReads.length ? shownReads.map(readEl) : !synopsisEl && h('p', { class: 'sheet-note', text: t('No reads yet.') })),
     VISITING ? keepForMyself(book)

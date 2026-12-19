@@ -12,17 +12,11 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
-## 3.10.0 · 2026-12-19
+## 3.9.1 · 2026-12-19
 
-- **A writer's page says how long you have read them**, under their name: the years their books
-  were read over (ten at least), a gap of ten years or more since your log is kept, and *Your
-  longest companion* for the writer read over the longest stretch, with a line of their years.
-  Terry Pratchett: 35 books in 16 different years, from 1988 to 2026.
-- **A book read more than once says so** above its reads: how far apart, and whether its rating
-  held (*Read twice, 16 years apart, ★ 8 both times*). Comics are kept out of both, as in Over
-  the years.
 - Over the years counts a writer's books, not their reads: a book read twice is one book (Terry
-  Pratchett was 37, is 35), and a writer read over the years needs five books, not five reads.
+  Pratchett was 37, is 35), and the writer read over the longest stretch needs five books, not
+  five reads.
 
 ## 3.9.0 · 2026-12-19
 

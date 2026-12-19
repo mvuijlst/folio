@@ -292,11 +292,6 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   book. It follows the place and its filters, as the journal and the calendar do. It is about
   dated reads only, and a gap between two reads counts only from the year your log is kept: a
   writer missing from a thin early log was most likely read, just not logged.
-- **On a writer's page**, under their name, a line says how long you have read them, when their
-  books span ten years or more or came back after ten years: how many books in how many years,
-  the gap, *Your longest companion* for the one read over the longest stretch, and their years as
-  dots. **A book read more than once** says above its reads how far apart and whether the rating
-  held. Neither counts comics or reads given up.
 - **Your year in books.** Statistics narrowed to one year (the *Year read* filter on a single year)
   begin with **Your 2025** (*Jouw 2025*): that year as a deck of cards, full screen, of your whole
   shelf whatever the place. It opens on the year (books, comics apart, pages, hours, the writer

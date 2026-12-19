@@ -12,8 +12,9 @@ didn't log them; count gaps after 2011 only"); no months ("Leave months out"); h
 since that was the news ("Nothing really new to me, except perhaps how I rate"). All ten speak on
 his whole log. Release 2 (the page, *Door de jaren* in Statistics) built on his "Start release 2"
 as 3.9.0 on the same branch, checked on a local copy of his shelf in Dutch, desktop and 390 px; live since 2026-12-19.
-Release 3 (the line on writer and book pages) built as 3.10.0 on his "Start release 3". King's
-line is now the span, not the gap: 1989 to 2011 lies before the log is kept.
+Release 3 (the line on writer and book pages) was built and dropped the same day: both lines said
+what the page already shows (*"I could already see what the sentence says before my eyes"*). Only
+its fix to counting went out, as 3.9.1: a writer's books counted once, five books for a companion.
 This follows [year-visuals-plan.md](year-visuals-plan.md), whose
 *old friends* card is what the review points to.
 
