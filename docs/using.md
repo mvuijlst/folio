@@ -279,7 +279,8 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   the books read in it under the year, with their covers, days and how long they took, and holds
   back the bars of the other months; pointing at a book in the list lights its bar. Both count by
   the read, as the charts do: with *Year read* on 2020, a book read in 2020 and again in 2026 shows
-  only what happened in 2020, and the calendar only the years of the span.
+  only what happened in 2020, and the calendar only the years of the span (on a single year,
+  just that year, without a title or arrows).
 - **Your year in books.** Statistics narrowed to one year (the *Year read* filter on a single year)
   begin with **Your 2025** (*Jouw 2025*): that year as a deck of cards, full screen, of your whole
   shelf whatever the place. It opens on the year (books, comics apart, pages, hours, the writer

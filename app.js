@@ -20,7 +20,7 @@ import { merge3 } from './merge.js';
 import * as J from './journal.js';
 import * as R from './reading.js';
 
-const APP_VERSION = '3.8.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.8.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -4429,11 +4429,17 @@ function readingCalendar(rows, within = {}) {
       h('span', { class: 'journal-title', text: displayTitle(p.book) }),
       p.book.author && h('small', { text: authorsOf(p.book).join(', ') }),
       h('small', { class: 'cal-read-when', text: about(p) })))))));
-  return h('div', { class: 'calendar' },
-    h('div', { class: 'cal-year' },
+  // The year at the top, and the way to the others: only the years with reads, within Year read when
+  // it is set. One year only: no way to go; and none at all when Year read chose it, since the filter
+  // already says which (Michel, 3.8.1).
+  const head = years.length > 1
+    ? h('div', { class: 'cal-year' },
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Year before'), disabled: at === years.length - 1, onclick: go(years[at + 1]) }, icon('back')),
       h('h2', { text: String(year) }),
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Year after'), disabled: at === 0, onclick: go(years[at - 1]) }, icon('forward'))),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Year after'), disabled: at === 0, onclick: go(years[at - 1]) }, icon('forward')))
+    : !(within.span && within.span[0] === within.span[1]) && h('div', { class: 'cal-year' }, h('h2', { text: String(year) }));
+  return h('div', { class: 'calendar' },
+    head,
     h('p', { class: 'stat-note', text: facts }),
     plot,
     detail,

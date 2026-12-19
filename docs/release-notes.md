@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.8.1 · 2026-12-19
+
+- **The calendar under one Year read has no year to go to.** With *Year read* on a single year,
+  the calendar is that year without its title or arrows (the filter already says which); with a
+  span it goes only between the span's years that have reads, as 3.8.0 made it. A shelf with
+  reads in one year only shows that year without arrows.
+
 ## 3.8.0 · 2026-12-19
 
 From an outside review of 3.7.0: three things it found wrong with reads, and the calendar on a phone.
