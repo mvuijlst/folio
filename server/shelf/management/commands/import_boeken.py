@@ -18,7 +18,8 @@ book (docs/plans/work-edition-plan.md, 6.3), found in this order:
   4. otherwise a new edition, `ed-<slug>`.
 
 Reviews: every read in the booklog is a review of the book, with the day it was read, the
-rating and the text. Reviews written in the app are kept, and so is a booklog review that
+rating and the text. The merge works on the book's flat view; what it changes is written onto
+the reads as the app stored them (works.onto_reads). Reviews written in the app are kept, and so is a booklog review that
 was edited in the app (until it is published, the app's text would otherwise be lost).
 
 A booklog book that is already on the shelf (same ISBN, scanned earlier) is joined with it
@@ -226,7 +227,9 @@ class Command(BaseCommand):
                 # before this run, but sent after it, lose to the server's copy (Spread Me, 2.51.1).
                 # Written only if the app didn't save the book while this run was busy; then the
                 # next run brings the booklog in over that newer copy.
-                if row.store_unedited(data=data, title=data['title'][:300]):
+                # Onto the reads as the app stored them (works.onto_reads): what the booklog owns
+                # changes, the rest (a read's id, where its progress is kept) stays.
+                if row.store_unedited(stored=works.onto_reads(row.stored, row.data, data), title=data['title'][:300]):
                     counts['joined with a scanned book' if joined else 'updated'] += 1
                 else:
                     counts['saved in the app meanwhile'] += 1

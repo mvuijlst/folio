@@ -494,10 +494,11 @@ def to_reads(book):
     return out
 
 
-def from_reads(book, share=False):
+def from_reads(book, share=False, told=None):
     """A book with `reads` and `synopsis` → as kept now (works.js fromReads). With `share`, what the
     two have alike (the editions, the other lists…) is the same object in both, not a copy: for
-    models.Book, which reads a whole shelf at a time and stores what it is given anew."""
+    models.Book, which reads a whole shelf at a time and stores what it is given anew. `told`, a
+    dict, is told the id of the review that is the book's sentence (`sentence`), if there is one."""
     out = dict(book) if share else copy.deepcopy(book)
     if share and isinstance(out.get('lists'), dict):
         out['lists'] = dict(out['lists'])
@@ -549,6 +550,8 @@ def from_reads(book, share=False):
         reviews.insert(min(at, len(reviews)) if isinstance(at, int) and not isinstance(at, bool) else len(reviews), said_)
         sentence = said_
     mark_reads(reviews, sentence)
+    if told is not None and sentence is not None:
+        told['sentence'] = sentence.get('id')
     out.pop('reads', None)
     out.pop('synopsis', None)
     out.pop('synopsisRef', None)
@@ -602,3 +605,117 @@ def as_kept(data, share=False):
     """A stored book as every older part of Folio knows it: reviews and reading lists. Data without
     reads (from before stage 2) is left as it is."""
     return from_reads(data, share) if isinstance(data, dict) and 'reads' in data else data
+
+
+# ───────────────────────── The booklog on reads (stage 5 of docs/plans/app-on-reads-plan.md) ─────────────────────────
+
+ON_A_READ = READ_POST + ('local',)   # what publishing writes on a read (or on the book's sentence)
+NOT_READING = ('reviews', 'lists', 'reads', 'synopsis', 'synopsisRef', *PROGRESS)
+
+
+def booklog_view(stored):
+    """A stored book as publishing reads it: the flat view of it as kept (flat, from_reads), each
+    review saying what it is in the reads (`_kind`: 'note' for the book's sentence, 'draft' for
+    words begun on the read going on, else 'read'; `_state`: that read's state), so publishing
+    never has to guess between rows the kept shape makes look alike. → the view (a new dict)"""
+    said = {}
+    view = flat(from_reads(stored, told=said)) if isinstance(stored, dict) and 'reads' in stored else flat(copy.deepcopy(stored))
+    reads = {r.get('id'): r for r in (stored.get('reads') or []) if isinstance(r, dict)} if isinstance(stored, dict) else {}
+    for r in view.get('reviews') or []:
+        if not isinstance(r, dict):
+            continue
+        read = reads.get(r.get('id'))
+        if 'sentence' in said and r.get('id') == said['sentence'] and (read is None or read.get('sentence') or not read.get('review')):
+            r['_kind'] = 'note'
+        elif read is not None and (read.get('review') or {}).get('draft'):
+            r['_kind'] = 'draft'
+        else:
+            r['_kind'] = 'read'
+        if read is not None:
+            r['_state'] = read.get('state')
+    return view
+
+
+def _changed(a, b, key):
+    return a.get(key, _GONE) != b.get(key, _GONE)
+
+
+_GONE = object()
+
+
+def onto_reads(stored, before, after):
+    """What one of the booklog's jobs changed in a book as kept (`before` → `after`), written onto
+    the book as stored, read by read (by id), leaving the rest as the device stored it: no read
+    renamed, no progress moved (as converting the whole book back would). Publishing changes only
+    what the booklog has: the book's own keys (its post, its state, what it was asked), a read's
+    post (`boeken`, `url`, `sum`) or `local`, and a read taken away. Anything else, or a result
+    that wouldn't read back as `after`, is the whole book converted back, as before.
+    → the book to store (a new dict)"""
+    if not isinstance(stored, dict) or 'reads' not in stored or not isinstance(after, dict):
+        return as_reads(after)
+    out = copy.deepcopy(stored)
+    for key in set(before) | set(after):
+        if key in NOT_READING or not _changed(before, after, key):
+            continue
+        if key in after:
+            out[key] = copy.deepcopy(after[key])
+        else:
+            out.pop(key, None)
+    if _changed(before, after, 'lists') or any(_changed(before, after, k) for k in PROGRESS):
+        return as_reads(after)
+    said = {}
+    from_reads(stored, told=said)
+    sentence = said.get('sentence')
+    was = {r.get('id'): r for r in before.get('reviews') or [] if isinstance(r, dict)}
+    now = {r.get('id'): r for r in after.get('reviews') or [] if isinstance(r, dict)}
+    if set(now) - set(was) or len(was) != len([r for r in before.get('reviews') or [] if isinstance(r, dict)]):
+        return as_reads(after)   # a read added (publishing never does), or two with one id
+    reads = out['reads']
+    ref = out.get('synopsisRef') if isinstance(out.get('synopsisRef'), dict) else None
+
+    def where(rid):
+        """The read (or the sentence's reference) that review `rid` is, and whether it is the sentence."""
+        read = next((r for r in reads if isinstance(r, dict) and r.get('id') == rid), None)
+        if rid == sentence and (read is None or read.get('sentence') or not read.get('review')):
+            if read is not None and read.get('sentence'):
+                return read, True
+            if ref is None and out.get('synopsis'):
+                out['synopsisRef'] = {'id': rid, **({'ed': out['main']} if out.get('main') else {})}
+                return out['synopsisRef'], True
+            return ref, True
+        return read, False
+
+    for rid, old in was.items():
+        new = now.get(rid)
+        place, is_sentence = where(rid)
+        if place is None:
+            return as_reads(after)
+        if new is None:
+            # A read whose post went (and with it the read): gone. The sentence goes with its post, as kept.
+            if is_sentence:
+                out.pop('synopsis', None)
+                out.pop('synopsisRef', None)
+                if place.get('sentence'):
+                    place.pop('sentence')
+                    for k in READ_POST:
+                        place.pop(k, None)
+            else:
+                reads.remove(place)
+            continue
+        if any(_changed(old, new, k) for k in set(old) | set(new) if k not in ON_A_READ):
+            return as_reads(after)   # words, a day, an edition: not publishing's
+        for k in ON_A_READ:
+            if not _changed(old, new, k):
+                continue
+            if k == 'local' and is_sentence:
+                return as_reads(after)
+            if k in new:
+                place[k] = copy.deepcopy(new[k])
+            else:
+                place.pop(k, None)
+    if 'reviews' not in after and out.get('reviews') == []:
+        out.pop('reviews')   # the last read gone: as kept, no reviews at all
+    if from_reads(out) != after:
+        return as_reads(after)
+    return out
+

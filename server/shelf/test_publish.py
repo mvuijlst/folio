@@ -691,6 +691,9 @@ class AddToBooklogTests(BooklogCase):
 
     def setUp(self):
         super().setUp()
+        self.add_terms()
+
+    def add_terms(self):
         for kind, slug in (('categories', 'sf'), ('categories', 'fictie'), ('tags', 'desert')):
             page = self.repo / 'site' / 'content' / kind / slug / '_index.md'
             page.parent.mkdir(parents=True)
@@ -1145,3 +1148,72 @@ class ForBooklogTests(TestCase):
                             {'id': 'r4', 'date': '', 'rating': None, 'text': 'A sentence.'}]}
         self.assertEqual([r['id'] for r in publish.for_booklog(data)['reviews']], ['r2', 'r4'])
         self.assertEqual(publish.unpublished_reads(publish.for_booklog(data))[0]['id'], 'r2')
+
+
+class OnReadsTests(BooklogCase):
+    """Publishing on reads (stage 5 of docs/plans/app-on-reads-plan.md): what each read is, not
+    guessed from dates and lists, and what it writes goes onto the reads as the app stored them."""
+
+    def setUp(self):
+        super().setUp()
+        AddToBooklogTests.add_terms(self)
+
+    scan = AddToBooklogTests.scan
+
+    READING = {'library': {'at': '2026-11-01T10:00:00.000Z'}, 'reading': {'at': '2026-11-01T10:00:00.000Z', 'started': '2026-11-01'}}
+
+    def stored(self, key, edit):
+        """Change a book as stored (its reads), as 3.13's app sends it, long enough ago to be published."""
+        row = self.book(key)
+        stored = copy.deepcopy(row.stored)
+        edit(stored)
+        Book.objects.filter(pk=row.pk).update(stored=stored, modified=timezone.now() - timedelta(hours=1))
+
+    def test_words_begun_are_not_a_new_post_s_text(self):
+        # Added to the booklog while being read, with a review begun: the post has no text yet.
+        self.scan(lists=self.READING, reviews=[{'id': 'd1', 'date': '', 'rating': 8, 'text': 'Half way, my words begun.', 'begun': True}])
+        self.publish()
+        post = self.post('children-of-dune')
+        self.assertNotIn('Half way', post)
+        self.assertNotIn('rating', post)
+        self.assertIn('status: "reading"\n', post)
+
+    def test_with_words_begun_and_a_note_the_note_is_a_new_post_s_text(self):
+        # As for a book with no review begun (before 3.14.0 the words begun went out in its place).
+        self.scan(lists=self.READING, reviews=[{'id': 'd1', 'date': '', 'rating': 8, 'text': 'Half way, my words begun.', 'begun': True},
+                                               {'id': 's1', 'date': '', 'rating': None, 'text': 'The sentence.'}])
+        self.publish()
+        post = self.post('children-of-dune')
+        self.assertNotIn('Half way', post)
+        self.assertTrue(post.endswith('---\nThe sentence.\n'), post)
+
+    def test_words_begun_on_a_read_with_a_post_stay_in_the_app(self):
+        # A read going on whose post is its own (a reread begun, say) and words begun on it: the
+        # post keeps what it says until the read ends.
+        before = self.post('katabasis')
+        def begin(stored):
+            read = next(r for r in stored['reads'] if r.get('listed'))
+            read.update(boeken='katabasis', sum=boeken.review_sum({'date': '', 'rating': None, 'text': ''}),
+                        review={'text': 'Half way, my words begun.', 'rating': 8, 'draft': True})
+        self.stored('katabasis', begin)
+        self.publish()
+        self.assertEqual(self.post('katabasis'), before)
+
+    def test_what_publishing_writes_leaves_the_reads_as_stored(self):
+        # The app's own ids and where it keeps progress stay: only the read's post is written.
+        self.scan(lists=self.READING)
+        def own(stored):
+            read = stored['reads'][0]
+            read['id'] = 'k1'
+            read['progress'] = {'pagesRead': 40}
+        self.stored_by_uid('s1', own)
+        self.publish()
+        row = Book.objects.get(uid='s1')
+        self.assertEqual(row.stored['boeken'], 'children-of-dune')
+        self.assertEqual([(r['id'], r.get('progress')) for r in row.stored['reads']], [('k1', {'pagesRead': 40})])
+
+    def stored_by_uid(self, uid, edit):
+        row = Book.objects.get(uid=uid)
+        stored = copy.deepcopy(row.stored)
+        edit(stored)
+        Book.objects.filter(pk=row.pk).update(stored=stored, modified=timezone.now() - timedelta(hours=1))

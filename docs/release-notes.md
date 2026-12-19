@@ -12,6 +12,23 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.14.0 · 2026-12-20
+
+Stage 5 of the plan for the app on reads ([app-on-reads-plan.md](plans/app-on-reads-plan.md)):
+the booklog on reads. Publishing no longer guesses which words are your note and which a review
+you have begun: the server reads each book from its reads, where that is said. Words begun while
+reading are never published. Before, a book added to the booklog while you were reading it took
+them for its note and published them as the post's text, and words begun on a read that already
+had a post of its own could reach that post. What publishing and the nightly import change is
+written onto the reads as your devices stored them: a read's post and the book's booklog state,
+nothing renamed or moved.
+
+Checked on a copy of the whole shelf against a copy of the booklog: the import gives every book
+(4,117) the same as 3.13.0; 200 books edited on the copy (reviews changed, rereads added)
+published to two copies of the booklog, by 3.13.0 and by this, made the same 135 commits, byte
+for byte. No book on the shelf has words begun waiting, so nothing was published that shouldn't
+have been.
+
 ## 3.13.0 · 2026-12-19
 
 Stage 3 of the plan for the app on reads ([app-on-reads-plan.md](plans/app-on-reads-plan.md)):

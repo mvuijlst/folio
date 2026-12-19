@@ -141,8 +141,10 @@ gives the list of a read that ended to the latest read of that kind, as `toReads
 (`oneForTheList`: a review given a day on a book read once, not when, is that read, not a reread).
 Combining and splitting books still go through the kept shape and back (`W.combine`, `W.split`):
 they are rare, and the same rule as before. The server stores a book as the device sends it and
-gives it out as stored (see [server.md](server.md)); what still speaks the old shape on the server
-(publishing, the booklog import, Hardcover) reads `Book.data`. Words with no day and no rating
+gives it out as stored (see [server.md](server.md)). Publishing and the booklog import read a
+flat view made from the reads, each row saying what it is (`works.booklog_view`), and write onto
+the reads by id (`works.onto_reads`, 3.14.0; see [booklog.md](booklog.md)); the other server jobs
+(Hardcover, the fill commands) still read and write `Book.data`. Words with no day and no rating
 were, as kept, the book's sentence; since 3.13.0 they are a note only where the app writes them as
 one (`reading.js asNote`: into the note itself, or a new review on a book with no note, as before),
 and a read's review where written into a read (*Read, not when*'s pencil). `fromReads`/`from_reads`

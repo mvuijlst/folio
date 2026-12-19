@@ -98,7 +98,9 @@ venv/bin/python manage.py sync_boeken --user NAME             # fetch, publish, 
   keeps its link to the post, so the next import makes no second edition or read of it.
 - **Begun, or the sentence.** A review begun in the app while reading is marked `begun`, which
   the post doesn't hold; the import keeps the mark while the read is undated, so *Mark as read*
-  still finishes it as it is rather than opening the form as for the book's sentence.
+  still finishes it as it is rather than opening the form as for the book's sentence. Words
+  begun are never published (3.14.0): not as a new post's text (before, a book added to the
+  booklog while being read took them for its note), nor onto a post the read already has.
 - **When a read started** is the post's `started` (since 3.1; the day a read on *Reading*
   started is still the post's `date`). Until it is published the import keeps the app's (3.0.1),
   and the book stays pending: its state says what start days the posts hold (`starts`, tracks 5).
@@ -130,9 +132,15 @@ post of its own, and from then on it is a booklog book like the others.
 ## Books with editions, and what a "version" was
 
 Since Folio 2.0 a book on the shelf holds its editions (`editions`), and each read points at
-the edition it was of; publishing and importing read a book through `works.flat`, the old shape
-with the main edition's facts at the top and each read's edition beside it, so a post is still
-a read and a group of posts still a book. From 1.26 to 1.29 the audiobook of an e-book you
+the edition it was of; publishing and importing read a book through a flat view of it, the old
+shape with the main edition's facts at the top and each read's edition beside it, so a post is
+still a read and a group of posts still a book. Since 3.14.0 that view is made from the reads
+(`works.booklog_view`) and says what each row is there: the book's note, words begun on the read
+going on, a read and its state. What publishing and the import change goes onto the reads by id
+(`works.onto_reads`): a read's post (`boeken`, `url`, `sum`), `local`, a read whose post went,
+the book's own keys and editions; the rest stays as the app stored it (no read renamed, no
+progress moved). Where the booklog changed a book's status or a read's words, the import's
+result is converted back whole, as before. From 1.26 to 1.29 the audiobook of an e-book you
 had was a second book on the shelf, *another version* (`versionOf`), whose posts were taken out
 of the first book's group on import. That is gone: such a version is an edition of the book.
 

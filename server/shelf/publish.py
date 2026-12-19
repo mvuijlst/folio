@@ -44,9 +44,12 @@ the first read, and the others rereads of it (see reroot).
 The front-matter editing is boeggn's (apps/core/services/books.py), which wrote these posts
 before: changes are made line by line, never by re-serialising the YAML.
 
-A book on the shelf is a work with its editions (shelf/works.py). Everything here reads it in
-the old shape, `works.flat`: the main edition's facts at the top level, each review with the
-edition it was of. What publishing writes back goes into the book as it is stored.
+A book on the shelf is a work with its editions (shelf/works.py), and its reads. Everything here
+reads it as a flat view (`for_booklog`, works.booklog_view): the main edition's facts at the top
+level, each read as a review with the edition it was of, and with what it is in the reads (the
+book's note, words begun on the read going on, a read and its state), so nothing is guessed
+from dates and lists. What publishing changes (a read's post, the book's state) is written onto
+the reads by id (save_row, works.onto_reads): the rest stays as the app stored it.
 """
 import copy
 import re
@@ -228,9 +231,10 @@ YEAR_ONLY = re.compile(r'\d{4}')
 
 
 def for_booklog(data):
-    """A book as publishing sees it: the flat view (works.flat), without the reads that stay in
-    the app (`local`: taken off the booklog on purpose, so never published again)."""
-    flat = works.flat(data)
+    """A book (as stored, with its reads) as publishing sees it: the flat view (works.booklog_view),
+    without the reads that stay in the app (`local`: taken off the booklog on purpose, so never
+    published again)."""
+    flat = works.booklog_view(data)
     if isinstance(flat.get('reviews'), list):
         # Kept in Folio only: a read marked local, and a read that says only its year (remembered
         # by it, docs/plans/app-on-reads-plan.md): the booklog's posts are reads of a day.
@@ -242,7 +246,7 @@ def unpublished_reads(data):
     """The reviews with a reading date that aren't on the booklog yet, oldest first. While the book
     is still on Reading (or To read) the newest of them is the read in progress, a review begun
     before the book is finished: it stays in the app until the book is marked as read."""
-    reviews = [r for r in data.get('reviews') or [] if isinstance(r, dict)]
+    reviews = [r for r in data.get('reviews') or [] if isinstance(r, dict) and r.get('_kind') != 'draft']
     fresh = sorted((r for r in reviews if not r.get('boeken') and r.get('date')), key=lambda r: r['date'])
     if fresh and boeken.state_of(data).get('list') in ('to-read', 'reading'):
         fresh.pop()
@@ -525,10 +529,11 @@ def plan_book(repo, data, group, taken, now):
         plan.notes.append(f'new post {slug} (a reread)')
         kinds.append('reread')
 
-    # 1. Reviews that belong to a post and were edited.
+    # 1. Reviews that belong to a post and were edited. Words begun on the read going on stay in
+    #    the app until it ends, whatever post they find themselves on.
     for review in reviews:
         post = by_slug.get(review.get('boeken'))
-        if not post or not review.get('sum') or boeken.in_step(review):
+        if not post or not review.get('sum') or boeken.in_step(review) or review.get('_kind') == 'draft':
             continue
         set_text(post, review.get('text') or '')
         set_rating(post, review.get('rating'))
@@ -812,10 +817,12 @@ def plan_new(repo, data, posts, taken, now):
     state = boeken.state_of(data)
     shelf = state['list']
     today = now.astimezone(BRUSSELS).date().isoformat()
-    reviews = [r for r in data.get('reviews') or [] if isinstance(r, dict) and not r.get('boeken')]
+    reviews = [r for r in data.get('reviews') or [] if isinstance(r, dict) and not r.get('boeken') and r.get('_kind') != 'draft']
     dated = sorted((r for r in reviews if r.get('date')), key=lambda r: r['date'])
-    # A read book's post is its first read; a book not read yet can carry a note.
-    review = dated[0] if shelf in ('read', 'abandoned') and dated else next((r for r in reviews if not r.get('date')), None)
+    # A read book's post is its first read; a book not read yet can carry its note (never words
+    # begun on the read going on: those wait for it to end).
+    undated = [r for r in reviews if not r.get('date')]
+    review = dated[0] if shelf in ('read', 'abandoned') and dated else next((r for r in undated if r.get('_kind') == 'note'), None) or next(iter(undated), None)
     day = review['date'] if review and review.get('date') else today
 
     base = slugify(title) or 'boek'
@@ -1300,7 +1307,7 @@ def laid_over(base, published, mine):
         was, now = base.get(key, _NONE), published.get(key, _NONE)
         if was == now:
             continue
-        if key in ('reviews', 'editions') and isinstance(now, list) and isinstance(mine.get(key), list):
+        if key in ('reviews', 'reads', 'editions') and isinstance(now, list) and isinstance(mine.get(key), list):
             out[key] = _by_id(was if isinstance(was, list) else [], now, mine[key])
         elif key in ('dropReads', 'unpublish') and now is _NONE and isinstance(mine.get(key), list) and isinstance(was, list):
             # Done with what this run was asked; anything asked meanwhile still waits.
@@ -1317,7 +1324,7 @@ def laid_over(base, published, mine):
 
 
 def _by_id(base, published, mine):
-    """laid_over for a list of reviews or editions, item by item (by id)."""
+    """laid_over for a list of reads (or reviews) or editions, item by item (by id)."""
     keyed = lambda items: {x['id']: x for x in items if isinstance(x, dict) and x.get('id')}
     was, now = keyed(base), keyed(published)
     out, seen = [], set()
@@ -1341,7 +1348,8 @@ def forget_drop(row):
 
 
 def save_row(row, data):
-    """Store what publishing made of a book (`data`, from `row.data` as this run read it). The app
+    """Store what publishing made of a book (`data`, from `row.data` as this run read it), written
+    onto its reads by id (works.onto_reads), so what the app stored stays as it was. The app
     may have saved the book since (a review finished while the run was busy committing): then
     publishing's changes are laid over that newer copy, so nothing typed is lost; so are they over
     what another of the server's jobs stored since (the same `modified`, a later `changed`), which
@@ -1349,18 +1357,19 @@ def save_row(row, data):
     `modified` stays, as nobody edited the book.
     → True when the book had changed meanwhile (it waits for the next run)."""
     from .models import Book
-    base, moved = row.data, False
+    base, moved = row.stored, False
+    data = works.onto_reads(base, row.data, data)
     for _ in range(10):
         when = timezone.now()
-        if Book.kept(row.user_id).filter(pk=row.pk, modified=row.modified, changed=row.changed).update(data=data, changed=when):
-            row.data, row.changed = data, when
+        if Book.kept(row.user_id).filter(pk=row.pk, modified=row.modified, changed=row.changed).update(stored=data, changed=when):
+            row.stored, row.changed = data, when
             return moved
         fresh = Book.objects.filter(pk=row.pk).first()
         if fresh is None or fresh.deleted:
             return True
         moved = True
-        data = laid_over(base, data, fresh.data)
-        base, row.modified, row.changed = fresh.data, fresh.modified, fresh.changed
+        data = laid_over(base, data, works.as_reads(fresh.stored))
+        base, row.modified, row.changed = fresh.stored, fresh.modified, fresh.changed
     raise RuntimeError('the book kept changing while it was published')
 
 
@@ -1527,7 +1536,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
             counts['waiting'] += 1
             continue
         try:
-            plan, key = plan_new(repo, for_booklog(row.data), every, taken, now)
+            plan, key = plan_new(repo, for_booklog(row.stored), every, taken, now)
             twin = None if plan.writes else Book.kept(user).filter(stored__boeken=key).exclude(pk=row.pk).first()
             if twin:
                 # The booklog has this book and so does the shelf, as another book: adding it
@@ -1564,7 +1573,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
         if row.data.get('regroup'):
             continue   # not regrouped yet (it waits, or failed): its posts aren't its own yet
         group = groups.get(str(row.data.get('boeken')))
-        if not group or not is_pending(for_booklog(row.data)):
+        if not group or not is_pending(for_booklog(row.stored)):
             continue
         if row.modified > now - timedelta(seconds=delay):
             counts['waiting'] += 1
@@ -1572,7 +1581,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
         try:
             if row.data.get('unpublish'):
                 # Posts taken off the booklog in the app: they go, the reads stay (marked local).
-                plan = plan_reads_gone(repo, for_booklog(row.data), group, [p for g in groups.values() for p in g], key='unpublish')
+                plan = plan_reads_gone(repo, for_booklog(row.stored), group, [p for g in groups.values() for p in g], key='unpublish')
                 if plan.writes:
                     say(f'{plan.message}  [{", ".join(plan.notes)}]')
                     for path in plan.removals:
@@ -1586,11 +1595,11 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 if save_row(row, settle_unpublished(row.data, plan)):
                     continue   # changed in the app meanwhile: the rest waits for the next run
                 group = groups.get(str(row.data.get('boeken')))
-                if not group or not is_pending(for_booklog(row.data)):
+                if not group or not is_pending(for_booklog(row.stored)):
                     continue
             if row.data.get('dropReads'):
                 # Reads deleted in the app: their posts go first, then whatever else changed.
-                plan = plan_reads_gone(repo, for_booklog(row.data), group, [p for g in groups.values() for p in g])
+                plan = plan_reads_gone(repo, for_booklog(row.stored), group, [p for g in groups.values() for p in g])
                 if plan.writes:
                     say(f'{plan.message}  [{", ".join(plan.notes)}]')
                     for path in plan.removals:
@@ -1604,9 +1613,9 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 if save_row(row, settle_reads_gone(row.data, plan)):
                     continue
                 group = groups.get(str(row.data.get('boeken')))
-                if not group or not is_pending(for_booklog(row.data)):
+                if not group or not is_pending(for_booklog(row.stored)):
                     continue
-            plan = plan_book(repo, for_booklog(row.data), group, taken, now)
+            plan = plan_book(repo, for_booklog(row.stored), group, taken, now)
             if plan is None:
                 continue
             if plan.writes:
