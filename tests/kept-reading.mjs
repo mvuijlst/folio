@@ -31,7 +31,7 @@ export const draftOf = (book) => (book.lists?.reading ? (book.reviews || []).fin
  * is about, not what you wrote about this read (outside review of 3.7.0, 2.1).
  */
 export const undated = (book) => draftOf(book)
-  || (book.reviews || []).find((r) => !r.date && !r.dnf && !r.begun && r.rating == null && String(r.text ?? '').trim()) || null;
+  || (book.reviews || []).find((r) => !r.date && !r.dnf && !r.begun && !r.read && r.rating == null && String(r.text ?? '').trim()) || null;
 
 const makeId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
@@ -46,7 +46,8 @@ export function keepEnded(book, { id = makeId() } = {}) {
   const on = lists.abandoned ? 'abandoned' : lists.read ? 'read' : null;
   if (!on) return null;
   const reviews = book.reviews || [];
-  const stands = on === 'abandoned' ? reviews.some((r) => r.dnf) : reviews.some((r) => !r.dnf && (r.date || r.rating != null || r.begun));
+  // Words alone stand for a read where they are one (`read`, not the book's sentence: outside review of 3.14.0, 3.2).
+  const stands = on === 'abandoned' ? reviews.some((r) => r.dnf) : reviews.some((r) => !r.dnf && (r.date || r.rating != null || r.begun || r.read));
   if (stands) return null;
   const entry = lists[on];
   const started = typeof entry?.started === 'string' ? entry.started : '';
@@ -77,7 +78,9 @@ export function startedDay(book) {
  * Puts the book on reading list `id`, off the others of `group`. An entry it already has stays as it
  * is (its time, its start day); a read begun keeps the calendar day it began here.
  */
-export function moveTo(book, id, { at = new Date().toISOString(), group = STATUS } = {}) {
+export function moveTo(book, id, { at = new Date().toISOString(), group = STATUS, read = undefined } = {}) {
+  // A read that ended stays when another is planned or begins (outside review of 3.14.0, 3.2).
+  if (id === 'to-read' || id === 'reading') keepEnded(book, { id: read });
   const on = { ...(book.lists || {}) };
   for (const other of group) if (other !== id) delete on[other];
   on[id] ??= { at, ...(id === 'reading' && localDay(at) && { started: localDay(at) }) };
@@ -92,9 +95,8 @@ export function moveTo(book, id, { at = new Date().toISOString(), group = STATUS
  */
 export function startReading(book, { at, ed = null, group, id } = {}) {
   const meant = editionOf(book, ed) || mainEdition(book);
-  keepEnded(book, { id });
   for (const key of PROGRESS) delete book[key];
-  moveTo(book, 'reading', { at, group });
+  moveTo(book, 'reading', { at, group, read: id });   // keeps the read that ended
   if (meant && (book.editions || []).length > 1) book.main = meant.id;
   return book;
 }
@@ -173,7 +175,8 @@ export function finishReading(book, { review, day = localDay(), group, at } = {}
  */
 export function abandonReading(book, { day = localDay(), group, id = makeId(), at } = {}) {
   if (!book.lists?.reading) return moveTo(book, 'abandoned', { group, at });
-  const written = draftOf(book) || editReading(book, id, { date: day, rating: null, text: '' });
+  // Of the edition it was read in (outside review of 3.14.0, 3.3).
+  const written = draftOf(book) || editReading(book, id, { date: day, rating: null, text: '', ...(book.main && { ed: book.main }) });
   written.date = day; written.dnf = true; delete written.begun;
   endRead(book, 'abandoned', written, { group, at });
   return settleRating(book);

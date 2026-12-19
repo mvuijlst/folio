@@ -8,6 +8,7 @@ import * as R from '../reading.js';
 import { toReads, fromReads } from '../works.js';
 import * as W from '../works.js';
 import { BOOKS, STEPS } from './readops-cases.mjs';
+import * as K from './kept-reading.mjs';
 
 process.env.TZ = 'Europe/Brussels';
 const names = Object.keys(STEPS);
@@ -59,10 +60,12 @@ for (const [name, book] of BOOKS) {
         const kept = structuredClone(book);
         seq.forEach((step, n) => STEPS[step](R, kept, n));
         const reads = toReads(structuredClone(kept));
+        // A read that ended stays when the book goes on To read or Reading (outside review of 3.14.0, 3.2).
+        if (id === 'to-read' || id === 'reading') K.keepEnded(kept, { id: 'kept-end' });
         const lists = Object.fromEntries(Object.entries(kept.lists || {}).filter(([x]) => !['to-read', 'reading', 'read', 'abandoned', 'later'].includes(x)));
         kept.lists = { ...lists, [id]: ENTRY };
         reads.lists = { ...(reads.lists || {}), [id]: ENTRY };
-        R.adopt(reads, { group: ['to-read', 'reading', 'read', 'abandoned', 'later'] });
+        R.adopt(reads, { group: ['to-read', 'reading', 'read', 'abandoned', 'later'], id: 'kept-end' });
         assert.equal(R.readingList(reads), id);
         assert.deepEqual(R.ownLists(reads)[id], ENTRY);
         const shown = (b) => { const a = ask(b); for (const k of ['byId', 'sorted']) a[k].sort((x, y) => (x.id < y.id ? -1 : 1)); delete a.progress; return a; };

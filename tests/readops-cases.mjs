@@ -42,7 +42,7 @@ export const STEPS = {
   'Did not finish': (M, b, n) => M.abandonReading(b, { day: '2026-12-12', id: `g${n}`, group: GROUP, at: LATER }),
   'edit the latest read': (M, b) => { const r = M.sortedReviews(b).find((x) => x.date); if (r) M.editReading(b, r.id, { date: r.date, rating: 3, text: 'Edited.', ed: r.ed }); },
   'back on Read': (M, b) => M.moveTo(b, 'read', { at: LATER, group: GROUP }),
-  'on To read': (M, b) => M.moveTo(b, 'to-read', { at: LATER, group: GROUP }),
+  'on To read': (M, b, n) => M.moveTo(b, 'to-read', { at: LATER, group: GROUP, ...(M.readingList ? { id: `m${n}` } : { read: `m${n}` }) }),
 };
 
 /** A book as the sync stores it (reads), back in the shape the app keeps; no reviews and an empty list of them are the same. */

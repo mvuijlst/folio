@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.14.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.14.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -4563,7 +4563,7 @@ function readingCalendar(rows, within = {}) {
   if (!years.length) return h('p', { class: 'no-results', text: t('No reads with their days yet for these books.') });
   const year = years.includes(journal.year) ? journal.year : years[0];
   const at = years.indexOf(year);
-  const go = (y) => () => { journal.year = y; renderLibrary(); };
+  const go = (y) => () => { journal.year = y; journal.month = undefined; renderLibrary(); };
   // Known periods on lanes; reads that say only when they ended in a strip of their own below, with
   // room for their dots (six days is about a dot at the narrowest).
   const { placed: spans, lanes } = J.lanesOf(periods.filter((p) => p.known), year);
@@ -4576,7 +4576,12 @@ function readingCalendar(rows, within = {}) {
   const LANE = 24, DOT = 14;
   // A month chosen (its name above the bars): the books read in it listed below the year, with their
   // covers and days, and their bars standing out (outside review of 3.7.0, 3: on a phone a short read
-  // is a sliver too small to read or tap). Another year forgets it.
+  // is a sliver too small to read or tap). Another year forgets it. On a phone, where the year scrolls,
+  // the latest month with a read is chosen until you choose (outside review of 3.14.0, 3.4: one read
+  // in June, and the year opened on an empty December).
+  const lastDay = [...spans, ...dots].reduce((m, p) => (p.to > m ? p.to : m), '');
+  const latest = lastDay && (lastDay > `${year}-12-31` ? `${year}-12` : lastDay.slice(0, 7));
+  if ((journal.month === undefined || (journal.month && !journal.month.startsWith(`${year}-`))) && latest && matchMedia('(max-width: 700px)').matches) journal.month = latest;
   const month = journal.month?.startsWith(`${year}-`) ? journal.month : null;
   const monthFirst = month && `${month}-01`;
   const monthLast = month && new Date(Date.UTC(year, Number(month.slice(5)), 0)).toISOString().slice(0, 10);
@@ -4618,9 +4623,12 @@ function readingCalendar(rows, within = {}) {
       h('div', { class: 'cal-months' }, months),
       lanes > 0 && h('div', { class: 'cal-lanes', style: `height:${lanes * LANE}px` }, spans.map(bar)),
       marks > 0 && h('div', { class: 'cal-lanes cal-marks', style: `height:${dotLanes * DOT}px` }, dots.map(bar))));
-  // Narrow, it scrolls: on the month chosen, else the latest months first.
+  // Narrow, it scrolls: to the month chosen, else to the latest month with a read, in the middle.
+  const shown = month || latest;
+  const shownFirst = shown && `${shown}-01`;
+  const shownLast = shown && new Date(Date.UTC(year, Number(shown.slice(5)), 0)).toISOString().slice(0, 10);
   requestAnimationFrame(() => {
-    plot.scrollLeft = month ? (pos(monthFirst) / 100) * plot.scrollWidth - (plot.clientWidth - (pos(monthLast, 1) - pos(monthFirst)) / 100 * plot.scrollWidth) / 2 : plot.scrollWidth;
+    plot.scrollLeft = shown ? (pos(shownFirst) / 100) * plot.scrollWidth - (plot.clientWidth - (pos(shownLast, 1) - pos(shownFirst)) / 100 * plot.scrollWidth) / 2 : plot.scrollWidth;
   });
   const chosen = month ? [...spans, ...dots].filter(inMonth).sort((a, b) => ((a.from || a.to) < (b.from || b.to) ? -1 : (a.from || a.to) > (b.from || b.to) ? 1 : 0)) : [];
   const light = (p, on) => () => bars.get(p)?.classList.toggle('lit', on);

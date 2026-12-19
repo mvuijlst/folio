@@ -116,3 +116,28 @@ test('merge3: two copies kept as reads, on Reading here and on Read there: one r
   const kept = merge3(base, mine, theirs, { prefer: 'mine', groups }).book;
   assert.deepEqual(kept.reads.filter((r) => r.listed).map((r) => r.id), ['b-open']);
 });
+
+// The outside review of 3.14.0, 3.1: words begun, finished on one device while they went on on the other.
+test('merge3: a review begun, finished on one device and changed on the other, is a conflict both ways', async () => {
+  const R = await import('../reading.js');
+  const begun = { id: 'b', editions: [{ id: 'e1' }], main: 'e1', reads: [] };
+  R.startReading(begun, { at: '2026-12-01T10:00:00.000Z' });
+  const id = R.readGoingOn(begun).id;
+  R.saveDraft(begun, id, { text: 'Begun.', rating: 6 });
+  const wrote = structuredClone(begun), finished = structuredClone(begun);
+  R.saveDraft(wrote, id, { text: 'Begun, and more.', rating: 8 });
+  R.finishReading(finished, { day: '2026-12-10', at: '2026-12-10T10:00:00.000Z' });
+  for (const [mine, theirs] of [[wrote, finished], [finished, wrote]]) {
+    const { book, conflicts } = merge3(begun, mine, theirs, { groups: [STATUS] });
+    assert.deepEqual(conflicts, [`reads.${id}.review`]);
+    assert.deepEqual(book.reads.find((r) => r.id === id), theirs.reads.find((r) => r.id === id), 'the newer copy’s read, whole');
+    const kept = merge3(begun, mine, theirs, { prefer: 'mine', groups: [STATUS] }).book;
+    assert.deepEqual(kept.reads.find((r) => r.id === id), mine.reads.find((r) => r.id === id), 'Use mine: yours, whole');
+    for (const b of [book, kept]) {
+      const read = b.reads.find((r) => r.id === id);
+      assert.ok(!(read.date && read.review?.text === 'Begun, and more.'), 'never the new words finished');
+    }
+  }
+  // Finished on one, left alone on the other: no conflict.
+  assert.deepEqual(merge3(begun, begun, finished, { groups: [STATUS] }).conflicts, []);
+});

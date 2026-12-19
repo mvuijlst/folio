@@ -12,6 +12,26 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.14.1 · 2026-12-20
+
+Four things found by an outside review of 3.14.0, three of them about reads:
+
+- **A review begun, finished on one device while you went on writing it on another**, no longer
+  comes together as the new words with the ending: a review nobody finished, which a public list
+  would show. Both changed that read, so Folio says so on the book's page and you choose (*Use
+  mine* or *Keep the newer one*); either way the read is one device's, whole.
+- **A read without a day stays.** *Read, I don't know when*, then *To read* (or *Edit → Reading
+  status*), then *Start reading*: the first read is kept as *Read, not when*, as it already was
+  when you started the book straight from *Read*. Words given to such a read stay its own:
+  *Mark as read* on the reread no longer opens on them and gives them the new day. Taking the
+  book off the reading lists, or from *Read* to *Did not finish*, is still how you say a read
+  wasn't one.
+- **A read keeps its edition.** A read given up without a review is of the edition you were
+  reading; before, starting another edition later made it look like a read of that one (in the
+  charts and the filters). A planned read that starts is of the edition you start.
+- **The calendar on a phone** opens on the latest month of the year with a read, its books listed
+  under it, instead of on an empty December.
+
 ## 3.14.0 · 2026-12-20
 
 Stage 5 of the plan for the app on reads ([app-on-reads-plan.md](plans/app-on-reads-plan.md)):

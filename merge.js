@@ -41,6 +41,7 @@ export function merge3(base, mine, theirs, { prefer = 'theirs', groups = [] } = 
     const own = (side?.editions || []).find((x) => x?.id === e.id);
     oneOfEach(e.lists, own?.lists, groups, `editions.${e.id}.lists`, conflicts);
   }
+  draftEndedElsewhere(base, mine, theirs, book, prefer, conflicts);
   oneListedRead(book, side, groups, conflicts);
   return { book, conflicts: [...new Set(conflicts)] };
 }
@@ -91,6 +92,28 @@ function asSets(base, mine, theirs) {
   const b = new Set(base), m = new Set(mine), t = new Set(theirs);
   const gone = new Set([...b].filter((x) => !m.has(x) || !t.has(x)));
   return [...new Set([...theirs, ...mine])].filter((x) => !gone.has(x));
+}
+
+/**
+ * Words begun while reading, finished on one device while they went on changing on the other: the
+ * new words are not what was finished, and put together with the ending they would be a review
+ * nobody finished, which a public list shows (outside review of 3.14.0, 3.1). Both changed that
+ * read: you choose, and the read is the one side's whole (its words, rating, day and state).
+ */
+function draftEndedElsewhere(base, mine, theirs, book, prefer, conflicts) {
+  if (!Array.isArray(base?.reads) || !Array.isArray(book.reads)) return;
+  const find = (x, id) => (Array.isArray(x?.reads) ? x.reads.find((r) => r?.id === id) : undefined);
+  const ended = (r) => !!r && (!r.review?.draft || !!r.date);
+  const goesOn = (r, was) => !!r && !!r.review?.draft && !r.date && !same(r.review, was.review);
+  for (const was of base.reads) {
+    if (!isObj(was) || !was.review?.draft || was.date) continue;
+    const m = find(mine, was.id), t = find(theirs, was.id);
+    if (!((ended(m) && goesOn(t, was)) || (ended(t) && goesOn(m, was)))) continue;
+    conflicts.push(`reads.${was.id}.review`);
+    const i = book.reads.findIndex((r) => r?.id === was.id);
+    const kept = clone(prefer === 'mine' ? m : t);
+    if (i >= 0) book.reads[i] = kept; else book.reads.push(kept);
+  }
 }
 
 /**

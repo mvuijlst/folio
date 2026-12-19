@@ -159,3 +159,49 @@ test('a book is on one reading list at most, of the group given', () => {
   R.moveTo(b, 'reading', { at: '2026-12-01T08:00:00.000Z' });
   assert.deepEqual(Object.keys(b.lists).sort(), ['kitchen', 'reading']);
 });
+
+// The outside review of 3.14.0, section 3: a read recorded stays that read, of its edition.
+const onReads = (extra = {}) => ({ id: 'u', v: 2, title: 'U', editions: [{ id: 'en' }, { id: 'nl', format: 'ebook' }], main: 'en', reads: [], ...extra });
+
+test('3.14.0 review, 3.2: read without a day, then To read, then read again: the undated read stays', () => {
+  for (const toRead of [(b) => R.moveTo(b, 'to-read', { at: '2026-12-02T10:00:00.000Z' }),
+    (b) => { b.lists = { 'to-read': { at: '2026-12-02T10:00:00.000Z' } }; R.adopt(b); }]) {   // the book's form
+    const b = onReads();
+    R.markReadUndated(b, { at: '2026-12-01T10:00:00.000Z' });
+    toRead(b);
+    R.startReading(b, { at: '2026-12-03T10:00:00.000Z', id: 'again' });
+    assert.deepEqual(b.reads.map((r) => [r.state, r.date, !!r.listed]), [['finished', '', false], ['reading', '', true]]);
+    assert.equal(R.reviewsOf(b).filter((r) => !r.begun && r.date === '').length, 1, 'shown as Read, not when');
+  }
+});
+
+test('3.14.0 review, 3.2: words given to an undated read stay that read’s; finishing a reread doesn’t take them', () => {
+  const b = onReads();
+  R.markReadUndated(b, { at: '2026-12-01T10:00:00.000Z' });
+  const first = R.listedRead(b).id;
+  R.editReading(b, first, { text: 'Loved it.' });
+  R.startReading(b, { at: '2026-12-03T10:00:00.000Z', id: 'again' });
+  assert.equal(R.undated(b), null, 'Mark as read opens on nothing of the first read');
+  assert.equal(b.reads.length, 2, 'no empty read beside it');
+  R.finishReading(b, { review: null, day: '2026-12-10', at: '2026-12-10T10:00:00.000Z' });
+  assert.deepEqual(R.readById(b, first).review, { text: 'Loved it.', rating: null });
+  assert.equal(R.readById(b, first).date, '');
+});
+
+test('3.14.0 review, 3.3: a read given up keeps its edition when another is started', () => {
+  const b = onReads();
+  R.startReading(b, { at: '2026-12-01T10:00:00.000Z', ed: 'en' });
+  R.abandonReading(b, { day: '2026-12-02', id: 'gave', at: '2026-12-02T10:00:00.000Z' });
+  R.startReading(b, { at: '2026-12-03T10:00:00.000Z', ed: 'nl' });
+  assert.equal(R.readById(b, 'gave').ed, 'en');
+  assert.equal(R.readGoingOn(b).ed, 'nl');
+});
+
+test('3.14.0 review, 3.3: a planned read that starts is of the edition started', () => {
+  const b = onReads();
+  R.moveTo(b, 'to-read', { at: '2026-12-01T10:00:00.000Z' });
+  R.startReading(b, { at: '2026-12-03T10:00:00.000Z', ed: 'nl' });
+  assert.equal(R.readGoingOn(b).ed, 'nl');
+  R.abandonReading(b, { day: '2026-12-04', id: 'gave', at: '2026-12-04T10:00:00.000Z' });
+  assert.equal(R.readById(b, 'gave').ed, 'nl');
+});
