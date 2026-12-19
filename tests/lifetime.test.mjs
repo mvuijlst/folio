@@ -105,16 +105,29 @@ test('rereads: most kept their rating → constant, with the longest; one moved 
   assert.equal(find([...base, ...same.slice(0, 8)], 'rereads'), undefined);
 });
 
-test('phases: a tag that belongs to a few years; not one that only follows a big year', () => {
+test('phases: a category, or two together, that belongs to a few years; not one that only follows a big year', () => {
   const base = plain(2000, 2020, 6);
-  const war = [2012, 2012, 2013, 2013, 2014, 2014, 2015, 2015].map((year) => read({ year, tags: ['warhammer'] }));
-  const f = find([...base, ...war], 'phases');
-  assert.deepEqual(f.rows.map((r) => [r.name, r.from, r.to, r.going]), [['warhammer', 2012, 2015, false]]);
-  // The same tag spread over the years says nothing.
-  assert.equal(find([...base, ...[2001, 2004, 2007, 2010, 2013, 2016, 2018, 2020].map((year) => read({ year, tags: ['spread'] }))], 'phases'), undefined);
+  const horror = [2012, 2012, 2013, 2013, 2014, 2014, 2015, 2015].map((year) => read({ year, categories: ['horror'] }));
+  const f = find([...base, ...horror], 'phases');
+  assert.deepEqual(f.rows.map((r) => [r.name, r.from, r.to, r.going]), [['horror', 2012, 2015, false]]);
+  // Two categories together: fantasy + romance in a few years, while each alone runs through the log.
+  const pair = [2016, 2016, 2017, 2017, 2018, 2018, 2019, 2019].map((year) => read({ year, categories: ['fantasy', 'romance'] }));
+  const loose = [2001, 2004, 2007, 2010, 2013, 2016, 2018, 2020].map((year) => read({ year, categories: ['romance'] }));
+  const g = find([...base, ...pair, ...loose], 'phases');
+  assert.deepEqual(g.rows.map((r) => [r.parts, r.from, r.to]), [[['fantasy', 'romance'], 2016, 2019]]);
+  assert.match(L.describe(g, 'nl', { romance: 'romantiek' }).big, /fantasy \+ romantiek/);
+  // The same category spread over the years says nothing.
+  assert.equal(find([...base, ...[2001, 2004, 2007, 2010, 2013, 2016, 2018, 2020].map((year) => read({ year, categories: ['horror'] }))], 'phases'), undefined);
   // Eight reads in a year that holds most of the log are no era of their own.
-  const big = [...plain(2000, 2015, 1), ...plain(2016, 2016, 80), ...[0, 1, 2, 3, 4, 5, 6, 7].map(() => read({ year: 2016, tags: ['big'] }))];
+  const big = [...plain(2000, 2015, 1), ...plain(2016, 2016, 80), ...[0, 1, 2, 3, 4, 5, 6, 7].map(() => read({ year: 2016, categories: ['horror'] }))];
   assert.equal(find(big, 'phases'), undefined);
+});
+
+test('phases never speak from tags: a word first used this year is not a new taste', () => {
+  const base = plain(2000, 2026, 6);
+  const tagged = [0, 1, 2, 3, 4, 5, 6, 7].map(() => read({ year: 2026, categories: ['fantasy', 'romance'], tags: ['romantasy'] }));
+  const before = [2005, 2009, 2013, 2017, 2021, 2023].map((year) => read({ year, categories: ['fantasy', 'romance'] }));
+  assert.equal(find([...base, ...tagged, ...before], 'phases'), undefined);
 });
 
 test('shares, ratings, formats and languages compare the eras', () => {

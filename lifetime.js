@@ -174,39 +174,42 @@ const RULES = {
   },
 
   /**
-   * Tags and categories with an era of their own: 8 reads or more, 80% of them within five years,
-   * in years that hold at most half of all reads (so a big year alone doesn't make an era), in a
-   * log of 15 years or more. Up to four, the most concentrated first.
+   * Categories, alone or two together (fantasy + romance), with an era of their own: 8 reads or
+   * more, 80% of them within five years, in years that hold at most half of all reads (so a big
+   * year alone doesn't make an era), in a log of 15 years or more. Up to four, the most
+   * concentrated first. Not tags: a tag is dated by when its word came into use, not by when its
+   * kind of book did (romantasy is tagged only from 2026, while fantasy + romance goes back to
+   * 2005; 43 of 279 tags were first used in 2025 or later). Categories are on every book.
    */
   phases({ all }) {
     const years = yearsOf(all);
     if (years.length < 2 || years.at(-1) - years[0] < 15) return null;
     const perYear = group(all, (r) => r.year);
     const within = (from, to) => [...perYear].filter(([y]) => y >= from && y <= to).reduce((s, [, rs]) => s + rs.length, 0);
-    const rows = [];
-    const look = (kind, key) => {
-      for (const [name, rs] of group(all, key)) {
-        if (rs.length < 8 || name === 'comic') continue;
-        const ys = rs.map((r) => r.year).sort((a, b) => a - b);
-        let best = null;
-        for (const from of new Set(ys)) {
-          const inside = ys.filter((y) => y >= from && y <= from + 4);
-          if (!best || inside.length > best.inside.length) best = { inside };
-        }
-        const share = best.inside.length / rs.length;
-        const from = best.inside[0], to = best.inside.at(-1);
-        const base = within(from, to) / all.length;
-        if (share < 0.8 || base > 0.5) continue;
-        rows.push({ kind, name, from, to, count: rs.length, share, lift: share / base, going: to >= years.at(-1) - 1 });
-      }
+    const kinds = (r) => {
+      const cs = [...new Set(r.categories)].filter((c) => c !== 'comic').sort();
+      return [...cs.map((c) => [c]), ...cs.flatMap((a, i) => cs.slice(i + 1).map((b) => [a, b]))].map((parts) => parts.join('+'));
     };
-    look('tag', (r) => r.tags);
-    look('category', (r) => r.categories);
-    if (!rows.length) return null;
-    rows.sort((a, b) => b.lift - a.lift || b.count - a.count);
-    const shown = rows.slice(0, 4);
-    const of = (row) => (r) => (row.kind === 'tag' ? r.tags : r.categories).includes(row.name);
-    return { kind: 'phases', score: clamp(0.3 + rows.length / 20 + Math.min(shown[0].lift, 8) / 20), count: rows.length, rows: shown,
+    const rows = [];
+    for (const [key, rs] of group(all, kinds)) {
+      if (rs.length < 8) continue;
+      const ys = rs.map((r) => r.year).sort((a, b) => a - b);
+      let inside = [];
+      for (const from of new Set(ys)) { const x = ys.filter((y) => y >= from && y <= from + 4); if (x.length > inside.length) inside = x; }
+      const share = inside.length / rs.length;
+      const from = inside[0], to = inside.at(-1);
+      const base = within(from, to) / all.length;
+      if (share < 0.8 || base > 0.5) continue;
+      rows.push({ name: key, parts: key.split('+'), from, to, count: rs.length, share, lift: share / base, going: to >= years.at(-1) - 1 });
+    }
+    // Two together that are the same reads as one of them alone say nothing more.
+    const alone = new Map(rows.filter((r) => r.parts.length === 1).map((r) => [r.name, r]));
+    const kept = rows.filter((r) => r.parts.length === 1 || !r.parts.some((p) => alone.get(p)?.count === r.count));
+    if (!kept.length) return null;
+    kept.sort((a, b) => b.lift - a.lift || b.count - a.count);
+    const shown = kept.slice(0, 4);
+    const of = (row) => (r) => row.parts.every((p) => r.categories.includes(p));
+    return { kind: 'phases', score: clamp(0.3 + kept.length / 20 + Math.min(shown[0].lift, 8) / 20), count: kept.length, rows: shown,
       timeline: timelineOf(all, shown.map((row) => ({ name: row.name, of: of(row) })), years.at(-1), []) };
   },
 
@@ -385,9 +388,10 @@ export function describe(f, lang = 'nl', labels = null) {
     case 'phases': {
       const [a, ...rest] = f.rows;
       const when = (r) => (r.from === r.to ? `${r.from}` : `${r.from}–${r.to}`);
-      return { kicker: S('Een tijd van', 'A time for'), big: name(a.name, labels),
-        text: S(`${a.going ? `Sinds ${a.from}` : `Alleen in ${when(a)}`}: ${a.share === 1 ? 'alle' : pct(a.share) + ' van de'} ${a.count} keer.${rest.length ? ` Ook ${list(rest.slice(0, 2).map((r) => `${name(r.name, labels)} (${when(r)})`), lang)}.` : ''}`,
-          `${a.going ? `Since ${a.from}` : `Only in ${when(a)}`}: ${a.share === 1 ? 'all' : pct(a.share) + ' of the'} ${a.count} times.${rest.length ? ` Also ${list(rest.slice(0, 2).map((r) => `${name(r.name, labels)} (${when(r)})`), lang)}.` : ''}`) };
+      const named = (r) => r.parts.map((p) => name(p, labels)).join(' + ');
+      return { kicker: S('Een tijd van', 'A time for'), big: named(a),
+        text: S(`${a.going ? `Sinds ${a.from}` : `Alleen in ${when(a)}`}: ${a.share === 1 ? 'alle' : pct(a.share) + ' van de'} ${a.count} keer.${rest.length ? ` Ook ${list(rest.slice(0, 2).map((r) => `${named(r)} (${when(r)})`), lang)}.` : ''}`,
+          `${a.going ? `Since ${a.from}` : `Only in ${when(a)}`}: ${a.share === 1 ? 'all' : pct(a.share) + ' of the'} ${a.count} times.${rest.length ? ` Also ${list(rest.slice(0, 2).map((r) => `${named(r)} (${when(r)})`), lang)}.` : ''}`) };
     }
     case 'shares': {
       const [a] = f.moved;

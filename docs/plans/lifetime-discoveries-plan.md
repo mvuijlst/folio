@@ -177,10 +177,13 @@ The rules use reads in two ways:
 
 ### Taste
 
-6. **What came and went** (`phases`). Tags and categories with an era of their own: 8 reads or
-   more, of which 80% fall within 5 years, in a log of 15 years or more.
-   - Example: *Warhammer las je alleen van 2012 tot 2015. Romantasy is van dit jaar.*
-   - Picture: a timeline row per tag.
+6. **What came and went** (`phases`). Categories, alone or two together, with an era of their
+   own: 8 reads or more, of which 80% fall within 5 years, in a log of 15 years or more.
+   - Not tags (Michel, 2026-12-19: "Romantasy certainly is not new"). A tag dates the word, not
+     the taste: romantasy is tagged only from 2026, but fantasy + romance goes back to 2005, and
+     43 of his 279 tags were first used in 2025 or later.
+   - Example: *Geschiedenis + religie las je bijna alleen van 2012 tot 2016.*
+   - Picture: a timeline row per category.
 7. **Shares shifting** (`shares`). A category whose share moved 10 points or more between the
    first era with 30 books and the latest.
    - Example: *Literatuur was in 2010–2014 een kwart van wat je las. Nu een achtste.*
