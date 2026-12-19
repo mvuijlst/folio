@@ -491,7 +491,9 @@ def from_reads(book, share=False):
         if read.get('progress') is not None:
             out.update(copy.deepcopy(read['progress']))
         has_post = any(read.get(k) is not None for k in READ_POST)
-        if not read.get('date') and not read.get('review') and not has_post and not read.get('local'):
+        # One a reading list speaks of is that list's alone, no review; one no list speaks of is a
+        # read all the same (given up, when not known: reading.js, stage 1 of the app-on-reads plan).
+        if not read.get('date') and not read.get('review') and not has_post and not read.get('local') and read.get('listed'):
             continue
         review = read.get('review')
         r = {'id': read.get('id'), **({'ed': read['ed']} if read.get('ed') is not None else {}), 'date': read.get('date') or '',

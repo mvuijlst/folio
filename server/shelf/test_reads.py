@@ -27,6 +27,16 @@ class ReadsTests(SimpleTestCase):
                 self.assertEqual(f['before'], before)
                 self.assertEqual(works.from_reads(f['after']), f['before'])
 
+    def test_a_read_that_says_nothing_is_a_review_only_where_no_list_speaks_of_it(self):
+        # Given up, the day not known (the app's reading.js, 3.11.0): a review all the same. The read a
+        # reading list alone made (on Read, nothing written) is that list's, no review. As works.js.
+        book = {'id': 'g', 'lists': {}, 'reads': [
+            {'id': 'kept', 'state': 'abandoned', 'date': ''},
+            {'id': 'g-read', 'state': 'finished', 'date': '', 'listed': {'at': '2026-12-01T08:00:00.000Z'}}]}
+        kept = works.from_reads(book)
+        self.assertEqual(kept['reviews'], [{'id': 'kept', 'date': '', 'rating': None, 'text': '', 'dnf': True}])
+        self.assertEqual(kept['lists'], {'read': {'at': '2026-12-01T08:00:00.000Z'}})
+
 
 class CheckReadsTests(TestCase):
     def test_says_which_books_would_not_come_back_the_same(self):

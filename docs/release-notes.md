@@ -12,6 +12,18 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.11.0 · 2026-12-19
+
+Stage 1 of the plan for the app on reads ([app-on-reads-plan.md](plans/app-on-reads-plan.md)),
+nothing to see: what happens to a read (start, progress, words begun, Mark as read, Did not
+finish, editing a review, Read I don't know when, back on Read) is now done on the book's reads,
+the shape the server and the sync keep, and comes back to the app as before. Tested against the
+earlier code on every sequence of up to three steps, on the shapes a book can have.
+
+- A book given up before anything was written, when the day isn't known, keeps that read through
+  the sync; it used to be lost there.
+- Starting a book read again starts from the edition last read, as it did, now also on reads.
+
 ## 3.10.0 · 2026-12-19
 
 The first cases of the plan for the app on reads ([app-on-reads-plan.md](plans/app-on-reads-plan.md)):

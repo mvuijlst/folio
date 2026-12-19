@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.10.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.11.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -7373,7 +7373,7 @@ function bookActions(book, again) {
     // the review begun for it along, one read (reading.js).
     if (id === 'reading') R.startReading(book, { at, group: readingGroup() });
     else if (id === 'abandoned') R.abandonReading(book, { group: readingGroup() });
-    else book.lists = place({ ...book.lists }, id, at);
+    else R.moveTo(book, id, { at, group: readingGroup() });
     await saveBook(book);
     again();
     toast(message, {
@@ -7428,7 +7428,7 @@ function readNotWhen(book, again) {
     class: 'link-btn', type: 'button', text: t('Read, I don’t know when'),
     onclick: async () => {
       const before = structuredClone(book);
-      book.lists = place({ ...book.lists }, 'read');
+      R.markReadUndated(book, { group: readingGroup() });
       await saveBook(book);
       again();
       toast(t('On Read, without a day'), { action: t('Undo'), onAction: async () => { await putBack(book, before); if (sheet.isOpen) again(); } });

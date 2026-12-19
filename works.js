@@ -97,7 +97,8 @@ export const editionOf = (work, id) => (work.editions || []).find((e) => e.id ==
 
 /** The edition of the latest dated read (that wasn't given up, when `finished`), or undefined. */
 export function latestRead(work, { finished = false } = {}) {
-  const reads = byDate(work.reviews || []).filter((r) => !finished || !r.dnf);
+  // A book with reads (reading.js works on those) or as kept, with reviews.
+  const reads = byDate((Array.isArray(work.reads) ? work.reads : work.reviews) || []).filter((r) => !finished || !(r.dnf || r.state === 'abandoned'));
   for (let i = reads.length - 1; i >= 0; i--) { const e = editionOf(work, reads[i].ed); if (e) return e; }
   return undefined;
 }
@@ -795,8 +796,9 @@ export function fromReads(book) {
     }
     if (read.progress) Object.assign(out, clone(read.progress));
     const hasPost = POST.some((k) => read[k] != null);
-    // A read without a date, a review or a post (one only the lists said) was no review.
-    if (!read.date && !read.review && !hasPost && !read.local) continue;
+    // A read without a date, a review or a post that a reading list speaks of is that list's alone, no
+    // review; one no list speaks of is a read all the same (given up, when not known: reading.js).
+    if (!read.date && !read.review && !hasPost && !read.local && read.listed) continue;
     const r = { id: read.id, ...(read.ed != null && { ed: read.ed }), date: read.date || '',
       rating: read.review?.rating ?? null, ...(!read.review || 'text' in read.review ? { text: read.review ? textOf(read.review) : '' } : {}) };
     if (read.sentence || (!read.review && !read.date && hasPost && (read.state === 'planned' || read.state === 'reading'))) {
