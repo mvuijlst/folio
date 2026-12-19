@@ -17,7 +17,7 @@ const plain = (from, to, count, extra = {}) => {
   for (let y = from; y <= to; y++) for (let i = 0; i < count; i++) out.push(read({ date: `${y}-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + ((i * 7) % 28)).padStart(2, '0')}`, ...extra }));
   return out;
 };
-const find = (reads, kind) => L.findingsOf(reads, { today: '2026-12-19' }).find((f) => f.kind === kind);
+const find = (reads, kind) => L.findingsOf(reads).find((f) => f.kind === kind);
 
 test('offered: a reading life is 100 finished books over 10 years; comics do not count', () => {
   assert.equal(L.offered(plain(2010, 2019, 10)), true);
@@ -147,30 +147,48 @@ test('shares, ratings, formats and languages compare the eras', () => {
   assert.equal(find(now, 'languages'), undefined);
 });
 
-test('seasons: a month busy year after year; not one that a single year made busy', () => {
-  const year = (y, busy) => Array.from({ length: 24 }, (_, i) => read({ date: `${y}-${String(i < 6 ? busy : 1 + (i % 12)).padStart(2, '0')}-0${1 + (i % 9)}` }));
-  const steady = Array.from({ length: 10 }, (_, k) => year(2010 + k, 7)).flat();
-  const f = find(steady, 'seasons');
-  assert.equal(f.busiest, 6);
-  assert.equal(f.years, 10);
-  // Each year busy in another month: no month is a habit.
-  const restless = Array.from({ length: 10 }, (_, k) => year(2010 + k, 1 + k)).flat();
-  assert.equal(find(restless, 'seasons'), undefined);
-  // The year not yet over is left out.
-  assert.equal(find([...steady, ...year(2026, 3)], 'seasons').years, 10);
+test('keptFrom: the year after a thin start (under a tenth of the reads, comics too, at under a third of the rate since)', () => {
+  const reads = [...plain(1985, 1999, 1), ...plain(2011, 2015, 30, { comic: true }), ...plain(2016, 2020, 10)];
+  assert.equal(L.keptFrom(reads), 2011);
+  assert.equal(L.keptFrom(plain(2000, 2025, 10)), 2000, 'a log kept evenly is kept from its first year');
+  assert.equal(L.keptFrom([...plain(2000, 2004, 4), ...plain(2005, 2025, 10)]), 2000, 'a slower start is no thin one');
+  assert.equal(L.keptFrom([]), null);
+});
+
+test('a gap before the log was kept says nothing: the writer was read, just not logged', () => {
+  const reads = [...plain(1985, 2010, 1), ...plain(2011, 2026, 20),
+    read({ writer: 'King', year: 1989 }), read({ writer: 'King', year: 2011 }),
+    read({ writer: 'Simmons', year: 2012 }), read({ writer: 'Simmons', year: 2023 }),
+    read({ series: 'Cantos', year: 1990 }), read({ series: 'Cantos', year: 2023 })];
+  assert.equal(L.keptFrom(reads), 2011);
+  assert.deepEqual(find(reads, 'foundAgain').writers.map((w) => [w.writer, w.gap]), [['Simmons', 11]]);
+  assert.equal(find(reads, 'seriesAgain'), undefined);
+  // A filter narrows the reads, the kept year comes from the whole log.
+  const fantasy = reads.filter((r) => r.writers[0] === 'King');
+  assert.equal(L.findingsOf(fantasy, { kept: 2011 }).find((f) => f.kind === 'foundAgain'), undefined);
+});
+
+test('how he rates comes first, then the strongest', () => {
+  const pair = (t, y) => [read({ book: t, title: t, year: 2000, rating: 7 }), read({ book: t, title: t, year: y, rating: 7 })];
+  const pal = [2000, 2005, 2010, 2015, 2025].map((year) => read({ writer: 'Pal', year }));
+  const reads = [...plain(2000, 2025, 6), ...pal, ...['A', 'B', 'C', 'D', 'E'].flatMap((t) => pair(t, 2020))];
+  const kinds = L.findingsOf(reads).map((f) => f.kind);
+  assert.equal(kinds[0], 'rereads');
+  assert.ok(kinds.includes('companion'));
+  assert.ok(!kinds.includes('seasons'), 'no months: left out');
 });
 
 test('comics are kept out of every discovery', () => {
   const comics = [];
   for (let y = 2000; y <= 2025; y++) for (let i = 0; i < 6; i++) comics.push(read({ year: y, comic: true, writer: 'Drawn', series: 'Strip', tags: ['capes'], rating: 7 }));
-  assert.deepEqual(L.findingsOf(comics, { today: '2026-12-19' }), []);
+  assert.deepEqual(L.findingsOf(comics), []);
 });
 
 test('the reads of a shelf, through readsOf', () => {
   const book = (id, author, dates) => ({ id, title: id, author, categories: ['fantasy'], editions: [{ id: 'e1', format: 'ebook', pages: 300, language: 'en' }], reviews: dates.map((date, i) => ({ id: `r${i}`, ed: 'e1', date, rating: 7 })) });
   const shelf = [book('Hogfather', 'Terry Pratchett', ['1990-01-02']), book('Snuff', 'Terry Pratchett', ['2001-01-02', '2004-02-02', '2008-03-03', '2011-04-04'])];
   for (let y = 1990; y <= 2011; y++) for (let i = 0; i < 5; i++) shelf.push(book(`f${y}-${i}`, `Filler ${y}-${i}`, [`${y}-0${1 + i}-15`]));
-  const f = L.findingsOf(readsOf(shelf), { today: '2026-12-19' }).find((x) => x.kind === 'companion');
+  const f = L.findingsOf(readsOf(shelf)).find((x) => x.kind === 'companion');
   assert.deepEqual([f.writer, f.first, f.last, f.count], ['Terry Pratchett', 1990, 2011, 5]);
 });
 
@@ -179,7 +197,7 @@ test('describe: every finding has words in Dutch and English, with nothing left 
   const pal = [1990, 1995, 2000, 2010, 2025].map((year) => read({ writer: 'Pal', year, series: 'Long', tags: ['war'] }));
   const back = [read({ writer: 'Back', year: 1991 }), read({ writer: 'Back', year: 2015 })];
   const re = ['A', 'B', 'C', 'D', 'E'].flatMap((t) => [read({ book: t, title: t, year: 2000, rating: 7 }), read({ book: t, title: t, year: 2020, rating: 7 })]);
-  const findings = L.findingsOf([...base, ...pal, ...back, ...re], { today: '2026-12-19' });
+  const findings = L.findingsOf([...base, ...pal, ...back, ...re]);
   assert.ok(findings.length >= 6, findings.map((f) => f.kind).join());
   for (const f of [...findings, { kind: 'life', ...L.lifeOf(base) }]) for (const lang of ['nl', 'en']) {
     const d = L.describe(f, lang, { 'science-fiction': 'sciencefiction' });

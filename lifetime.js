@@ -14,8 +14,9 @@
  * show. Everything here is about dated reads only: a book without a read was most likely read,
  * just not logged, so nothing is said about what was not read.
  *
- * Writers, series and rereads use every dated read. What is about when (new writers per year, the
- * months) leaves out bulk days, on which the date is the day of logging, not of reading. Comics
+ * Writers, series and rereads use every dated read, but a gap counts only in the years the log is
+ * kept (keptFrom). New writers per year leave out bulk days, on which the date is the day of
+ * logging, not of reading. No rule about the months: Michel had them left out (2026-12-19). Comics
  * are kept out of every discovery (Michel, 2026-12-19); lifeOf counts them apart.
  */
 import { bulkDays, timelineOf } from './wrapped.js';
@@ -28,11 +29,31 @@ const group = (items, key) => {
   return m;
 };
 const yearsOf = (rs) => [...new Set(rs.map((r) => r.year))].sort((a, b) => a - b);
-/** The longest stretch without a read between two years that have one: { before, after, gap }. */
-const widest = (years) => years.slice(1).reduce((best, y, i) => (y - years[i] > (best?.gap ?? 0) ? { before: years[i], after: y, gap: y - years[i] } : best), null);
+/** The longest stretch without a read between two years that have one, from `kept` on: { before, after, gap }. */
+const widest = (years, kept = -Infinity) => years.slice(1).reduce((best, y, i) => (years[i] >= kept && y - years[i] > (best?.gap ?? 0) ? { before: years[i], after: y, gap: y - years[i] } : best), null);
 
 export const LEAST_YEARS = 10;
 export const LEAST_READS = 100;
+
+/**
+ * The year from which the log is kept: the latest year before which the log is thin, holding
+ * under a tenth of all finished reads (comics too) at under a third of the yearly rate since.
+ * Michel's: 123 reads in the thirty years before 2011, 85 a year after. Years without a writer
+ * in a thin stretch say nothing: he read them, just did not log them (2026-12-19). So a gap
+ * counts only when it starts in this year or later. A log kept evenly is kept from its first year.
+ */
+export function keptFrom(reads) {
+  const done = (reads || []).filter((r) => !r.dnf);
+  if (!done.length) return null;
+  const years = yearsOf(done), first = years[0], last = years.at(-1);
+  let kept = first, before = 0;
+  for (const y of years) {
+    const rateBefore = y > first ? before / (y - first) : Infinity, rateAfter = (done.length - before) / (last - y + 1);
+    if (y > first && before < done.length * 0.1 && rateBefore < rateAfter / 3) kept = y;
+    before += done.filter((r) => r.year === y).length;
+  }
+  return kept;
+}
 
 /** Whether the reads hold a reading life: finished books (not comics) in a span of 10 years or more, 100 of them at least. */
 export function offered(reads) {
@@ -97,11 +118,11 @@ const RULES = {
       timeline: timelineOf(books, [{ name: best.writer, of: (r) => r.writers.includes(best.writer) }], best.last, [best.first, best.last]) };
   },
 
-  /** Writers come back to after 10 years or more without them, longest gap first, up to seven. */
-  foundAgain({ books }) {
+  /** Writers come back to after 10 years or more without them, in the years the log is kept; longest gap first, up to seven. */
+  foundAgain({ books, kept }) {
     const rows = [];
     for (const [writer, rs] of group(books, (r) => r.writers)) {
-      const gap = widest(yearsOf(rs));
+      const gap = widest(yearsOf(rs), kept);
       if (gap && gap.gap >= 10) rows.push({ writer, ...gap, count: rs.length });
     }
     if (!rows.length) return null;
@@ -112,11 +133,11 @@ const RULES = {
       timeline: timelineOf(books, shown.map((r) => ({ name: r.writer, of: (x) => x.writers.includes(r.writer) })), to, [shown[0].before, shown[0].after]) };
   },
 
-  /** Series continued after 5 years or more without them, longest gap first, up to five. */
-  seriesAgain({ all }) {
+  /** Series continued after 5 years or more without them, in the years the log is kept; longest gap first, up to five. */
+  seriesAgain({ all, kept }) {
     const rows = [];
     for (const [series, rs] of group(all, (r) => r.series)) {
-      const gap = widest(yearsOf(rs));
+      const gap = widest(yearsOf(rs), kept);
       if (gap && gap.gap >= 5) rows.push({ series, ...gap, count: rs.length });
     }
     if (!rows.length) return null;
@@ -282,36 +303,20 @@ const RULES = {
     if (!best) return null;
     return { kind: 'languages', score: clamp(0.25 + (usual - best.share)), language: usualLang, usual, era: best };
   },
-
-  /**
-   * The months over the years: each year with 15 books or more in 6 months or more (bulk days
-   * left out; the year not yet over too) counts once, as its shares by month. Said when, over 8
-   * years at least, the busiest month is twice the quietest, and was above an even share (1/12)
-   * in two years of three: a month that one big year made busy is not a habit.
-   */
-  seasons({ books, bulk, today }) {
-    const thisYear = Number(String(today).slice(0, 4));
-    const byYear = group(books.filter((r) => !bulk.has(r.date) && r.year !== thisYear), (r) => r.year);
-    const years = [...byYear].filter(([, rs]) => rs.length >= 15 && new Set(rs.map((r) => r.date.slice(5, 7))).size >= 6)
-      .map(([, rs]) => { const m = Array(12).fill(0); for (const r of rs) m[Number(r.date.slice(5, 7)) - 1] += 1 / rs.length; return m; });
-    if (years.length < 8) return null;
-    const months = Array(12).fill(0).map((_, i) => mean(years.map((m) => m[i])));
-    const busiest = months.indexOf(Math.max(...months)), quietest = months.indexOf(Math.min(...months));
-    const ratio = months[busiest] / Math.max(months[quietest], 1e-9);
-    const steady = years.filter((m) => m[busiest] > 1 / 12).length / years.length;
-    const still = years.filter((m) => m[quietest] < 1 / 12).length / years.length;
-    if (ratio < 2 || steady < 2 / 3 || still < 2 / 3) return null;
-    return { kind: 'seasons', score: clamp(0.2 + (ratio - 2) / 6 + (steady + still - 4 / 3) / 2), months, busiest, quietest, ratio, steady, still, years: years.length };
-  },
 };
 
-/** The discoveries in `reads`, strongest first. `today` (YYYY-MM-DD): the year not yet over is left out of the months. */
-export function findingsOf(reads, { today = new Date().toISOString().slice(0, 10) } = {}) {
+/**
+ * The discoveries in `reads`: how he rates first (what was news to Michel, 2026-12-19: the rest he
+ * knew), then the strongest first. `kept`: the year the log is kept from (keptFrom), best taken
+ * from the whole log when `reads` are narrowed by a filter.
+ */
+const FIRST = new Set(['rereads', 'ratingsOver']);
+export function findingsOf(reads, { kept = keptFrom(reads) } = {}) {
   const all = (reads || []).filter((r) => !r.dnf);
   if (!all.length) return [];
   // Comics are kept out of every discovery: `all` and `books` are the same reads.
   const books = all.filter((r) => !r.comic);
-  const context = { all: books, books, bulk: bulkDays(all), today, eras: erasOf(books), fine: erasOf(books, { count: 8, least: 25 }), small: erasOf(books, { count: Infinity, least: 25 }) };
+  const context = { all: books, books, bulk: bulkDays(all), kept, eras: erasOf(books), fine: erasOf(books, { count: 8, least: 25 }), small: erasOf(books, { count: Infinity, least: 25 }) };
   const out = [];
   for (const [name, rule] of Object.entries(RULES)) {
     try {
@@ -329,15 +334,11 @@ export function findingsOf(reads, { today = new Date().toISOString().slice(0, 10
     if (!writers.length) out.splice(again, 1);
     else out[again] = { ...out[again], writers, count: out[again].count - 1, timeline: { ...out[again].timeline, rows: out[again].timeline.rows.filter((r) => r.name !== companion.writer) } };
   }
-  return out.sort((a, b) => b.score - a.score);
+  return out.sort((a, b) => FIRST.has(b.rule) - FIRST.has(a.rule) || b.score - a.score);
 }
 
 /* ───────────────────────── Words ───────────────────────── */
 
-const MONTHS = {
-  nl: ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'],
-  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
-};
 const LANGS = {
   nl: { en: 'het Engels', nl: 'het Nederlands', fr: 'het Frans', de: 'het Duits', es: 'het Spaans', it: 'het Italiaans' },
   en: { en: 'English', nl: 'Dutch', fr: 'French', de: 'German', es: 'Spanish', it: 'Italian' },
@@ -415,9 +416,6 @@ export function describe(f, lang = 'nl', labels = null) {
         text: S(`van je boeken in ${era(f.era)} was niet in ${LANGS.nl[f.language] || f.language} (${list(others, lang)}). Meestal is dat ${pct(1 - f.usual)}.`,
           `of your books in ${era(f.era)} were not in ${LANGS.en[f.language] || f.language} (${list(others, lang)}). Usually it is ${pct(1 - f.usual)}.`) };
     }
-    case 'seasons': return { kicker: S('Je leesjaar', 'Your reading year'), big: MONTHS[lang][f.busiest],
-      text: S(`lees je het meest uit, ${MONTHS.nl[f.quietest]} het minst: ${dec(f.ratio, lang)} keer zo weinig, over ${f.years} jaar.`,
-        `is when you finish most, ${MONTHS.en[f.quietest]} the fewest: ${dec(f.ratio, lang)} times as few, over ${f.years} years.`) };
     case 'life': return { kicker: S('Sinds ' + f.first, 'Since ' + f.first), big: num(f.reads, lang),
       text: [S(`${num(f.books, lang)} boeken`, `${num(f.books, lang)} books`), f.comics && `${num(f.comics, lang)} comics`,
         f.pages > 0 && S(`${num(f.pages, lang)} bladzijden`, `${num(f.pages, lang)} pages`), f.minutes >= 60 && S(`${num(f.minutes / 60, lang)} uur geluisterd`, `${num(f.minutes / 60, lang)} hours listened`),

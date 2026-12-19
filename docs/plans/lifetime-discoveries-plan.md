@@ -6,8 +6,11 @@ day (at the end): a page, comics kept out, the line on writer and book pages, th
 *Door de jaren / Over the years*. Release 1 built on his "Start release 1", on branch
 `claude/lifetime-discoveries`: `lifetime.js` and its tests, with eras counted back from now (a
 sixth of the books each, so the big year 2021 doesn't swallow the present), comics out of every
-rule, the months said only when a month is busy year after year. On his data ten of the eleven
-speak; the months stay silent. The report (`lifetime-findings.md`, not committed) is with him. This follows [year-visuals-plan.md](year-visuals-plan.md), whose
+rule. Tuned the same day to his verdicts on the report (`lifetime-findings.md`, not committed):
+phases from categories, never tags; gaps only from the year the log is kept (2011 for him: "I
+didn't log them; count gaps after 2011 only"); no months ("Leave months out"); how he rates first,
+since that was the news ("Nothing really new to me, except perhaps how I rate"). All ten speak on
+his whole log. Next: release 2, the page. This follows [year-visuals-plan.md](year-visuals-plan.md), whose
 *old friends* card is what the review points to.
 
 ## Why
@@ -135,13 +138,19 @@ The strongest comes first, and a discovery that isn't true for his data isn't sh
 
 ## The discoveries
 
+The order on the page: how he rates first (`rereads`, `ratingsOver`), what was news to him; then
+the strongest first.
+
 Each is a rule over all the reads shown. Like the deck's rules, it gives nothing or one finding,
 with a score. Floors keep it silent where the data is thin.
 
 The rules use reads in two ways:
 
-- **Writers, series and rereads** use every dated read.
-- **Anything about when** (months, rates, new writers per year) leaves out bulk days. On those
+- **Writers, series and rereads** use every dated read, but a gap between two reads counts only
+  from the year the log is kept (`keptFrom`: the latest year before which the log is thin, under
+  a tenth of the reads at under a third of the rate since; 2011 for him). Before it he read those
+  writers, he just did not log them.
+- **Anything about when** (new writers per year) leaves out bulk days. On those
   days the date is the day of logging, not of reading.
 
 ### Companions
@@ -153,11 +162,11 @@ The rules use reads in two ways:
    - Picture: his row on the deck's timeline (`timelineOf`), with every year that has a read.
 2. **Found again** (`foundAgain`). Writers back after 10 years or more, books only, up to seven,
    the longest gap first.
-   - Example: *Na tien jaar of langer vond je ze terug: Stephen King na 22 jaar, Dan Simmons en
-     Guy Gavriel Kay na 19.*
+   - Example: *11 jaar zat er tussen Dan Simmons in 2012 en in 2023. Ook Stephen Baxter, Scott
+     Lynch en Steven Erikson las je pas na tien jaar of langer weer.*
    - Picture: one timeline row each, the empty years being the point.
 3. **Series picked up again** (`seriesAgain`). A series continued after 5 years or more.
-   - Example: *Hyperion Cantos: in 1990 begonnen, in 2023 verder gelezen.*
+   - Example: *Na 2011 las je verder in Discworld, in 2024.*
 4. **Settling in** (`settling`). The share of books by a writer new to the log, per year. Only
    years with 10 books or more count, bulk days left out. Said when the latest three years are
    20 points or more below the first three.
@@ -202,10 +211,8 @@ The rules use reads in two ways:
 
 ### The whole
 
-11. **The reading year** (`seasons`). The busiest and quietest month over all years with 10 books
-    or more, bulk days left out. Said when one is twice the other.
-    - Example: *In juli lees je het meest, in oktober het minst.*
-    - Picture: twelve small bars.
+11. **The reading year** (`seasons`): left out (Michel, 2026-12-19). January and July were his
+    busiest months, but no month was busy year after year.
 12. **At the top of the page** (not a rule): the count of reads since the first year, the
     pages, the hours listened, the ★ 10s, as a quiet line. The same goes for Journal and Calendar.
 
