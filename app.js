@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.9.2'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.10.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -2797,6 +2797,8 @@ function facetsOf() {
     { value: 'notfound', name: t('Not found by the catalogues'), notName: t('Found by the catalogues'), test: (b) => !!(b.unresolved || b.pending) },
     host && { value: 'unpublished', name: t('Not published to {host}', { host }), notName: t('Published without trouble'), test: (b) => !!b.boekenError },
     { value: 'begun', name: t('Review begun'), notName: t('No review begun'), test: (b) => (b.reviews || []).some((r) => r.begun) },
+    { value: 'reference', name: t('Reference work'), notName: t('Not a reference work'), test: (b) => b.reference === true },
+    { value: 'maybereference', name: t('Maybe a reference work'), notName: t('Not maybe a reference work'), test: maybeReference },
   ].filter(Boolean) });
   for (const facet of facets) facet.edition = facet.values.some((v) => v.edition);
   return facets;
@@ -5077,6 +5079,11 @@ function openBulkEdit(chosen) {
       set: (book, format) => { const e = faceIn(book); e.format = format; if (format === 'audiobook') delete e.pages; else delete e.duration; },
     }),
     oneOf(t('Language'), languageCodes(), { name: languageName, has: (b, code) => faceIn(b).language === code, set: (book, code) => { faceIn(book).language = code; W.cameFrom(faceIn(book), 'language', W.YOU); } }),
+    oneOf(t('Reference work'), ['yes', 'no'], {
+      name: (v) => (v === 'yes' ? t('Reference work') : t('Not a reference work')),
+      has: (b, v) => (v === 'yes' ? b.reference === true : b.reference === false),
+      set: (book, v) => { book.reference = v === 'yes'; },
+    }),
     categoryNames().length > 0 && someOf(t('Categories'), categoryNames(), {
       name: categoryName,
       has: (b, c) => (b.categories || []).includes(c),
@@ -6222,6 +6229,7 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
   const language = oneChip(languageCodes(), src.language, languageName);
   const categories = someChips(categoryNames(), book.categories || [], categoryName);
   const tags = h('input', { name: 'tags', value: (book.tags || []).map(tagName).join(', '), autocomplete: 'off', autocapitalize: 'off', list: 'tagNames' });
+  const referenceBox = h('input', { type: 'checkbox', name: 'reference', checked: book.reference === true });
   // What it was first written in, and its title then: the book's, whichever edition this is.
   const original = originalPicker(book.originalLanguage);
   const originalTitle = h('input', { name: 'originalTitle', value: book.originalTitle || '', placeholder: t('Only if it differs'), autocomplete: 'off', autocapitalize: 'sentences' });
@@ -6266,6 +6274,7 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
     (categories.value.size > 0 || categoryNames().length > 0) && h('div', { class: 'field' }, h('span', { text: t('Categories') }), categories.el),
     field(t('Tags'), tags),
     h('datalist', { id: 'tagNames' }, tagNames().map((value) => h('option', { value }))),
+    h('label', { class: 'bulk-check reference-check' }, referenceBox, h('span', null, t('Reference work'), h('small', { text: ` · ${t('to look things up in, not to read from cover to cover')}` }))),
     lists.length > 0 && h('div', { class: 'sheet-section form-lists' }, h('h3', { text: whole ? t('Lists') : show(READING) }),
       listPicker(on, { only: whole ? null : (l) => isStatus(l.id) })),
     ownership && h('div', { class: 'sheet-section form-have' }, h('h3', { text: t('This copy') }), ownership.el,
@@ -6293,6 +6302,8 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
       title: v('title'), author: writersIn(people).join(', '),
       categories: [...categories.value], tags: tagsOf(commaList(tags.value)),
       series: v('series'), seriesNumber: null, seriesLabel: '',
+      // Reference: said yes, or said no where it was said before (a no that is said stops it being proposed).
+      ...(referenceBox.checked ? { reference: true } : book.reference != null && { reference: false }),
       ...(original.value && { originalLanguage: original.value }),
       // The original title only when it is another than the title (one corrected to the same says nothing).
       ...(originalTitle.value.trim() && W.fold(originalTitle.value) !== W.fold(f.title.value) && { originalTitle: originalTitle.value.replace(/\s+/g, ' ').trim() }),
@@ -6547,7 +6558,10 @@ const { sortedReviews, settleRating } = R;
 /** The reading lists, of which a book is on one at most (the fixed ones, and any put in their group). */
 const readingGroup = () => [...new Set([...W.STATUS, ...lists.filter((l) => l.group === READING).map((l) => l.id)])];
 
-const longDate = (day) => new Date(`${day}T12:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+const longDate = (day) => (/^\d{4}$/.test(day) ? t('in {year}', { year: day })
+  : /^\d{4}-\d\d$/.test(day) ? monthLabel(`${day}-15`)
+  : new Date(`${day}T12:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }));
+const isDay = (date) => /^\d{4}-\d\d-\d\d$/.test(String(date || ''));
 /** Two days as one span, saying only what differs: "16–17 December 2026", "16 November – 2 December 2026". */
 const dayRange = (from, to) => new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })
   .formatRange(new Date(`${from}T12:00:00`), new Date(`${to}T12:00:00`));
@@ -7309,6 +7323,8 @@ function openBooklogForm(book, back) {
     e.preventDefault();
     const fail = (message) => { error.textContent = message; error.hidden = false; };
     if (!status.some((l) => on[l.id])) return fail(t('Choose a reading status.'));
+    // A read's post on the booklog is of a day: one read without a day (or only a year) gets one first, never today made up.
+    if ((on.read || on.abandoned) && !(book.reviews || []).some((r) => isDay(r.date))) return fail(t('Read, but not when: give the read its day first (Add review), then add it.'));
     if (!language) return fail(t('Choose a language.'));
     if (!chosen.size) return fail(t('Choose at least one category.'));
     main.language = language;
@@ -7388,6 +7404,36 @@ function bookActions(book, again) {
         : h('button', { class: 'btn btn-outline btn-danger', type: 'button', text: t('Drop'), onclick: () => confirmDrop(book) }));
   }
   return null;
+}
+
+/**
+ * Books to look things up in rather than read from start to end, as proposed to be marked
+ * Reference (docs/plans/app-on-reads-plan.md, case 4), until said yes or no: those tagged so, and
+ * the cooking, language and computing books without a read (a cookbook read through is food writing).
+ */
+const REFERENCE_TAGS = new Set(['kookboek', 'woordenboek', 'encyclopedie', 'naslagwerk', 'natuurgids', 'game-guide', 'recepten', 'snelle-recepten']);
+const REFERENCE_CATEGORIES = new Set(['koken', 'taal', 'informatica']);
+const maybeReference = (b) => b.reference == null && ((b.tags || []).some((tag) => REFERENCE_TAGS.has(tag))
+  || ((b.categories || []).some((c) => REFERENCE_CATEGORIES.has(c)) && !(b.reviews || []).some((r) => r.date) && !lists.some((l) => l.group === READING && shelves(b)[l.id])));
+
+/**
+ * Read, I don't know when: a book read once but never logged goes on Read without a day, a read
+ * of its own that counts among the books read and in no year (docs/plans/app-on-reads-plan.md,
+ * case 2). Offered on a book with no reading status, not a reference work, not on the booklog
+ * (whose posts are reads with a day). A day, a year or words are given later with Add review.
+ */
+function readNotWhen(book, again) {
+  if (book.reference || book.boeken || lists.some((l) => l.group === READING && shelves(book)[l.id])) return null;
+  return h('button', {
+    class: 'link-btn', type: 'button', text: t('Read, I don’t know when'),
+    onclick: async () => {
+      const before = structuredClone(book);
+      book.lists = place({ ...book.lists }, 'read');
+      await saveBook(book);
+      again();
+      toast(t('On Read, without a day'), { action: t('Undo'), onAction: async () => { await putBack(book, before); if (sheet.isOpen) again(); } });
+    },
+  });
 }
 
 /**
@@ -7739,7 +7785,7 @@ function openBook(book, rows) {
     const day = (d) => d && longDate(d);
     const when = read.state === 'reading' ? (read.started ? t('Reading since {day}', { day: day(read.started) }) : t('Reading'))
       : read.state === 'planned' ? t('To read')
-      : [read.started && read.date && read.started < read.date ? dayRange(read.started, read.date) : day(read.date), read.state === 'abandoned' && t('Did not finish')].filter(Boolean).join(' · ') || t('Read');
+      : [isDay(read.started) && isDay(read.date) && read.started < read.date ? dayRange(read.started, read.date) : day(read.date), read.state === 'abandoned' && t('Did not finish')].filter(Boolean).join(' · ') || t('Read, not when');
     return [when, read.review?.rating != null && `★ ${read.review.rating}`, read.review?.draft && t('review begun')].filter(Boolean).join(' · ');
   };
   const readEl = (read) => {
@@ -7757,6 +7803,11 @@ function openBook(book, rows) {
         !VISITING && review && (read.review || (read.date && read.state !== 'reading' && read.state !== 'planned')) && h('button', {
           class: 'icon-btn', type: 'button', 'aria-label': read.review ? t('Edit review') : t('Add review'), title: read.review ? null : t('Add review'),
           onclick: () => openReviewForm(book, review, again),
+        }, icon('pencil')),
+        // Read, not when (only its list says it): its day, a year or words are given here, starting from no day.
+        !VISITING && !review && read.state === 'finished' && !read.date && h('button', {
+          class: 'icon-btn', type: 'button', 'aria-label': t('Add review'), title: t('Add review'),
+          onclick: () => openReviewForm(book, null, again, { dateless: true }),
         }, icon('pencil'))),
       text && h('div', { class: 'prose' }, renderMarkdown(text)));
   };
@@ -7791,8 +7842,8 @@ function openBook(book, rows) {
         }),
         metaLine(b) && h('p', { class: 'book-meta', text: metaLine(b, undefined, { words: true }) }),
         // What it is in and about, quietly: the language and categories, then the tags.
-        (b.language || book.originalLanguage || book.categories?.length > 0 || book.tags?.length > 0) && h('p', { class: 'book-meta page-about' },
-          [languageLine(b, book), ...(book.categories || []).map(categoryName)].filter(Boolean).join(' · '),
+        (b.language || book.originalLanguage || book.categories?.length > 0 || book.tags?.length > 0 || book.reference) && h('p', { class: 'book-meta page-about' },
+          [languageLine(b, book), ...(book.categories || []).map(categoryName), book.reference && t('reference work')].filter(Boolean).join(' · '),
           book.tags?.length > 0 && h('span', { text: (b.language || book.originalLanguage || book.categories?.length ? ' · ' : '') + book.tags.map(tagName).join(', ') })),
         listTags(book, null),
         !VISITING && coverSearch(book, viewer, main)),
@@ -7812,9 +7863,11 @@ function openBook(book, rows) {
     (!VISITING || shownReads.length > 0 || synopsisEl) && h('div', { class: 'sheet-section reads' },
       h('div', { class: 'section-head' },
         h('h3', { text: t('Reads') }),
-        !VISITING && h('button', { class: 'link-btn', type: 'button', onclick: () => openReviewForm(book, reviewTarget(book), again) }, icon('plus'), t('Add review'))),
+        !VISITING && h('div', { class: 'section-links' },
+          readNotWhen(book, again),
+          h('button', { class: 'link-btn', type: 'button', onclick: () => openReviewForm(book, reviewTarget(book), again) }, icon('plus'), t('Add review')))),
       synopsisEl,
-      shownReads.length ? shownReads.map(readEl) : !synopsisEl && h('p', { class: 'sheet-note', text: t('No reads yet.') })),
+      shownReads.length ? shownReads.map(readEl) : !synopsisEl && h('p', { class: 'sheet-note', text: t('No reads logged.') })),
     VISITING ? keepForMyself(book)
       : h('button', { class: 'btn btn-outline btn-block page-edit', type: 'button', onclick: () => openBookForm({ book, back: again }) }, icon('pencil'), t('Edit details')),
     // Where its details came from (openSources); signed in, what the server kept of it before (openHistory).
@@ -7873,7 +7926,7 @@ const reviewTarget = R.reviewTarget;
 
 /** Write a review, or change one. `back` shows the book's page again. */
 /** `finish`: this review is of the read just finished; saving it also puts the book on Read. */
-function openReviewForm(book, review, back, { finish = false, draft = null } = {}) {
+function openReviewForm(book, review, back, { finish = false, draft = null, dateless = false } = {}) {
   const isNew = !review;
   const today = W.localDay();
   const text = h('textarea', { name: 'text', rows: 9, class: 'review-text', autocapitalize: 'sentences' });
@@ -7885,7 +7938,7 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
   // (text, reading date, rating, edition) is brought back whole, not just its text (review of 2.52.2).
   const base = {
     text: review?.text || '',
-    date: review?.date || (finish || (!review && book.lists?.read) ? today : ''),
+    date: review?.date || (!dateless && (finish || (!review && book.lists?.read)) ? today : ''),
     rating: String(review?.rating ?? ''),
     ed: (W.editionOf(book, review?.ed) || W.mainEdition(book))?.id,
   };
@@ -7900,13 +7953,34 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
   // stays with the read until that is finished, when Mark as read gives it its date (publish.py
   // holds such a review back from the booklog as well).
   const midway = !finish && !!book.lists?.reading && !review?.date;
-  const date = h('input', { name: 'date', type: 'date', max: today, value: from ? from.date : base.date });
+  // A read remembered by its year says only that (case 2 of docs/plans/app-on-reads-plan.md): the
+  // field takes a whole day, or with Only the year, a year.
+  const opened = from ? from.date : base.date;
+  let yearOnly = /^\d{4}$/.test(opened || '');
+  const date = h('input', { name: 'date', type: 'date', max: today, value: yearOnly ? '' : opened });
+  const year = h('input', { name: 'year', type: 'number', min: 1900, max: Number(today.slice(0, 4)), step: 1, inputmode: 'numeric', placeholder: today.slice(0, 4), value: yearOnly ? opened : '' });
+  const dateValue = () => (yearOnly ? year.value.trim() : date.value);
+  const dateField = h('div', { class: 'field date-field' });
+  const drawDate = () => fill(dateField,
+    h('span', { text: yearOnly ? t('Read in') : t('Read on') }),
+    yearOnly ? year : date,
+    h('button', {
+      class: 'link-btn date-swap', type: 'button', text: yearOnly ? t('A day') : t('Only the year'),
+      onclick: () => {
+        yearOnly = !yearOnly;
+        if (yearOnly && date.value) year.value = date.value.slice(0, 4);
+        if (!yearOnly && /^\d{4}$/.test(year.value.trim())) date.value = '';
+        drawDate();
+        (yearOnly ? year : date).focus();
+      },
+    }));
+  drawDate();
   const rating = h('input', { name: 'rating', type: 'number', min: 0, max: 10, step: 1, inputmode: 'numeric', placeholder: '–', value: from ? from.rating : base.rating });
   const error = h('p', { class: 'field-error', hidden: true });
 
   // The edition read: one of the book's (a new read is of its main one), or another one, added on the way.
   let chosen = W.editionOf(book, from?.ed ?? review?.ed) || W.mainEdition(book);
-  const again = (ed, open = true) => openReviewForm(book, review, back, { finish, draft: { text: text.value, date: date.value, rating: rating.value, ed: (ed || chosen).id, open } });
+  const again = (ed, open = true) => openReviewForm(book, review, back, { finish, dateless, draft: { text: text.value, date: dateValue(), rating: rating.value, ed: (ed || chosen).id, open } });
   const box = h('details', { class: 'edition-box', open: !!draft?.open });
   const current = () => (chosen = W.editionOf(book, chosen?.id) || W.mainEdition(book));
   const drawBox = () => current() && fill(box,
@@ -7926,9 +8000,10 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
   async function submit(e) {
     e.preventDefault();
     const stars = rating.value.trim() === '' ? null : Math.round(Number(rating.value));
-    const data = { date: (!midway && date.value) || '', rating: stars, text: text.value.replace(/\r\n?/g, '\n').trim(), ed: current().id };
+    const data = { date: (!midway && dateValue()) || '', rating: stars, text: text.value.replace(/\r\n?/g, '\n').trim(), ed: current().id };
     const fail = (message, input) => { error.className = 'field-error'; error.textContent = message; error.hidden = false; input.focus(); };
     if (stars != null && !(stars >= 0 && stars <= 10)) return fail(t('A rating goes from 0 to 10.'), rating);
+    if (yearOnly && data.date && !(/^\d{4}$/.test(data.date) && data.date >= '1900' && data.date <= today.slice(0, 4))) return fail(t('A year, such as {year}.', { year: today.slice(0, 4) - 10 }), year);
     const blank = !data.text && !data.date && stars == null;
     if (blank && !finish) return fail(t('Write something, or give a reading date or a rating.'), text);
     // The review is written into the book as the shelf has it now, found by its id: never into a
@@ -7984,7 +8059,7 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
     h('label', { class: 'field' }, h('span', { text: t('Review') }), text),
     h('p', { class: 'sheet-note md-hint', text: t('Markdown works: *italic*, **bold**, > quote, [link](https://…).') }),
     h('div', { class: 'field-row' },
-      !midway && h('label', { class: 'field' }, h('span', { text: t('Read on') }), date),
+      !midway && dateField,
       h('label', { class: 'field' }, h('span', { text: t('Rating (0–10)') }), rating)),
     midway && h('p', { class: 'sheet-note', text: t('You are still reading it: the review stays with this read, and goes along when you mark the book as read.') }),
     finish && review && !review.begun && h('p', { class: 'sheet-note', text: t('This is the book’s sentence, the text of its page until you review it. Make it your review, or save it as it is.') }),
@@ -7996,8 +8071,8 @@ function openReviewForm(book, review, back, { finish = false, draft = null } = {
       // Cancel and the × get here only once you have said to throw away what was typed (askDiscard).
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: () => { reviewDraft.drop(draftKey); back(); } }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), t('Save'))));
-  const keep = () => reviewDraft.set(draftKey, { text: text.value, date: date.value, rating: rating.value, ed: chosen?.id, at: new Date().toISOString() });
-  for (const field of [text, date, rating]) field.addEventListener('input', keep);
+  const keep = () => reviewDraft.set(draftKey, { text: text.value, date: dateValue(), rating: rating.value, ed: chosen?.id, at: new Date().toISOString() });
+  for (const field of [text, date, year, rating]) field.addEventListener('input', keep);
   if (draft) keep();   // drawn again for another edition: that choice is kept too
   sheet.open(form, () => reviewDraft.drop(draftKey));   // closed (×, Back) after saying to throw it away
   if (draft || restored) sheet.edited = true;   // what was typed is still there (drawn again, or brought back)
@@ -9487,6 +9562,7 @@ const ATTENTION = [
   { key: 'notfound', address: '#/?other=notfound', name: () => t('Not found by the catalogues'), about: () => t('Scanned, but no catalogue knew the ISBN') },
   { key: 'unpublished', address: '#/?other=unpublished', name: () => t('Not published to the booklog'), about: () => t('Publishing failed; the book says why') },
   { key: 'begun', address: '#/?other=begun', name: () => t('Reviews begun'), about: () => t('Begun while reading, not finished') },
+  { key: 'reference', address: '#/?other=maybereference', name: () => t('Maybe reference works'), about: () => t('Select them, then Edit: reference work, or not') },
   { key: 'aside', sync: true, count: () => sync.aside.length, name: () => t('Kept aside on this device'), about: () => t('Changed here and on another device: choose under Account') },
   { key: 'refused', sync: true, count: () => refusedCount(), name: () => t('Not taken by the server'), about: () => t('Waiting under Account') },
 ];

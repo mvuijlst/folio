@@ -224,12 +224,17 @@ def changed_keys(data):
     return changed
 
 
+YEAR_ONLY = re.compile(r'\d{4}')
+
+
 def for_booklog(data):
     """A book as publishing sees it: the flat view (works.flat), without the reads that stay in
     the app (`local`: taken off the booklog on purpose, so never published again)."""
     flat = works.flat(data)
     if isinstance(flat.get('reviews'), list):
-        flat['reviews'] = [r for r in flat['reviews'] if not (isinstance(r, dict) and r.get('local'))]
+        # Kept in Folio only: a read marked local, and a read that says only its year (remembered
+        # by it, docs/plans/app-on-reads-plan.md): the booklog's posts are reads of a day.
+        flat['reviews'] = [r for r in flat['reviews'] if not (isinstance(r, dict) and (r.get('local') or YEAR_ONLY.fullmatch(str(r.get('date') or ''))))]
     return flat
 
 

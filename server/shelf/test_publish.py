@@ -1133,3 +1133,15 @@ class DropAndFinishTests(BooklogCase):
         self.assertEqual([(r['id'], r['rating'], r['text']) for r in self.book('katabasis').data['reviews']],
                          [('r9', 8, 'Worth the descent.')])
         self.assertEqual(self.publish()[0]['published'], 0)
+
+
+class ForBooklogTests(TestCase):
+    def test_reads_of_a_day_only(self):
+        """A read remembered only by its year, and one marked local, stay in Folio: the booklog's posts are reads of a day."""
+        data = {'id': 'b', 'title': 'T', 'editions': [{'id': 'e1', 'format': 'paper'}], 'main': 'e1',
+                'reviews': [{'id': 'r1', 'date': '1995', 'rating': 7, 'text': ''},
+                            {'id': 'r2', 'date': '2020-05-01', 'rating': 8, 'text': ''},
+                            {'id': 'r3', 'date': '2021-01-01', 'rating': 6, 'text': '', 'local': True},
+                            {'id': 'r4', 'date': '', 'rating': None, 'text': 'A sentence.'}]}
+        self.assertEqual([r['id'] for r in publish.for_booklog(data)['reviews']], ['r2', 'r4'])
+        self.assertEqual(publish.unpublished_reads(publish.for_booklog(data))[0]['id'], 'r2')

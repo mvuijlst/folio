@@ -39,7 +39,8 @@ has not.
   not). A book can be read more than once, each read of one edition, with the day it started
   and ended, its rating and a review in Markdown; a book's page lists its reads. Series, authors and others with their roles, language and original
   language, categories, tags. A paper copy can be marked *can go* or *gone* without losing the
-  book.
+  book. A book read long ago can be *read, I don’t know when*, or read in a year alone; a
+  cookbook or a dictionary is a *reference work*, not a book waiting to be read.
 - **Series.** Drawn book by book, with what you lack; one *Look up* asks Hardcover and Wikidata
   what the series has and puts the missing volumes on *To read*.
 - **Finding and changing.** Filters (a choice can also be left out), orders, four views (list,

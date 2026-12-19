@@ -36,8 +36,10 @@ export function minutesOf(text) {
  * date, day, year, rating, dnf, format, pages, minutes, language, original, published, tags,
  * categories, comic, words, added }. `published` is the year of the book's earliest edition,
  * left empty when the only editions are audiobooks (their date is the recording's, not the book's).
+ * With `years`, also the reads that say only their year (date 'YYYY', counted at its start, `yearOnly`):
+ * for what a year is enough for (Over the years), never for days (the year deck).
  */
-export function readsOf(books) {
+export function readsOf(books, { years: byYear = false } = {}) {
   const out = [];
   for (const book of books || []) {
     if (!book || book.trashed) continue;
@@ -46,14 +48,16 @@ export function readsOf(books) {
     const published = years.length ? Math.min(...years) : null;
     const writers = String(book.author || '').split(',').map((s) => s.trim()).filter(Boolean);
     for (const review of book.reviews || []) {
-      if (!review || !/^\d{4}-\d\d-\d\d/.test(review.date || '')) continue;
+      const yearOnly = byYear && /^\d{4}$/.test(review?.date || '');
+      if (!review || (!yearOnly && !/^\d{4}-\d\d-\d\d/.test(review.date || ''))) continue;
       const e = editionOf(book, review.ed) || mainEdition(book) || {};
       const format = e.format || (e.duration && !e.pages ? 'audiobook' : '');
       const issues = Number(e.issues) > 1 ? Number(e.issues) : 1;
       out.push({
         book: book.id, key: `${book.id}|${review.id || review.date}`, title: book.title || '', writers,
         series: book.series || '', number: Number.isFinite(Number(book.seriesNumber)) && book.seriesNumber !== '' ? Number(book.seriesNumber) : null,
-        date: review.date.slice(0, 10), day: dayOf(review.date), year: Number(review.date.slice(0, 4)),
+        date: review.date.slice(0, 10), day: dayOf(yearOnly ? `${review.date}-01-01` : review.date), year: Number(review.date.slice(0, 4)),
+        ...(yearOnly && { yearOnly: true }),
         rating: review.rating != null && review.rating !== '' && Number.isFinite(Number(review.rating)) ? Number(review.rating) : null,
         dnf: !!review.dnf, format, pages: format === 'audiobook' ? 0 : (Number(e.pages) || 0) * issues,
         minutes: format === 'audiobook' ? minutesOf(e.duration) : 0,
@@ -72,7 +76,7 @@ export function readsOf(books) {
 
 /** Days on which so many reads were finished that they were logged in one go (or were comics): no rhythm is read from them. */
 export function bulkDays(reads, floor = 5) {
-  return new Set([...tally(reads.filter((r) => !r.dnf).map((r) => r.date))].filter(([, n]) => n >= floor).map(([d]) => d));
+  return new Set([...tally(reads.filter((r) => !r.dnf && !r.yearOnly).map((r) => r.date))].filter(([, n]) => n >= floor).map(([d]) => d));
 }
 
 /* ───────────────────────── The pictures ───────────────────────── */

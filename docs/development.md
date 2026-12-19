@@ -135,6 +135,14 @@ earlier way comes back the same (`from_reads` reads both) and takes the new shap
 saved. A book given up with nothing written has a review of its own since 3.8.0 (`dnf`, a date,
 no text), as the booklog import has always made of an abandoned post.
 
+A read's date is a day, empty (read, when unknown: the book is on *Read* with no dated review),
+or since 3.10.0 a year alone (`'1995'`, a read remembered by its year). A year-only read counts
+in that year where years are counted (`readsIn`, `readWithin`, `lifetime.readsOf` through
+`wrapped.readsOf(books, { years: true })`), never where a day is needed (the calendar, the year
+deck, `bulkDays`, Hardcover's `DAY`), and `publish.for_booklog` leaves it out with the reads
+marked `local`. A book's `reference: true` (or `false`, once said no) marks a book to look
+things up in; `maybeReference` in app.js proposes the rest.
+
 ## Server jobs that change records
 
 A management command or timer that changes a book, list or term stores it with

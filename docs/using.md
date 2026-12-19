@@ -333,6 +333,18 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   read's review (*Mark as read* finishes it as it is, even where the book has a sentence); a book
   given up without a review is still a read of its own, given up that day. *Start reading* a book
   read before starts again at the first page, and its earlier reads stay as they were.
+  A book you have read but never logged, and can't say when, takes **Read, I don’t know when**
+  beside *Add review*: it goes on *Read* with a read of no day (*Read, not when*), counted in no
+  year and published nowhere (*Reading status → Read* in *Edit* does the same for many). Its
+  pencil, or *Add review*, can still give that read a day, or **Only the year** when that is
+  all you remember: such a read (*in 1995*) counts in its year under *Year read* and in *Over the
+  years*, never on a day (the calendar, the year deck), and isn't published to the booklog, whose
+  posts are of a day. A book to look things up in, a cookbook or a dictionary, is a **Reference
+  work** (*Edit details*, or *Edit* for many): it says so beside its categories and doesn't offer
+  *Read, I don’t know when*. *Filter → Other* has *Reference work*, and *Maybe a reference work*
+  for those not yet said either way: tagged *kookboek*, *woordenboek*, *encyclopedie*,
+  *naslagwerk*, *natuurgids*, *game-guide* or *recepten*, or in *koken*, *taal* or *informatica*
+  without a read.
   *Edit details* leads to the form with its fields and lists. From there, swiping left or
   right (on a desktop: the arrow keys, or the two arrows on the page) goes to the next or previous book
   of the list it was opened from.
@@ -681,7 +693,8 @@ Settings → *Needs attention* is where the shelf's loose ends are, for five min
 It counts, a kind at a time: books without a cover, paper and e-book copies without a page count,
 copies without a language, books whose original language isn't known, books without a category,
 books that may be the same, books scanned that no catalogue knew, books whose publishing to the
-booklog failed, reviews begun while reading and not finished, and, with an account, copies kept
+booklog failed, reviews begun while reading and not finished, books that may be reference works
+(select them, then *Edit*: reference work or not), and, with an account, copies kept
 aside after a change on two devices and changes the server wouldn't take. Each kind is a filter,
 so a tap shows those books on your shelf, filtered (*Filter → Other* has the ones that weren't
 filters before: *No page count*, *Not found by the catalogues*, *Not published to …*, *Review

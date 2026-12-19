@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../lifetime.js';
-import { readsOf } from '../wrapped.js';
+import { readsOf, bulkDays } from '../wrapped.js';
 
 // Reads as readsOf gives them, from short descriptions.
 let n = 0;
@@ -213,4 +213,14 @@ test('companion counts a writer\'s books once, however often read, and needs fiv
   assert.equal(L.findingsOf([...twice, ...more, ...plain(1990, 2010, 5)]).find((f) => f.kind === 'companion').count, 5);
   const once = [1990, 1995, 2000, 2005, 2010].map((year) => read({ writer: 'B', book: 'one', year }));
   assert.equal(L.findingsOf([...once, ...plain(1990, 2010, 5)]).find((f) => f.kind === 'companion'), undefined, 'one book read five times is no companion');
+});
+
+test('a read remembered by its year counts in Over the years, never on a day or in the year deck', () => {
+  const book = { id: 'y', title: 'Y', author: 'A', categories: ['fantasy'], editions: [{ id: 'e1', format: 'paper', pages: 100 }],
+    reviews: [{ id: 'r1', ed: 'e1', date: '1995', rating: 7 }, { id: 'r2', ed: 'e1', date: '2020-03-04', rating: 8 }, { id: 'r3', ed: 'e1', date: '' }] };
+  assert.deepEqual(readsOf([book]).map((r) => r.date), ['2020-03-04'], 'the year deck takes days only');
+  const life = L.readsOf([book]);
+  assert.deepEqual(life.map((r) => [r.date, r.year, !!r.yearOnly]), [['1995', 1995, true], ['2020-03-04', 2020, false]]);
+  const many = Array.from({ length: 6 }, (_, i) => ({ ...book, id: `y${i}`, reviews: [{ id: 'r', ed: 'e1', date: '1995' }] }));
+  assert.deepEqual([...bulkDays(L.readsOf(many))], [], 'six reads of 1995 are no bulk day');
 });

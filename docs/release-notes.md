@@ -12,6 +12,21 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.10.0 · 2026-12-19
+
+The first cases of the plan for the app on reads ([app-on-reads-plan.md](plans/app-on-reads-plan.md)):
+
+- **Read, I don’t know when** on a book's page puts a book you have read, but never logged, on
+  *Read* without a day: counted in no year, published nowhere. Its pencil can give it a day later.
+- **Only the year** in the review form, for a read remembered by its year alone: it counts in that
+  year under *Year read* and in *Over the years*, never on a day (calendar, year deck), and the
+  booklog doesn't get it. Adding a book read without a day to the booklog asks for the day first.
+- **Reference work**, a mark for books to look things up in (cookbooks, dictionaries): in the
+  book's form and in *Edit* for many, shown beside its categories, a filter under *Other*, and
+  *Maybe reference works* in *Needs attention* for those tagged so, or cooking, language and
+  computing books without a read, until you say yes or no.
+- A book's page with no reads says *No reads logged*, not *No reads yet*.
+
 ## 3.9.2 · 2026-12-19
 
 - In English, a category's name is English even without the booklog's names (signed out, or

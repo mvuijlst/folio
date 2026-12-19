@@ -4,7 +4,7 @@ From the outside review of 3.7.0 (section 4: Work, Edition, Reading, Review, Syn
 Publication as separate concepts) and Michel's request of 2026-12-19: *"write a plan for the app on
 reads, if this takes into account books I have possibly read but not logged, books on the to read
 list, books like cooking books and dictionaries that are more reference works than books to read
-from cover to cover, etc."* Status: **decided, 2026-12-19** (answers at the end): the cases he named first (stage 4), then stages 1 to 3.
+from cover to cover, etc."* Status: **decided, 2026-12-19** (answers at the end): the cases he named first (stage 4), then stages 1 to 3. Stage 4 built as 3.10.0: *Read, I don’t know when*, a year-only date, the Reference mark with its proposals; To read needed nothing yet (a planned read without a copy comes with stage 3).
 
 ## Where it stands
 
