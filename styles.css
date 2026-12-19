@@ -1673,9 +1673,29 @@ div.list-name { cursor: default; }
 .cal-year { display: flex; align-items: center; gap: 6px; }
 .cal-year h2 { font-family: var(--serif); font-size: 1.4rem; min-width: 3.2em; text-align: center; }
 .cal-plot { margin-top: 12px; overflow-x: auto; }
-.cal-months, .cal-lanes { position: relative; min-width: 640px; }
-.cal-months { height: 22px; border-bottom: 1px solid var(--border); }
-.cal-month { position: absolute; top: 0; padding-left: 4px; border-left: 1px solid var(--border); height: 100%; font-size: .72rem; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+.cal-inner { position: relative; min-width: 640px; padding-bottom: 4px; }
+.cal-months, .cal-lanes { position: relative; }
+.cal-months { height: 26px; border-bottom: 1px solid var(--border); }
+.cal-month {
+  position: absolute; top: 0; height: 100%; padding: 0 0 0 4px; border-left: 1px solid var(--border);
+  text-align: left; font-size: .72rem; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; cursor: pointer;
+}
+.cal-month:hover { color: var(--text); }
+.cal-month[aria-pressed="true"] { color: var(--text); font-weight: 700; }
+/* The month chosen: a quiet band down the year, and the bars of other months held back. */
+.cal-band { position: absolute; top: 0; bottom: 0; background: var(--surface-2); pointer-events: none; }
+.cal-plot.picking .cal-period:not(.in-month) { opacity: .3; }
+.cal-period.lit { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 1; opacity: 1; }
+.cal-detail { margin-top: 16px; }
+.cal-detail h3 { margin: 0 0 4px; }
+.cal-reads { list-style: none; margin: 0; padding: 0; }
+.cal-read { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: center; width: 100%; padding: 8px 0; border-bottom: 1px solid var(--border); text-align: left; }
+.cal-read .cover { width: 36px; }
+.cal-read .cover span { font-size: 1.1rem; }
+.cal-read:hover .journal-title { color: var(--accent); }
+.cal-read-what { min-width: 0; }
+.cal-read-what small { display: block; color: var(--muted); font-size: .84rem; }
+.cal-read-what .cal-read-when { color: var(--faint); }
 .cal-lanes { margin-top: 8px; }
 .cal-period { position: absolute; height: 18px; }
 .cal-period.known {

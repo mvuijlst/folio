@@ -440,7 +440,9 @@ version. The other way round the older server would read books without their rev
 same, which don't, and how many reads there are by state. It changes nothing. On a copy of
 production taken 2026-12-18 (4,012 books): all come back the same, with 1,524 finished reads, 121
 planned and 9 being read; the app's `toReads` gives the same reads for every book. Run it again
-before the cut-over.
+before the cut-over. 3.8.0 changed which read a review begun while reading belongs to where the
+sentence with the reading post comes first (see [development.md](development.md)); both shapes
+come back the same, so `check_reads` still says all.
 
 ## Covers inside books
 

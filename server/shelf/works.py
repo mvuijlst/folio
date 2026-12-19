@@ -419,12 +419,14 @@ def to_reads(book):
             read['absent'] = absent
         return read
 
+    # The review begun while reading is the open read's, even after a sentence with a post (works.js).
+    draft = next((r for r in reviews if not r.get('date') and r.get('begun')), None) if is_open_ else None
     for r in reviews:
         if r.get('date'):
             reads.append(make(r, 'abandoned' if r.get('dnf') else 'finished'))
             continue
         if r.get('begun'):
-            if is_open_ and open_read is None:
+            if r is draft:
                 open_read = make(r, STATE_OF_LIST[status], True)
                 reads.append(open_read)
             else:
@@ -432,11 +434,11 @@ def to_reads(book):
             continue
         if _text(r).strip() and r.get('rating') is None and not synopsis and not r.get('local'):
             synopsis = _text(r)
-            if any(r.get(k) is not None for k in READ_POST) and is_open_ and open_read is None:
+            if any(r.get(k) is not None for k in READ_POST) and is_open_ and open_read is None and draft is None:
                 open_read = {**make({**r, 'text': '', 'rating': None}, STATE_OF_LIST[status]), 'sentence': True}
                 reads.append(open_read)
             else:
-                out['synopsisRef'] = {'id': r.get('id'), **({'ed': r['ed']} if r.get('ed') is not None else {}), 'at': reviews.index(r)}
+                out['synopsisRef'] = {'id': r.get('id'), **({'ed': r['ed']} if r.get('ed') is not None else {}), 'at': reviews.index(r), **post(r)}
             continue
         reads.append(make(r, 'abandoned' if r.get('dnf') else 'finished'))
 
@@ -518,7 +520,8 @@ def from_reads(book, share=False):
         reviews.append(r)
     if out.get('synopsis') and not said:
         ref = out['synopsisRef'] if isinstance(out.get('synopsisRef'), dict) else {'id': f"{out.get('id')}-sentence", **({'ed': out['main']} if out.get('main') else {})}
-        said_ = {'id': ref.get('id'), **({'ed': ref['ed']} if ref.get('ed') is not None else {}), 'date': '', 'rating': None, 'text': out['synopsis']}
+        said_ = {'id': ref.get('id'), **({'ed': ref['ed']} if ref.get('ed') is not None else {}), 'date': '', 'rating': None, 'text': out['synopsis'],
+                 **{k: ref[k] for k in READ_POST if ref.get(k) is not None}}   # its post, where the open read was a draft
         at = ref.get('at')
         reviews.insert(min(at, len(reviews)) if isinstance(at, int) and not isinstance(at, bool) else len(reviews), said_)
     out.pop('reads', None)

@@ -44,7 +44,7 @@ has not.
   what the series has and puts the missing volumes on *To read*.
 - **Finding and changing.** Filters (a choice can also be left out), orders, four views (list,
   covers, cards, statistics that follow the filters, with a journal of your reads in time and a
-  calendar of reads side by side), searches saved under a name that keep
+  calendar of reads side by side, a month of it listed with covers), searches saved under a name that keep
   themselves up to date, and editing many books at once. Each detail says where it came from,
   and what you correct by hand is never filled in again by a lookup; *Needs attention* gathers
   what could be better (covers, page counts, languages, categories, duplicates…) a kind at a time.

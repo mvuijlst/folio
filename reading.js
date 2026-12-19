@@ -27,11 +27,39 @@ export function settleRating(book) {
 /** The review with this id, in the book as it is (never a copy handed out earlier: the lost Fisherman review). */
 export const reviewById = (book, id) => (book.reviews || []).find((r) => r.id === id) || null;
 
-/** The book's undated review: one begun while reading (`begun`), or its sentence. Finishing the read completes it. */
-export const undated = (book) => sortedReviews(book).find((r) => !r.date && !r.dnf) || null;
-
 /** The review begun for the read going on, if any. */
 export const draftOf = (book) => (book.lists?.reading ? (book.reviews || []).find((r) => r.begun && !r.date) || null : null);
+
+/**
+ * What Mark as read opens on: the review begun for the read going on, else the book's undated one
+ * (its sentence). The draft first: a sentence that came earlier in the book's reviews is what the book
+ * is about, not what you wrote about this read (outside review of 3.7.0, 2.1).
+ */
+export const undated = (book) => draftOf(book)
+  || (book.reviews || []).find((r) => !r.date && !r.dnf && !r.begun && r.rating == null && String(r.text ?? '').trim()) || null;
+
+const makeId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+/**
+ * The read the book's list says ended (Read, Did not finish) when no review stands for it: that read
+ * as a review of its own (no text, no rating), so starting the book again does not take it away with
+ * the list entry (outside review of 3.7.0, 2.2). Its day is the day the list entry was made when
+ * Folio ended the read (the entry says when it started), else not said: never a day made up.
+ */
+export function keepEnded(book, { id = makeId() } = {}) {
+  const lists = book.lists || {};
+  const on = lists.abandoned ? 'abandoned' : lists.read ? 'read' : null;
+  if (!on) return null;
+  const reviews = book.reviews || [];
+  const stands = on === 'abandoned' ? reviews.some((r) => r.dnf) : reviews.some((r) => !r.dnf && (r.date || r.rating != null || r.begun));
+  if (stands) return null;
+  const entry = lists[on];
+  const started = typeof entry?.started === 'string' ? entry.started : '';
+  const date = started && typeof entry.at === 'string' ? localDay(entry.at) : '';
+  const review = { id, date, rating: null, text: '', ...(on === 'abandoned' && { dnf: true }), ...(started && { started }) };
+  (book.reviews ||= []).push(review);
+  return review;
+}
 
 /**
  * The review Add review is for. While a book is being read (again), the read going on: the review
@@ -67,8 +95,9 @@ export function moveTo(book, id, { at = new Date().toISOString(), group = STATUS
  * of edition `ed` when given, else of the one it was meant to be of. Earlier reads are not touched:
  * this is also how a book is read again (startReread).
  */
-export function startReading(book, { at, ed = null, group } = {}) {
+export function startReading(book, { at, ed = null, group, id } = {}) {
   const meant = editionOf(book, ed) || mainEdition(book);
+  keepEnded(book, { id });
   for (const key of PROGRESS) delete book[key];
   moveTo(book, 'reading', { at, group });
   if (meant && (book.editions || []).length > 1) book.main = meant.id;
@@ -144,12 +173,13 @@ export function finishReading(book, { review, day = localDay(), group } = {}) {
 /**
  * Given up: the read going on ends on Did not finish, on `day`. A review begun while reading is
  * this read's, given up that day, as Mark as read finishes one: one read, not a finished one beside
- * it (review of 3.0.1). Without one, the list entry keeps the day it started.
+ * it (review of 3.0.1). Without one, the read is a review of its own all the same, with no text and
+ * no rating: given up that day, kept when the book is started again (outside review of 3.7.0, 2.2).
  */
-export function abandonReading(book, { day = localDay(), group } = {}) {
+export function abandonReading(book, { day = localDay(), group, id = makeId() } = {}) {
   if (!book.lists?.reading) return moveTo(book, 'abandoned', { group });
-  const written = draftOf(book);
-  if (written) { written.date = day; written.dnf = true; delete written.begun; }
+  const written = draftOf(book) || editReading(book, id, { date: day, rating: null, text: '' });
+  written.date = day; written.dnf = true; delete written.begun;
   endRead(book, 'abandoned', written, { group });
   return settleRating(book);
 }

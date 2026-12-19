@@ -731,21 +731,24 @@ export function toReads(book) {
     if (absent.length) read.absent = absent;
     return read;
   };
+  // The review begun while reading is the open read's, even where the sentence (with the open read's
+  // post) comes before it among the reviews (outside review of 3.7.0, 2.1).
+  const draft = open ? reviews.find((r) => !r.date && r.begun) : null;
   for (const r of reviews) {
     if (r.date) { reads.push(make(r, r.dnf ? 'abandoned' : 'finished')); continue; }
     if (r.begun) {
       // A review begun while reading: the open read's draft (the open read is this one).
-      if (open && !openRead) { openRead = make(r, STATE_OF_LIST[status], true); reads.push(openRead); } else reads.push(make(r, 'finished', true));
+      if (r === draft) { openRead = make(r, STATE_OF_LIST[status], true); reads.push(openRead); } else reads.push(make(r, 'finished', true));
       continue;
     }
     if (hasWords(r) && r.rating == null && !synopsis && !r.local) {
       // The book's sentence. Its post, if it has one, is the open read's (a to-read or reading post);
       // else the review it was keeps its id and edition for the way back (synopsisRef).
       synopsis = textOf(r);
-      if (POST.some((k) => r[k] != null) && open && !openRead) {
+      if (POST.some((k) => r[k] != null) && open && !openRead && !draft) {
         openRead = { ...make({ ...r, text: '', rating: null }, STATE_OF_LIST[status]), sentence: true };
         reads.push(openRead);
-      } else out.synopsisRef = { id: r.id, ...(r.ed != null && { ed: r.ed }), at: reviews.indexOf(r) };
+      } else out.synopsisRef = { id: r.id, ...(r.ed != null && { ed: r.ed }), at: reviews.indexOf(r), ...post(r) };
       continue;
     }
     // Words with a rating, or a second undated text: an opinion without a date.
@@ -815,6 +818,7 @@ export function fromReads(book) {
   if (out.synopsis && !synopsisSaid) {
     const ref = isObj(out.synopsisRef) ? out.synopsisRef : { id: `${out.id}-sentence`, ...(out.main && { ed: out.main }) };
     const said = { id: ref.id, ...(ref.ed != null && { ed: ref.ed }), date: '', rating: null, text: out.synopsis };
+    for (const k of POST) if (ref[k] != null) said[k] = ref[k];   // its post, where the open read was a draft
     reviews.splice(Number.isInteger(ref.at) ? Math.min(ref.at, reviews.length) : reviews.length, 0, said);
   }
   delete out.reads;

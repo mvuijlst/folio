@@ -1,0 +1,87 @@
+{
+  "about": "A review begun while reading, after the sentence that carries the reading post: the draft is the read going on, the sentence keeps its post (outside review of 3.7.0, 2.1).",
+  "before": {
+    "id": "lighthouse",
+    "v": 2,
+    "title": "The Lighthouse",
+    "author": "A. Keeper",
+    "editions": [
+      {
+        "id": "e1",
+        "isbn": "9780000000002"
+      }
+    ],
+    "main": "e1",
+    "boeken": "the-lighthouse",
+    "reviews": [
+      {
+        "id": "sentence",
+        "ed": "e1",
+        "date": "",
+        "rating": null,
+        "text": "A novel about a lighthouse.",
+        "boeken": "the-lighthouse",
+        "url": "https://boeken.example/the-lighthouse/"
+      },
+      {
+        "id": "draft",
+        "ed": "e1",
+        "date": "",
+        "rating": 8,
+        "text": "I loved the keeper.",
+        "begun": true
+      }
+    ],
+    "lists": {
+      "reading": {
+        "at": "2026-12-10T08:00:00.000Z",
+        "started": "2026-12-10"
+      }
+    },
+    "pagesRead": 120
+  },
+  "after": {
+    "id": "lighthouse",
+    "v": 2,
+    "title": "The Lighthouse",
+    "author": "A. Keeper",
+    "editions": [
+      {
+        "id": "e1",
+        "isbn": "9780000000002"
+      }
+    ],
+    "main": "e1",
+    "boeken": "the-lighthouse",
+    "lists": {},
+    "synopsisRef": {
+      "id": "sentence",
+      "ed": "e1",
+      "at": 0,
+      "boeken": "the-lighthouse",
+      "url": "https://boeken.example/the-lighthouse/"
+    },
+    "reads": [
+      {
+        "id": "draft",
+        "ed": "e1",
+        "state": "reading",
+        "date": "",
+        "review": {
+          "text": "I loved the keeper.",
+          "rating": 8,
+          "draft": true
+        },
+        "listed": {
+          "at": "2026-12-10T08:00:00.000Z",
+          "started": "2026-12-10"
+        },
+        "started": "2026-12-10",
+        "progress": {
+          "pagesRead": 120
+        }
+      }
+    ],
+    "synopsis": "A novel about a lighthouse."
+  }
+}

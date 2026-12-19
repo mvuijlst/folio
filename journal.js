@@ -5,25 +5,34 @@
 // it started; a read with only the day it ended is a mark on that day, never a span made up for it.
 //
 // Both take the books the place shows (app.js: its filters and search) and their reads as works.js
-// toReads gives them. Nothing here draws; app.js does (journalOf).
+// toReads gives them, and the filters that are about one read rather than the book (`within`): Year
+// read and the filters of a copy, as the charts count reads (outside review of 3.7.0, 2.3). A book
+// read in 2020 and in 2026 shows under Year read 2020 only what happened in 2020. Nothing here draws;
+// app.js does (statsPage).
 import { toReads, localDay } from './works.js';
 
 export const KINDS = ['started', 'finished', 'abandoned'];
 const FULL = /^\d{4}-\d{2}-\d{2}$/;
 const PARTIAL = /^\d{4}(-\d{2})?(-\d{2})?$/;
 
-/** The reads of `book` as toReads has them, with the book. */
-const readsOf = (book) => (toReads(book).reads || []).map((read) => ({ book, read }));
+/** The reads of `book` as toReads has them, with the book; with `keep(book, read)`, those it keeps. */
+const readsOf = (book, keep) => (toReads(book).reads || []).filter((read) => !keep || keep(book, read)).map((read) => ({ book, read }));
+
+/**
+ * What a filter says of reads: `span` [from, to] (years: Year read), `keep(book, read)` (the filters
+ * of a copy, on the edition read). Either can be left out.
+ */
+const inSpan = (day, span) => !span || (Number(day.slice(0, 4)) >= span[0] && Number(day.slice(0, 4)) <= span[1]);
 
 /**
  * What happened, newest first: {day, kind, book, read, rating}. `day` is as the read says it,
  * a whole day or only a year or month ("2019", "2019-05"). A read started and still going is one
  * event (started); one finished or given up is two when it said when it started.
  */
-export function eventsOf(books) {
+export function eventsOf(books, { span = null, keep = null } = {}) {
   const out = [];
   for (const book of books) {
-    for (const { read } of readsOf(book)) {
+    for (const { read } of readsOf(book, keep)) {
       const rating = read.review?.rating ?? null;
       if (FULL.test(read.started || '')) out.push({ day: read.started, kind: 'started', book, read, rating: null });
       if ((read.state === 'finished' || read.state === 'abandoned') && PARTIAL.test(read.date || '')) {
@@ -33,7 +42,7 @@ export function eventsOf(books) {
   }
   // Newest first; on one day an end before a start (the order in which you'd tell it, backwards).
   const order = { finished: 0, abandoned: 0, started: 1 };
-  return out.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : order[a.kind] - order[b.kind]));
+  return out.filter((e) => inSpan(e.day, span)).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : order[a.kind] - order[b.kind]));
 }
 
 /** Events grouped by month ('YYYY-MM', or 'YYYY' for those that say only a year), in the order given. */
@@ -56,10 +65,10 @@ export const daysBetween = (from, to) => Math.round((ms(to) - ms(from)) / DAY);
  * ended on a whole day (or goes on: `open`, to `today`). Otherwise only its end is known (`from` null).
  * Reads with neither a whole day of start nor of end are left out.
  */
-export function periodsOf(books, today = localDay()) {
+export function periodsOf(books, today = localDay(), { keep = null } = {}) {
   const out = [];
   for (const book of books) {
-    for (const { read } of readsOf(book)) {
+    for (const { read } of readsOf(book, keep)) {
       const ended = (read.state === 'finished' || read.state === 'abandoned') && FULL.test(read.date || '') ? read.date : null;
       const started = FULL.test(read.started || '') ? read.started : null;
       const open = read.state === 'reading' && !!started;
@@ -73,12 +82,12 @@ export function periodsOf(books, today = localDay()) {
   return out;
 }
 
-/** The years that have a period in them, newest first. */
-export function yearsOf(periods) {
+/** The years that have a period in them, newest first; with `span`, only those in it. */
+export function yearsOf(periods, span = null) {
   const years = new Set();
   for (const p of periods) {
     const last = Number(p.to.slice(0, 4));
-    for (let y = Number((p.from || p.to).slice(0, 4)); y <= last; y += 1) years.add(y);
+    for (let y = Number((p.from || p.to).slice(0, 4)); y <= last; y += 1) if (!span || (y >= span[0] && y <= span[1])) years.add(y);
   }
   return [...years].sort((a, b) => b - a);
 }

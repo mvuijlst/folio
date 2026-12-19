@@ -12,6 +12,30 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.8.0 · 2026-12-19
+
+From an outside review of 3.7.0: three things it found wrong with reads, and the calendar on a phone.
+
+- **The calendar's months can be chosen.** Tap a month's name above the bars: the books read in
+  it are listed under the year, with their covers, their days and how long they took, and their
+  bars stand out from the rest of the year (on a phone, a read of a few days was a sliver too
+  small to read or tap). Pointing at a book in the list lights its bar; tapping it opens it.
+  Tapping the month again lets it go.
+- **Mark as read finishes the review you began, not the book's sentence.** A book with its
+  sentence (from the assistant, or its booklog page) whose review you began while reading opened
+  the review form on the sentence; *Mark as read* now finishes what you wrote, as it does for a
+  book without a sentence (the sentence stays the book's note). The way a book becomes reads (for
+  the sync and the server) had the same muddle and takes the review begun as the read going on.
+- **Giving a book up without a word about it keeps that read.** *Did not finish* with no review
+  begun left nothing but the list entry, so the journal didn't show it given up, and starting the
+  book again took that read away. It is now a read of its own, given up that day, with when it
+  started. Starting again a book given up before 3.8 in the same way keeps that read too (with its
+  day when Folio ended it; one put on *Did not finish* otherwise keeps no day, not a made-up one).
+- **The journal and the calendar follow *Year read* and the filters of a copy as the charts do**:
+  by the read, not the book. A book read in 2020 and in 2026 shows, under 2020, only what happened
+  in 2020; the calendar offers only the years of the span, and a filter on format or language
+  keeps only the reads of an edition that passes it.
+
 ## 3.7.0 · 2026-12-18
 
 - **The journal and the calendar are part of Statistics**, not a view of their own: they are only

@@ -61,3 +61,21 @@ test('most at once, the longest, and days between', () => {
   assert.equal(longest(periods).days, 56);   // 5 January to 1 March, both days counted
   assert.equal(daysBetween('2026-03-28', '2026-03-30'), 2);   // over the change to summer time
 });
+
+test('Year read and the filters of a copy hold for single reads, as in the charts (review of 3.7.0, 2.3)', () => {
+  const twice = book('twice', [
+    { id: 'a', ed: 'e1', date: '2020-05-04', rating: 6, text: '', started: '2020-04-20' },
+    { id: 'b', ed: 'e2', date: '2026-03-02', rating: 9, text: '', started: '2026-02-10' },
+  ]);
+  twice.editions.push({ id: 'e2', format: 'audiobook' });
+  const span = [2020, 2020];
+  assert.deepEqual(eventsOf([twice], { span }).map((e) => [e.day, e.kind, e.rating]), [
+    ['2020-05-04', 'finished', 6], ['2020-04-20', 'started', null],
+  ]);
+  const periods = periodsOf([twice], '2026-12-18');
+  assert.deepEqual(yearsOf(periods, span), [2020]);
+  assert.deepEqual(yearsOf(periods), [2026, 2020]);
+  const keep = (b, read) => read.ed === 'e2';   // say, Format: audiobook
+  assert.deepEqual(eventsOf([twice], { keep }).map((e) => e.read.id), ['b', 'b']);
+  assert.deepEqual(periodsOf([twice], '2026-12-18', { keep }).map((p) => p.read.id), ['b']);
+});

@@ -16,8 +16,8 @@
 | `corners.js` | finds a book's four corners in a photograph of its cover, for *Straighten*, and the proportions it comes out in |
 | `screensaver.js` | the cover wall; loaded only when asked for |
 | `wrapped.js` | your year in books: the pure rules that find what a year of reading says (against the other years), score it and choose the cards, and their words in both languages; also the numbers behind the cards' pictures (`timelineOf`, `curveOf`, `shelfOf`, `shelve`; the ratings card carries its points), so `wrapcards.js` only draws; tested in `tests/wrapped.test.mjs` |
-| `reading.js` | what happens to a read, as operations on one read found by its id: `startReading` (and `startReread`), `updateProgress`, `saveDraft`, `finishReading`, `abandonReading`, `editReading`, with `reviewTarget` (which review *Add review* is for) and `endRead` (the start day goes along with the read); on the kept shape, as the app and the sync see a book, never saving or drawing; tested in `tests/reading.test.mjs` through `works.js toReads`, with the reread and Did-not-finish cases of the review of 3.0.1 |
-| `journal.js` | the reading journal and calendar: what happened when (`eventsOf`, `byMonth`), reads as periods known or only ended (`periodsOf`), lanes for those that overlap (`lanesOf`), most at once and the longest; `app.js` (`journalOf`) draws; tested in `tests/journal.test.mjs` |
+| `reading.js` | what happens to a read, as operations on one read found by its id: `startReading` (and `startReread`), `updateProgress`, `saveDraft`, `finishReading`, `abandonReading` (a review of its own even with nothing written), `editReading`, with `reviewTarget` (which review *Add review* is for), `undated` (what *Mark as read* opens on: the review begun before the sentence), `keepEnded` (a read that ended on a list without a review becomes one before the book starts again) and `endRead` (the start day goes along with the read); on the kept shape, as the app and the sync see a book, never saving or drawing; tested in `tests/reading.test.mjs` through `works.js toReads`, with the reread and Did-not-finish cases of the review of 3.0.1 |
+| `journal.js` | the reading journal and calendar: what happened when (`eventsOf`, `byMonth`), reads as periods known or only ended (`periodsOf`), lanes for those that overlap (`lanesOf`), most at once and the longest; each takes the filters that are about one read (`span` of Year read, `keep` for the filters of a copy, from `app.js readFilter`); `app.js` (`statsPage`, `readingCalendar` with its month list) draws; tested in `tests/journal.test.mjs` |
 | `wrapcards.js` | draws that year's cards on a canvas (1080 × 1920) and shows them full screen, with save and share; loaded only when asked for |
 | `lang-nl.js` | the app's text in Dutch |
 | `sw.js`, `manifest.webmanifest`, `icons/` | offline support and install metadata |
@@ -127,7 +127,12 @@ The app keeps books in the old shape too; only sync carries reads (schema 4): `s
 turns each book sent into reads (`W.asReads`) and each book received back (`W.asKept`), and the
 server does the same the other way (`clean_change`, `Book.as_change`). The day a read started
 lives on its review (`started`), or, for a read finished without one, on its list entry
-(`lists.read.started`); the book page shows `W.toReads(book)`.
+(`lists.read.started`); the book page shows `W.toReads(book)`. Since 3.8.0 a review begun while
+reading is the read going on even where the book's sentence, carrying the reading post, comes
+before it among the reviews (the sentence keeps that post on `synopsisRef`); a book stored the
+earlier way comes back the same (`from_reads` reads both) and takes the new shape when it is next
+saved. A book given up with nothing written has a review of its own since 3.8.0 (`dnf`, a date,
+no text), as the booklog import has always made of an abandoned post.
 
 ## Server jobs that change records
 

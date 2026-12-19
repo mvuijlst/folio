@@ -275,7 +275,11 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   how many ran at once at most and the longest. A read that only says when it ended is a dot
   on that day in a row of its own, never a span made up for it; one still going (on *Reading*)
   fades out at today and is left out of the counts. A read that says only a year or a month is
-  in the journal under it, but not in the calendar.
+  in the journal under it, but not in the calendar. Tapping a month's name in the calendar lists
+  the books read in it under the year, with their covers, days and how long they took, and holds
+  back the bars of the other months; pointing at a book in the list lights its bar. Both count by
+  the read, as the charts do: with *Year read* on 2020, a book read in 2020 and again in 2026 shows
+  only what happened in 2020, and the calendar only the years of the span.
 - **Your year in books.** Statistics narrowed to one year (the *Year read* filter on a single year)
   begin with **Your 2025** (*Jouw 2025*): that year as a deck of cards, full screen, of your whole
   shelf whatever the place. It opens on the year (books, comics apart, pages, hours, the writer
@@ -314,7 +318,9 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   (again), else about the latest read that has only its date; a read that ended without a review
   has its own pencil to add one. *Mark as read* and *Did not finish* keep the day the book went to
   *Reading* (the calendar day where you were), and a review begun while reading becomes that
-  read's review; *Start reading* a book read before starts again at the first page.
+  read's review (*Mark as read* finishes it as it is, even where the book has a sentence); a book
+  given up without a review is still a read of its own, given up that day. *Start reading* a book
+  read before starts again at the first page, and its earlier reads stay as they were.
   *Edit details* leads to the form with its fields and lists. From there, swiping left or
   right (on a desktop: the arrow keys, or the two arrows on the page) goes to the next or previous book
   of the list it was opened from.
