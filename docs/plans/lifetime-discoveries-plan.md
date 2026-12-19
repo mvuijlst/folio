@@ -15,6 +15,7 @@ as 3.9.0 on the same branch, checked on a local copy of his shelf in Dutch, desk
 Release 3 (the line on writer and book pages) was built and dropped the same day: both lines said
 what the page already shows (*"I could already see what the sentence says before my eyes"*). Only
 its fix to counting went out, as 3.9.1: a writer's books counted once, five books for a companion.
+Release 4 (the README's paragraph and picture; using.md had it since 3.9.0) as 3.9.2: the plan is done.
 This follows [year-visuals-plan.md](year-visuals-plan.md), whose
 *old friends* card is what the review points to.
 

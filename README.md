@@ -57,6 +57,15 @@ has not.
 
   ![Four cards from a 2024 deck: the year's pace, a good run, old friends and the year as a bookshelf](docs/screenshots/year-deck.webp)
 
+- **Over the years.** Once the reads shown span ten years and a hundred books, Statistics also
+  tells what they say together that no year does: books read again and whether they kept their
+  rating, a category rated higher lately, the writer read over the longest stretch, writers and
+  series come back to after years, fewer writers new to you than before, a pair of categories
+  that belonged to a few years, from paper to a screen to the ear. Each is a sentence and a small
+  picture, following the place and its filters; comics are kept out.
+
+  ![Over the years: the whole in figures, then rereads that kept their rating, science fiction rated higher lately, Terry Pratchett from 1988 to 2026, and series picked up again after years](docs/screenshots/over-the-years.webp)
+
 - **Covers.** Taken from the catalogues, photographed and straightened, pasted or shared in;
   a queue goes through the books that have none.
 - **Safe.** Deleting puts a book in the Trash; a backup file of the whole shelf can be saved

@@ -200,6 +200,8 @@ export function names(records, kind, { booklog = {}, used = [] } = {}) {
     if (!slug || out.has(slug)) return;
     out.set(slug, { id: `${kind}:${slug}`, kind, value: slug, nl: '', en: kind === 'category' ? CATEGORY_EN[slug] || '' : '', aliases: [] });
   };
+  // The fixed categories always have their English names, booklog or not (signed out, offline).
+  if (kind === 'category') for (const slug of Object.keys(CATEGORY_EN)) add(slug);
   for (const slug of Object.keys(booklog)) add(slug);
   for (const slug of used) add(slug);
   for (const [slug, title] of Object.entries(booklog)) if (clean(title)) out.get(slug).nl = clean(title);   // the booklog's name, even when it is the slug itself

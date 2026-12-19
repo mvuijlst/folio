@@ -12,6 +12,12 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.9.2 · 2026-12-19
+
+- In English, a category's name is English even without the booklog's names (signed out, or
+  before they arrive): Over the years said *geschiedenis + religie* for *history + religion*.
+- The README shows Over the years, with a picture of the page (`docs/screenshots/over-the-years.webp`).
+
 ## 3.9.1 · 2026-12-19
 
 - Over the years counts a writer's books, not their reads: a book read twice is one book (Terry

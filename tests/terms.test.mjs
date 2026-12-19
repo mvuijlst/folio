@@ -90,6 +90,7 @@ test('categories and tags are named from the booklog, your records on top', () =
   assert.deepEqual(T.canonicalTags(['België', 'Belgium', 'Space Opera', 'Lanfeust des étoiles'], map), ['belgie', 'space-opera', 'lanfeust-des-etoiles']);
   const cats = T.names([], 'category', { used: ['geschiedenis'] });
   assert.equal(T.nameOf(cats, 'geschiedenis', 'en'), 'history');
+  assert.equal(T.nameOf(T.names([], 'category'), 'religie', 'en'), 'religion', 'without the booklog and unused, still in English');
 });
 
 test('tag suggestions: two spellings, a category, a series', () => {
