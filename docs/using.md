@@ -281,6 +281,17 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   the read, as the charts do: with *Year read* on 2020, a book read in 2020 and again in 2026 shows
   only what happened in 2020, and the calendar only the years of the span (on a single year,
   just that year, without a title or arrows).
+- **Over the years** (*Door de jaren*) is the fourth choice in Statistics, offered when the reads
+  shown span ten years or more and hold a hundred books (comics apart). It says what your whole
+  log says that no year does, each discovery a sentence and a small picture, how you rate first:
+  books read again and whether they kept their rating, a category rated higher or lower lately,
+  the writer you have read over the longest stretch, writers and series you came back to after
+  ten and five years, how many of your books are by writers new to you then and now, categories
+  (or two together) that belonged to a few years, a category's share then and now, paper, screen
+  and ear over the eras, and years whose languages differed. Names open their writer, series or
+  book. It follows the place and its filters, as the journal and the calendar do. It is about
+  dated reads only, and a gap between two reads counts only from the year your log is kept: a
+  writer missing from a thin early log was most likely read, just not logged.
 - **Your year in books.** Statistics narrowed to one year (the *Year read* filter on a single year)
   begin with **Your 2025** (*Jouw 2025*): that year as a deck of cards, full screen, of your whole
   shelf whatever the place. It opens on the year (books, comics apart, pages, hours, the writer

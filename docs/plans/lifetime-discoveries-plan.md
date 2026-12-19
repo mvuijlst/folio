@@ -10,7 +10,9 @@ rule. Tuned the same day to his verdicts on the report (`lifetime-findings.md`, 
 phases from categories, never tags; gaps only from the year the log is kept (2011 for him: "I
 didn't log them; count gaps after 2011 only"); no months ("Leave months out"); how he rates first,
 since that was the news ("Nothing really new to me, except perhaps how I rate"). All ten speak on
-his whole log. Next: release 2, the page. This follows [year-visuals-plan.md](year-visuals-plan.md), whose
+his whole log. Release 2 (the page, *Door de jaren* in Statistics) built on his "Start release 2"
+as 3.9.0 on the same branch, checked on a local copy of his shelf in Dutch, desktop and 390 px.
+This follows [year-visuals-plan.md](year-visuals-plan.md), whose
 *old friends* card is what the review points to.
 
 ## Why

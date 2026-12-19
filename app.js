@@ -19,8 +19,9 @@ import * as Sync from './sync.js';
 import { merge3 } from './merge.js';
 import * as J from './journal.js';
 import * as R from './reading.js';
+import * as L from './lifetime.js';
 
-const APP_VERSION = '3.8.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.9.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -4295,7 +4296,7 @@ function statsOf(rows, faces, facets) {
    happened, newest first: a read started, finished or given up, by month. The calendar draws a year
    of reads as periods side by side, so reads that overlapped stand one above the other; a read that
    only says when it ended is a mark on that day, never a span made up for it. journal.js works it out. */
-const STATS_FORMS = ['charts', 'events', 'calendar'];
+const STATS_FORMS = ['charts', 'events', 'calendar', 'years'];
 const journal = { form: STATS_FORMS.includes(store.get('statsForm', 'charts')) ? store.get('statsForm', 'charts') : 'charts', kind: store.get('journalKind', 'all'), shown: 300, year: null };
 const EVENT_TEXT = () => ({ started: t('Started'), finished: t('Finished it'), abandoned: t('Did not finish') });
 
@@ -4311,7 +4312,7 @@ function readFilter(facets) {
   };
 }
 
-/** The Statistics view: its charts, the journal or the calendar, chosen at the top. */
+/** The Statistics view: its charts, the journal, the calendar or Over the years, chosen at the top. */
 function statsPage(rows, faces, facets) {
   const seg = (label, options, current, set) => h('div', { class: 'seg', role: 'group', 'aria-label': label },
     options.map(([value, text]) => h('button', { type: 'button', 'aria-pressed': String(value === current), text, onclick: () => { set(value); renderLibrary(); } })));
@@ -4320,14 +4321,187 @@ function statsPage(rows, faces, facets) {
   // finished or given up. Otherwise just the charts (the choice made stays for when there are).
   const within = readFilter(facets);
   const read = J.eventsOf(rows, within).some((e) => e.kind !== 'started');
-  const form = read ? journal.form : 'charts';
+  // Over the years, when the reads shown make a reading life (10 years, 100 books).
+  const life = read && lifeReadsOf(rows, within);
+  const lifelong = !!life && L.offered(life);
+  const form = !read || (journal.form === 'years' && !lifelong) ? 'charts' : journal.form;
   return h('div', { class: 'stats-page' },
     read && h('div', { class: 'stats-head' },
-      seg(t('Statistics'), [['charts', t('Charts')], ['events', t('Journal')], ['calendar', t('Calendar')]], form, (v) => { journal.form = v; store.set('statsForm', v); }),
+      seg(t('Statistics'), [['charts', t('Charts')], ['events', t('Journal')], ['calendar', t('Calendar')], lifelong && ['years', t('Over the years')]].filter(Boolean), form,
+        (v) => { journal.form = v; store.set('statsForm', v); }),
       form === 'events' && seg(t('What happened'), [['all', t('Everything')], ...J.KINDS.map((k) => [k, kinds[k]])], journal.kind,
         (v) => { journal.kind = v; journal.shown = 300; store.set('journalKind', v); })),
     form === 'charts' ? statsOf(rows, faces, facets)
+      : form === 'years' ? yearsPage(life)
       : h('div', { class: 'journal' }, form === 'calendar' ? readingCalendar(rows, within) : journalEvents(rows, within)));
+}
+
+/* ───────────────────────── Over the years ─────────────────────────
+   What all the dated reads shown say together that no year does (lifetime.js; plan in
+   docs/plans/lifetime-discoveries-plan.md): each discovery a sentence, a small picture and the
+   books or people it names, how he rates first. Of the place with its filters, as the journal
+   and the calendar are; comics are kept out (lifetime.js). */
+
+/** The dated reads of the books shown, as lifetime.js takes them, narrowed as the filters narrow single reads. */
+function lifeReadsOf(rows, within) {
+  const shown = within.keep ? rows.map((b) => ({ ...b, reviews: (b.reviews || []).filter((r) => within.keep(b, r)) })) : rows;
+  const reads = L.readsOf(shown);
+  return within.span ? reads.filter((r) => r.year >= within.span[0] && r.year <= within.span[1]) : reads;
+}
+
+// The year the log is kept from is the whole shelf's, whatever the filters show (lifetime.js keptFrom).
+let keptCache = { of: null, size: -1, year: null };
+function keptYear() {
+  if (keptCache.of !== books || keptCache.size !== books.length) keptCache = { of: books, size: books.length, year: L.keptFrom(L.readsOf(books)) };
+  return keptCache.year;
+}
+
+function yearsPage(reads) {
+  const found = L.findingsOf(reads, { kept: keptYear() });
+  const life = L.lifeOf(reads);
+  const labels = new Proxy({}, { get: (_, key) => categoryName(String(key)) });
+  const byId = new Map(books.map((b) => [b.id, b]));
+  const word = (n, key) => COUNTED[lang][key][n === 1 ? 0 : 1];
+  const figures = [
+    [statNumber(life.books), word(life.books, 'book')],
+    life.comics > 0 && [statNumber(life.comics), 'comics'],
+    life.pages > 0 && [statNumber(life.pages), t('pages read')],
+    life.minutes >= 60 && [statNumber(life.minutes / 60), t('hours listened')],
+    life.tens > 0 && [statNumber(life.tens), t('times ★ 10')],
+  ].filter(Boolean);
+  const head = h('div', { class: 'stat-figures' },
+    h('p', null, h('b', { text: `${life.first}–${life.last}` }), h('span', { text: t('dated reads only') })),
+    figures.map(([value, label]) => h('p', null, h('b', { text: value }), h('span', { text: label }))));
+  if (!found.length) return h('div', { class: 'stats years' }, head, h('p', { class: 'no-results stat-wide', text: t('Nothing stands out across these years yet.') }));
+  const names = (list) => list.flatMap((name, i) => [i > 0 && ', ', name]);
+  const people = (writers) => names(writers.map((w) => personLink(w.writer)));
+  const seriesLink = (name) => h('a', { href: `#/series/${encodeURIComponent(name)}`, text: name, onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); setView({ series: name }); } });
+  const bookLink = (id, title) => (byId.has(id)
+    ? h('button', { class: 'link-btn', type: 'button', text: title, onclick: () => openBook(byId.get(id)) })
+    : title);
+  const more = (f) => {
+    switch (f.kind) {
+      case 'companion': return [personLink(f.writer)];
+      case 'foundAgain': return people(f.writers);
+      case 'seriesAgain': return names(f.series.map((x) => seriesLink(x.series)));
+      case 'rereads': return names((f.way === 'changed' ? f.moved : [f.longest]).map((p) => bookLink(p.book, p.title)));
+      default: return [];
+    }
+  };
+  const picture = (f) => {
+    switch (f.kind) {
+      case 'companion': return timelineSvg(f.timeline, () => [f.first, f.last]);
+      case 'foundAgain': return timelineSvg(f.timeline, (i) => [f.writers[i]?.before, f.writers[i]?.after]);
+      case 'seriesAgain': return timelineSvg(f.timeline, (i) => [f.series[i]?.before, f.series[i]?.after]);
+      case 'phases': return timelineSvg({ ...f.timeline, rows: f.timeline.rows.map((r) => ({ ...r, name: r.name.split('+').map((c) => categoryName(c)).join(' + ') })) }, () => [], f.rows);
+      case 'settling': return lineSvg(f.points, { min: 0, max: 1, label: (v) => `${Math.round(v * 100)}%`, marks: [f.from, f.to] });
+      case 'rereads': return slopeSvg(f.pairs, f.way === 'constant' ? f.longest.book : null);
+      case 'ratingsOver': return lineSvg(f.eras.filter((e) => Number.isFinite(e.average)).map((e) => [e.from === e.to ? `${e.from}` : `${e.from}–${String(e.to).slice(2)}`, e.average]),
+        { min: Math.floor(Math.min(...f.eras.map((e) => e.average).filter(Number.isFinite)) - .5), max: Math.ceil(Math.max(...f.eras.map((e) => e.average).filter(Number.isFinite)) + .5), label: (v) => `★ ${statNumber(v, 1)}`, last: true });
+      case 'shares': return erasBars(f.eras.map((e) => ({ ...e, parts: [[f.moved[0].category, e.shares[f.moved[0].category], 'var(--accent)']] })), categoryName(f.moved[0].category));
+      case 'formats': return erasBars(f.eras.map((e) => ({ ...e, parts: ['paper', 'ebook', 'audiobook'].map((k) => [k, e.shares[k], STAT_COLOURS[k]]) })), null,
+        ['paper', 'ebook', 'audiobook'].map((k) => [formatName(k), STAT_COLOURS[k]]));
+      default: return null;
+    }
+  };
+  return h('div', { class: 'stats years' }, head, found.filter((f) => f.kind !== 'error').map((f) => {
+    const words = L.describe(f, lang, labels);
+    const linked = more(f);
+    return h('section', { class: 'stat discovery' },
+      h('p', { class: 'stat-note discovery-kicker', text: words.kicker }),
+      h('h2', { text: words.big }),
+      h('p', { class: 'discovery-text', text: words.text }),
+      picture(f),
+      linked.length > 0 && h('p', { class: 'discovery-links' }, linked));
+  }));
+}
+
+const PICTURE_W = 360;
+/** Years across, a row per name: a faint line from the first read to the last, a dot for each year with a read (larger for more), the years the sentence names (`litOf(row)`) in the accent, and a row's stretch (`spans`) as a band. */
+function timelineSvg({ from, to, rows }, litOf = () => [], spans = []) {
+  const W = PICTURE_W, ROW = 30, top = 4, left = 4, right = 8, axis = 18;
+  const x = (y) => left + (to === from ? 0 : ((y - from) / (to - from)) * (W - left - right));
+  const height = top + rows.length * ROW + axis;
+  const decades = [];
+  for (let d = Math.ceil(from / 10) * 10; d <= to; d += 10) decades.push(d);
+  if (!decades.length || decades[0] - from > 4) decades.unshift(from);
+  if (to - decades.at(-1) > 4) decades.push(to);
+  const out = [];
+  for (const d of decades) {
+    out.push(svg('line', { class: 'grid', x1: x(d), x2: x(d), y1: top, y2: height - axis + 2 }));
+    out.push(svg('text', { x: x(d), y: height - 4, 'text-anchor': d === from ? 'start' : d === to ? 'end' : 'middle' }, String(d)));
+  }
+  rows.forEach((row, i) => {
+    const y = top + i * ROW + 22;
+    const years = row.years || [];
+    const span = spans[i];
+    out.push(svg('text', { class: 'row-name', x: left, y: y - 10 }, row.name));
+    if (years.length) out.push(svg('line', { class: 'life-line', x1: x(years[0][0]), x2: x(years.at(-1)[0]), y1: y, y2: y }));
+    if (span) out.push(svg('rect', { class: 'life-span', x: x(span.from) - 4, y: y - 6, width: Math.max(8, x(span.to) - x(span.from) + 8), height: 12, rx: 6 }));
+    for (const [year, n] of years) {
+      out.push(svg('circle', { class: litOf(i).includes(year) ? 'life-dot lit' : 'life-dot', cx: x(year), cy: y, r: n > 1 ? 4.5 : 3 },
+        svg('title', null, `${row.name} · ${year}${n > 1 ? ` · ${n}` : ''}`)));
+    }
+  });
+  return svg('svg', { class: 'scatter life', viewBox: `0 0 ${W} ${height}`, role: 'img', 'aria-label': rows.map((r) => r.name).join(', ') }, out);
+}
+
+/** A line over the years (or eras): [[label, value]]; `marks` [[from, to], [from, to]]: the stretches the sentence compares. */
+function lineSvg(points, { min, max, label, marks = [], last = false }) {
+  const W = PICTURE_W, H = 150, top = 14, left = 4, right = 8, axis = 18;
+  const n = points.length;
+  const x = (i) => left + (n < 2 ? 0 : (i / (n - 1)) * (W - left - right));
+  const y = (v) => top + (1 - (v - min) / (max - min)) * (H - top - axis);
+  const out = [svg('line', { class: 'grid', x1: left, x2: W - right, y1: H - axis, y2: H - axis })];
+  const at = (key) => points.findIndex(([k]) => String(k) === String(key));
+  for (const [a, b] of marks) {
+    const i = at(a), j = at(b);
+    if (i >= 0 && j >= 0) out.push(svg('rect', { class: 'life-band', x: x(i) - 6, y: top - 6, width: x(j) - x(i) + 12, height: H - axis - top + 6 }));
+  }
+  out.push(svg('polyline', { class: 'life-curve', points: points.map(([, v], i) => `${x(i)},${y(v)}`).join(' ') }));
+  points.forEach(([k, v], i) => {
+    const lit = (last && i === n - 1) || marks.some(([a, b]) => i >= at(a) && i <= at(b));
+    out.push(svg('circle', { class: lit ? 'life-dot lit' : 'life-dot', cx: x(i), cy: y(v), r: 3 }, svg('title', null, `${k}: ${label(v)}`)));
+    const every = Math.ceil(n / 6);
+    if (i === 0 || i === n - 1 || (n > 6 ? i % every === 0 && n - 1 - i >= every / 2 : true)) {
+      out.push(svg('text', { x: x(i), y: H - 4, 'text-anchor': i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle' }, String(k)));
+    }
+  });
+  if (last && n) out.push(svg('text', { class: 'life-value', x: x(n - 1), y: y(points[n - 1][1]) - 8, 'text-anchor': 'end' }, label(points[n - 1][1])));
+  return svg('svg', { class: 'scatter life', viewBox: `0 0 ${W} ${H}`, role: 'img' }, out);
+}
+
+/** Each book read again: its first and its last rating over the years, joined; one that moved 3 points or more in the accent, or the one the sentence names (`named`). */
+function slopeSvg(pairs, named = null) {
+  const W = PICTURE_W, H = 170, top = 8, left = 24, right = 8, axis = 18;
+  const from = Math.min(...pairs.map((p) => p.first.year)), to = Math.max(...pairs.map((p) => p.last.year));
+  const x = (yr) => left + (to === from ? 0 : ((yr - from) / (to - from)) * (W - left - right));
+  const y = (v) => top + (1 - (v - 1) / 9) * (H - top - axis);
+  const out = [];
+  for (const v of [2, 4, 6, 8, 10]) {
+    out.push(svg('line', { class: 'grid', x1: left, x2: W - right, y1: y(v), y2: y(v) }));
+    out.push(svg('text', { x: 0, y: y(v) + 4 }, `★${v}`));
+  }
+  out.push(svg('text', { x: left, y: H - 4 }, String(from)), svg('text', { x: W - right, y: H - 4, 'text-anchor': 'end' }, String(to)));
+  for (const p of pairs.slice().sort((a, b) => (a.book === named) - (b.book === named) || Math.abs(a.change) - Math.abs(b.change))) {
+    const cls = Math.abs(p.change) >= 3 || p.book === named ? ' lit' : p.change === 0 ? ' same' : '';
+    out.push(svg('g', { class: `reread${cls}` },
+      svg('title', null, `${p.title} · ${p.first.year}: ★ ${p.first.rating} · ${p.last.year}: ★ ${p.last.rating}`),
+      svg('line', { x1: x(p.first.year), x2: x(p.last.year), y1: y(p.first.rating), y2: y(p.last.rating) }),
+      svg('circle', { cx: x(p.first.year), cy: y(p.first.rating), r: 3 }),
+      svg('circle', { cx: x(p.last.year), cy: y(p.last.rating), r: 3 })));
+  }
+  return svg('svg', { class: 'scatter life', viewBox: `0 0 ${W} ${H}`, role: 'img' }, out);
+}
+
+/** A bar per era, its parts as shares of it: [{from, to, n, parts: [[key, share, colour]]}]; `name` the one part said, or a legend. */
+function erasBars(eras, name, legend = null) {
+  return h('div', { class: 'life-eras' },
+    eras.map((e) => h('div', { class: 'life-era', title: `${e.from}–${e.to} · ${plural(e.n, 'book')}` },
+      h('span', { class: 'life-era-name', text: e.from === e.to ? String(e.from) : `${e.from}–${e.to}` }),
+      h('span', { class: 'life-era-bar' }, e.parts.filter(([, share]) => share > 0).map(([key, share, colour]) => h('i', { style: `width:${(share * 100).toFixed(1)}%;background:${colour}`, title: `${key}: ${Math.round(share * 100)}%` }))),
+      h('span', { class: 'life-era-value', text: name ? `${Math.round(e.parts[0][1] * 100)}%` : '' }))),
+    legend && h('p', { class: 'legend' }, legend.map(([label, colour]) => h('span', null, h('i', { style: `background:${colour}` }), label))));
 }
 
 /** 'YYYY-MM' as "December 2026", 'YYYY' as itself. */

@@ -572,6 +572,34 @@ button.col:hover .col-bar { opacity: .75; }
 .scatter .dot { fill: var(--series-1); fill-opacity: .5; cursor: pointer; transition: fill-opacity .15s ease; }
 .scatter .dot:hover { fill-opacity: 1; }
 .stat-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Over the years: a discovery is a kicker, a large line, a sentence, a small picture */
+.years .discovery h2 { font-size: 1.6rem; margin-top: 2px; font-variant-numeric: lining-nums; }
+.discovery-kicker { text-transform: uppercase; letter-spacing: .08em; font-size: .72rem; margin: 0; }
+.discovery-text { margin-top: 6px; font-size: .94rem; line-height: 1.45; color: var(--muted); }
+.discovery-links { margin-top: 10px; font-size: .86rem; color: var(--faint); }
+.discovery-links a, .discovery-links .link-btn { color: var(--text); }
+.scatter.life { margin-top: 14px; max-width: 520px; }
+.life .row-name { fill: var(--muted); font-size: 11.5px; }
+.life .life-line { stroke: var(--border); stroke-width: 2; }
+.life .life-dot { fill: var(--series-1); fill-opacity: .85; }
+.life .life-dot.lit { fill: var(--accent); fill-opacity: 1; }
+.life .life-span { fill: var(--accent-tint); }
+.life .life-band { fill: var(--surface-2); }
+.life .life-curve { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; }
+.life .life-value { fill: var(--accent); font-size: 12px; font-weight: 600; }
+.life .reread line { stroke: var(--series-1); stroke-opacity: .55; stroke-width: 1.5; }
+.life .reread circle { fill: var(--series-1); }
+.life .reread.same line { stroke: var(--faint); stroke-opacity: .45; }
+.life .reread.same circle { fill: var(--faint); }
+.life .reread.lit line { stroke: var(--accent); stroke-opacity: 1; stroke-width: 2; }
+.life .reread.lit circle { fill: var(--accent); }
+.life-eras { display: grid; gap: 6px; margin-top: 14px; max-width: 520px; }
+.life-era { display: grid; grid-template-columns: 6.5em 1fr 2.8em; align-items: center; gap: 10px; font-size: .82rem; }
+.life-era-name { color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.life-era-bar { display: flex; height: 10px; background: var(--surface-2); }
+.life-era-bar i { display: block; height: 100%; }
+.life-era-value { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .stream { display: block; width: 100%; height: auto; margin-top: 14px; }
 .stream text { fill: var(--faint); font-family: var(--sans); font-size: 11px; font-variant-numeric: tabular-nums; }
 .stream .band { stroke: var(--bg); stroke-width: 1.5; }
@@ -1654,6 +1682,9 @@ div.list-name { cursor: default; }
 
 /* The journal (app.js journalOf): what happened by month, and a year of reads side by side. */
 .stats-head { display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 4px 0 14px; }
+/* Four choices on a phone, each on one line (Door de jaren is the longest) */
+.stats-head .seg button { white-space: nowrap; }
+@media (max-width: 480px) { .stats-head .seg button { padding: 5px 9px; } }
 .journal { padding: 0 0 40px; }
 .journal-events { list-style: none; margin: 0; padding: 0; }
 .journal-event { display: grid; grid-template-columns: 2.2em 9.5em 1fr; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); }

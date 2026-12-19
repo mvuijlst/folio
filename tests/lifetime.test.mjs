@@ -26,9 +26,9 @@ test('offered: a reading life is 100 finished books over 10 years; comics do not
   assert.equal(L.offered([...plain(2010, 2019, 5), ...plain(2010, 2019, 5, { comic: true })]), false, 'half of them comics');
 });
 
-test('lifeOf counts the books and the comics apart, the pages of the books, the tens', () => {
-  const life = L.lifeOf([read({ year: 1990, rating: 10, pages: 200 }), read({ year: 2020, comic: true, pages: 50, rating: 10 }), read({ year: 2021, format: 'audiobook', pages: 0, minutes: 600 })]);
-  assert.deepEqual(life, { reads: 3, books: 2, comics: 1, first: 1990, last: 2021, pages: 200, minutes: 600, tens: 2 });
+test('lifeOf counts the books and the comics apart; pages, hours and tens are the books\' only', () => {
+  const life = L.lifeOf([read({ year: 1990, rating: 10, pages: 200 }), read({ year: 2020, comic: true, pages: 50, rating: 10, minutes: 30 }), read({ year: 2021, format: 'audiobook', pages: 0, minutes: 600 })]);
+  assert.deepEqual(life, { reads: 3, books: 2, comics: 1, first: 1990, last: 2021, pages: 200, minutes: 600, tens: 1 });
 });
 
 test('erasOf counts back from now: the latest era is whole, the thin oldest years join the era after them', () => {

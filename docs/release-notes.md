@@ -12,6 +12,21 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.9.0 · 2026-12-19
+
+- **Over the years** (*Door de jaren*): a fourth choice in Statistics, beside the charts, the
+  journal and the calendar, when the reads shown span ten years or more and hold a hundred books.
+  It tells what all your dated reads say together that no single year does, each as a sentence
+  with a small picture: how you rate first (books read again that kept their rating, a category
+  rated higher or lower lately), then the writer read over the longest stretch, writers and series
+  you came back to after years, fewer new writers than you used to read, a pair of categories
+  that belonged to a few years, a category's share then and now, from paper to a screen to your
+  ears, and years whose languages differed. Writers, series and books named open their pages.
+  It follows the place and its filters (on fantasy, it is about your fantasy). Comics count in
+  none of it; the line at the top names them apart. A gap between two reads counts only from the
+  year your log is kept (before it, a writer missing is one read but not logged), and nothing is
+  said from tags, which date a word, not a taste. Worked out in `lifetime.js`.
+
 ## 3.8.1 · 2026-12-19
 
 - **The calendar under one Year read has no year to go to.** With *Year read* on a single year,

@@ -21,6 +21,8 @@
  */
 import { bulkDays, timelineOf } from './wrapped.js';
 
+export { readsOf } from './wrapped.js';
+
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
 const group = (items, key) => {
@@ -63,15 +65,15 @@ export function offered(reads) {
   return years.at(-1) - years[0] + 1 >= LEAST_YEARS;
 }
 
-/** The whole in numbers: { reads, books, comics, first, last, pages, minutes, tens }. */
+/** The whole in numbers: { reads, books, comics, first, last, pages, minutes, tens } (pages, hours and ★ 10s of the books: comics only counted). */
 export function lifeOf(reads) {
   const done = (reads || []).filter((r) => !r.dnf);
   const books = done.filter((r) => !r.comic);
   const years = yearsOf(done);
   return {
     reads: done.length, books: books.length, comics: done.length - books.length, first: years[0] ?? null, last: years.at(-1) ?? null,
-    pages: books.reduce((s, r) => s + r.pages, 0), minutes: done.reduce((s, r) => s + r.minutes, 0),
-    tens: done.filter((r) => r.rating === 10).length,
+    pages: books.reduce((s, r) => s + r.pages, 0), minutes: books.reduce((s, r) => s + r.minutes, 0),
+    tens: books.filter((r) => r.rating === 10).length,
   };
 }
 
