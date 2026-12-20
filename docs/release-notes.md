@@ -12,6 +12,23 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.15.0 · 2026-12-20
+
+**Over the years shows what it found.** Every discovery opens the books behind it (asked for by
+the outside review of 3.14.0: "12 of 15" should show the fifteen):
+
+- Under each, *The 15 books behind it* (*De 15 boeken erachter*); a click on the large figure
+  opens it too. Each book comes once with every read it had: its day and rating, one after the
+  other for a book read again, the format or language where that is what the discovery says.
+- The books come in groups that say what they show: the same rating and another; before and
+  since with how many books and the average of each (so a category rated higher lately shows
+  how many books that rests on); each writer or series with the years between; the books by a
+  writer new to you in the first years and the last; a category in the first era and the
+  latest; each era with its paper, screen and ear; the books not in your usual language.
+- Opened, the discovery takes the whole width, its sentence and picture keeping their size.
+  Groups with many books stay folded until opened, and nothing is drawn until it is. A book opens
+  on a click; what was open stays open when you come back from it or change the view.
+
 ## 3.14.1 · 2026-12-20
 
 Four things found by an outside review of 3.14.0, three of them about reads:

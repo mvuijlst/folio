@@ -115,10 +115,11 @@ const RULES = {
       const count = new Set(rs.map((r) => r.book)).size;   // books, a reread once
       if (count < 5) continue;
       const ys = yearsOf(rs), stretch = ys.at(-1) - ys[0];
-      if (stretch >= 15 && (!best || stretch > best.stretch || (stretch === best.stretch && count > best.count))) best = { writer, first: ys[0], last: ys.at(-1), stretch, count, years: ys.length };
+      if (stretch >= 15 && (!best || stretch > best.stretch || (stretch === best.stretch && count > best.count))) best = { writer, first: ys[0], last: ys.at(-1), stretch, count, years: ys.length, rs };
     }
     if (!best) return null;
-    return { kind: 'companion', score: clamp(0.35 + best.stretch / 80 + best.count / 150), ...best,
+    const { rs, ...told } = best;
+    return { kind: 'companion', score: clamp(0.35 + best.stretch / 80 + best.count / 150), ...told, evidence: [{ about: 'writer', name: best.writer, reads: rs }],
       timeline: timelineOf(books, [{ name: best.writer, of: (r) => r.writers.includes(best.writer) }], best.last, [best.first, best.last]) };
   },
 
@@ -127,7 +128,7 @@ const RULES = {
     const rows = [];
     for (const [writer, rs] of group(books, (r) => r.writers)) {
       const gap = widest(yearsOf(rs), kept);
-      if (gap && gap.gap >= 10) rows.push({ writer, ...gap, count: rs.length });
+      if (gap && gap.gap >= 10) rows.push({ writer, ...gap, count: rs.length, reads: rs });
     }
     if (!rows.length) return null;
     rows.sort((a, b) => b.gap - a.gap || b.count - a.count || a.writer.localeCompare(b.writer));
@@ -142,7 +143,7 @@ const RULES = {
     const rows = [];
     for (const [series, rs] of group(all, (r) => r.series)) {
       const gap = widest(yearsOf(rs), kept);
-      if (gap && gap.gap >= 5) rows.push({ series, ...gap, count: rs.length });
+      if (gap && gap.gap >= 5) rows.push({ series, ...gap, count: rs.length, reads: rs });
     }
     if (!rows.length) return null;
     rows.sort((a, b) => b.gap - a.gap || b.count - a.count || a.series.localeCompare(b.series));
@@ -159,12 +160,15 @@ const RULES = {
    */
   settling({ books, bulk }) {
     const seen = new Set();
-    const byYear = new Map();
+    const byYear = new Map(), counted = new Map();
     let behind = 0;
     for (const r of books) {
       if (!r.writers.length) continue;
       const fresh = r.writers.some((w) => !seen.has(w));
-      if (behind >= 100 && !bulk.has(r.date)) { const y = byYear.get(r.year) || byYear.set(r.year, [0, 0]).get(r.year); y[0] += fresh ? 1 : 0; y[1]++; }
+      if (behind >= 100 && !bulk.has(r.date)) {
+        const y = byYear.get(r.year) || byYear.set(r.year, [0, 0]).get(r.year); y[0] += fresh ? 1 : 0; y[1]++;
+        (counted.get(r.year) || counted.set(r.year, []).get(r.year)).push({ r, fresh });
+      }
       r.writers.forEach((w) => seen.add(w));
       behind++;
     }
@@ -172,8 +176,11 @@ const RULES = {
     if (points.length < 6) return null;
     const first = mean(points.slice(0, 3).map(([, s]) => s)), last = mean(points.slice(-3).map(([, s]) => s));
     if (Math.abs(first - last) < 0.2) return null;
+    // What was counted in the first three years and the last three: the books by a writer new then.
+    const stretch = (ys) => { const xs = ys.flatMap(([y]) => counted.get(y)); return { about: 'new', from: ys[0][0], to: ys.at(-1)[0], n: xs.length, reads: xs.filter((x) => x.fresh).map((x) => x.r) }; };
     return { kind: 'settling', way: last < first ? 'settled' : 'exploring', score: clamp(0.3 + Math.abs(first - last)), first, last,
-      from: [points[0][0], points[2][0]], to: [points.at(-3)[0], points.at(-1)[0]], points };
+      from: [points[0][0], points[2][0]], to: [points.at(-3)[0], points.at(-1)[0]], points,
+      evidence: [stretch(points.slice(0, 3)), stretch(points.slice(-3))] };
   },
 
   /**
@@ -186,16 +193,19 @@ const RULES = {
       const rated = rs.filter((r) => r.rating != null);
       if (rated.length < 2) continue;
       const a = rated[0], b = rated.at(-1);
-      pairs.push({ book: a.book, title: a.title, first: { year: a.year, rating: a.rating, key: a.key }, last: { year: b.year, rating: b.rating, key: b.key }, change: b.rating - a.rating, gap: b.year - a.year });
+      pairs.push({ book: a.book, title: a.title, first: { year: a.year, rating: a.rating, key: a.key }, last: { year: b.year, rating: b.rating, key: b.key }, change: b.rating - a.rating, gap: b.year - a.year, reads: rs });
     }
     if (pairs.length < 5) return null;
     pairs.sort((x, y) => Math.abs(y.change) - Math.abs(x.change) || y.gap - x.gap);
     const same = pairs.filter((p) => p.change === 0);
     const moved = pairs.filter((p) => Math.abs(p.change) >= 3);
-    if (moved.length) return { kind: 'rereads', way: 'changed', score: clamp(0.5 + moved.length / 10 + Math.abs(moved[0].change) / 20), count: pairs.length, same: same.length, moved, pairs };
+    // Every book read again, each with all its reads: the same rating, and the others.
+    const kept = { about: 'same', n: same.length, reads: same.flatMap((p) => p.reads) };
+    const other = { about: 'other', n: pairs.length - same.length, reads: pairs.filter((p) => p.change !== 0).flatMap((p) => p.reads) };
+    if (moved.length) return { kind: 'rereads', way: 'changed', score: clamp(0.5 + moved.length / 10 + Math.abs(moved[0].change) / 20), count: pairs.length, same: same.length, moved, pairs, evidence: [other, kept].filter((g) => g.n) };
     if (same.length / pairs.length < 0.6) return null;
     const longest = same.slice().sort((x, y) => y.gap - x.gap)[0];
-    return { kind: 'rereads', way: 'constant', score: clamp(0.3 + (same.length / pairs.length) * 0.3 + longest.gap / 100), count: pairs.length, same: same.length, longest, most: Math.max(...pairs.map((p) => Math.abs(p.change))), pairs };
+    return { kind: 'rereads', way: 'constant', score: clamp(0.3 + (same.length / pairs.length) * 0.3 + longest.gap / 100), count: pairs.length, same: same.length, longest, most: Math.max(...pairs.map((p) => Math.abs(p.change))), pairs, evidence: [kept, other].filter((g) => g.n) };
   },
 
   /**
@@ -225,7 +235,7 @@ const RULES = {
       const from = inside[0], to = inside.at(-1);
       const base = within(from, to) / all.length;
       if (share < 0.8 || base > 0.5) continue;
-      rows.push({ name: key, parts: key.split('+'), from, to, count: rs.length, share, lift: share / base, going: to >= years.at(-1) - 1 });
+      rows.push({ name: key, parts: key.split('+'), from, to, count: rs.length, share, lift: share / base, going: to >= years.at(-1) - 1, reads: rs });
     }
     // Two together that are the same reads as one of them alone say nothing more.
     const alone = new Map(rows.filter((r) => r.parts.length === 1).map((r) => [r.name, r]));
@@ -248,7 +258,8 @@ const RULES = {
       .filter((m) => Math.abs(m.last - m.first) >= 0.1).sort((x, y) => Math.abs(y.last - y.first) - Math.abs(x.last - x.first));
     if (!moved.length) return null;
     const shown = moved.slice(0, 2);
-    return { kind: 'shares', score: clamp(0.3 + Math.abs(shown[0].last - shown[0].first)), moved: shown, then: span(a), now: span(b),
+    const of = (e) => ({ about: 'share', category: shown[0].category, from: e.from, to: e.to, n: e.reads.length, reads: e.reads.filter((r) => r.categories.includes(shown[0].category)) });
+    return { kind: 'shares', score: clamp(0.3 + Math.abs(shown[0].last - shown[0].first)), moved: shown, then: span(a), now: span(b), evidence: [of(a), of(b)],
       eras: eras.map((e) => ({ ...span(e), shares: Object.fromEntries(shown.map((m) => [m.category, shareOf(e.reads, (r) => r.categories.includes(m.category))])) })) };
   },
 
@@ -267,12 +278,13 @@ const RULES = {
       const x = of(before), y = of(now.reads);
       if (x.length < 20 || y.length < 20) continue;
       const then = mean(x.map((r) => r.rating)), since = mean(y.map((r) => r.rating));
-      if (Math.abs(since - then) >= 0.6) out.push({ category, then, now: since, n: [x.length, y.length] });
+      if (Math.abs(since - then) >= 0.6) out.push({ category, then, now: since, n: [x.length, y.length], reads: [x, y] });
     }
     if (!out.length) return null;
     out.sort((p, q) => Math.abs(q.now - q.then) - Math.abs(p.now - p.then));
-    const best = out[0];
-    return { kind: 'ratingsOver', score: clamp(0.3 + Math.abs(best.now - best.then) / 2), ...best, since: now.from, others: out.slice(1, 3),
+    const { reads: [x, y], ...best } = out[0];
+    return { kind: 'ratingsOver', score: clamp(0.3 + Math.abs(best.now - best.then) / 2), ...best, since: now.from, others: out.slice(1, 3).map(({ reads, ...o }) => o),
+      evidence: [{ about: 'before', since: now.from, average: best.then, reads: x }, { about: 'since', since: now.from, average: best.now, reads: y }],
       eras: eras.map((e) => ({ ...span(e), average: mean(rated(e.reads).filter((r) => best.category == null || r.categories.includes(best.category)).map((r) => r.rating)) })) };
   },
 
@@ -285,7 +297,8 @@ const RULES = {
     const path = eras.reduce((p, e) => (p.at(-1)?.format === e.main ? (p.at(-1).to = e.to, p) : [...p, { format: e.main, from: e.from, to: e.to }]), []);
     const listened = eras.at(-1).shares.audiobook - eras[0].shares.audiobook;
     if (path.length < 2 && listened < 0.15) return null;
-    return { kind: 'formats', score: clamp(0.3 + (path.length - 1) / 6 + Math.max(0, listened)), path, listened: eras.at(-1).shares.audiobook, eras };
+    const evidence = fine.map((e) => ({ about: 'formats', from: e.from, to: e.to, counts: Object.fromEntries(kinds.map((k) => [k, e.reads.filter((r) => r.format === k).length])), reads: e.reads, show: 'format' }));
+    return { kind: 'formats', score: clamp(0.3 + (path.length - 1) / 6 + Math.max(0, listened)), path, listened: eras.at(-1).shares.audiobook, eras, evidence };
   },
 
   /** A stretch of years (25 books at least) whose languages differ from the usual by 15 points or more. */
@@ -301,11 +314,13 @@ const RULES = {
       const share = shareOf(rs, (r) => r.language === usualLang);
       if (usual - share >= 0.15 && (!best || share < best.share)) {
         const others = [...group(rs.filter((r) => r.language !== usualLang), (r) => r.language)].map(([language, xs]) => ({ language, share: xs.length / rs.length })).sort((a, b) => b.share - a.share).slice(0, 2);
-        best = { ...span(e), share, others };
+        best = { ...span(e), share, others, reads: rs.filter((r) => r.language !== usualLang), known: rs.length };
       }
     }
     if (!best) return null;
-    return { kind: 'languages', score: clamp(0.25 + (usual - best.share)), language: usualLang, usual, era: best };
+    const { reads: away, known: n, ...era } = best;
+    return { kind: 'languages', score: clamp(0.25 + (usual - best.share)), language: usualLang, usual, era,
+      evidence: [{ about: 'language', language: usualLang, from: era.from, to: era.to, n, reads: away, show: 'language' }] };
   },
 };
 
@@ -425,5 +440,45 @@ export function describe(f, lang = 'nl', labels = null) {
         f.pages > 0 && S(`${num(f.pages, lang)} bladzijden`, `${num(f.pages, lang)} pages`), f.minutes >= 60 && S(`${num(f.minutes / 60, lang)} uur geluisterd`, `${num(f.minutes / 60, lang)} hours listened`),
         f.tens && S(`${f.tens} keer ★ 10`, `${f.tens} times ★ 10`)].filter(Boolean).join(' · ') };
     default: return { kicker: f.kind, big: '', text: f.error || '' };
+  }
+}
+
+/* ───────────────────────── The evidence ───────────────────────── */
+
+/**
+ * The reads behind a discovery, in groups that say what they show: [{ about, reads, … }] (the
+ * review of 3.14.0: every discovery is something to look into). `reads` in the order they were
+ * read; `show` what each read adds besides its day and rating ('format', 'language').
+ */
+export function evidenceOf(f) {
+  switch (f.kind) {
+    case 'foundAgain': return f.writers.map((w) => ({ about: 'writer', name: w.writer, before: w.before, after: w.after, reads: w.reads || [] }));
+    case 'seriesAgain': return f.series.map((s) => ({ about: 'series', name: s.series, before: s.before, after: s.after, reads: s.reads || [] }));
+    case 'phases': return f.rows.map((r) => ({ about: 'phase', parts: r.parts, from: r.from, to: r.to, reads: r.reads || [] }));
+    default: return f.evidence || [];
+  }
+}
+
+/** How many books an evidence holds (a book read twice once). */
+export const booksIn = (groups) => new Set(groups.flatMap((g) => g.reads.map((r) => r.book))).size;
+
+/** A group's title, in Dutch or English; null when the discovery itself says it (one writer). */
+export function evidenceTitle(g, lang = 'nl', labels = null) {
+  const nl = lang === 'nl';
+  const S = (a, b) => (nl ? a : b);
+  const k = g.reads.length;
+  switch (g.about) {
+    case 'writer': return g.before == null ? null : `${g.name}: ${g.before} → ${g.after}`;
+    case 'series': return `${g.name}: ${g.before} → ${g.after}`;
+    case 'new': return S(`${era(g)}: ${k} van ${g.n} van een schrijver die nieuw was`, `${era(g)}: ${k} of ${g.n} by a writer new to you`);
+    case 'same': return S(`Dezelfde score (${g.n})`, `The same rating (${g.n})`);
+    case 'other': return S(`Een andere score (${g.n})`, `Another rating (${g.n})`);
+    case 'phase': return `${g.parts.map((p) => name(p, labels)).join(' + ')} (${era(g)})`;
+    case 'share': return S(`${era(g)}: ${k} van ${g.n} boeken`, `${era(g)}: ${k} of ${g.n} books`);
+    case 'before': return S(`Voor ${g.since}: ${k} boeken, gemiddeld ★ ${dec(g.average, lang)}`, `Before ${g.since}: ${k} books, ★ ${dec(g.average, lang)} on average`);
+    case 'since': return S(`Sinds ${g.since}: ${k} boeken, gemiddeld ★ ${dec(g.average, lang)}`, `Since ${g.since}: ${k} books, ★ ${dec(g.average, lang)} on average`);
+    case 'formats': return `${era(g)}: ${Object.entries(g.counts).filter(([, n]) => n).map(([f, n]) => `${n} ${FORMATS[nl ? 'nl' : 'en'][f]}`).join(', ')}`;
+    case 'language': return S(`${era(g)}: ${k} van ${g.n} niet in ${LANGS.nl[g.language] || g.language}`, `${era(g)}: ${k} of ${g.n} not in ${LANGS.en[g.language] || g.language}`);
+    default: return null;
   }
 }

@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.14.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.15.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -4438,12 +4438,77 @@ function yearsPage(reads) {
   return h('div', { class: 'stats years' }, head, found.filter((f) => f.kind !== 'error').map((f) => {
     const words = L.describe(f, lang, labels);
     const linked = more(f);
-    return h('section', { class: 'stat discovery' },
+    const groups = L.evidenceOf(f).filter((g) => g.reads.length);
+    const fold = groups.length > 0 && evidenceFold(f, groups, byId, labels);
+    // The large figure opens the books behind it too: "14 of 19" shows the nineteen.
+    const big = fold ? h('button', { class: 'discovery-big', type: 'button', text: words.big, 'aria-expanded': String(fold.open), onclick: () => { fold.open = !fold.open; } }) : words.big;
+    const section = h('section', { class: `stat discovery${fold?.open ? ' open' : ''}` },
       h('p', { class: 'stat-note discovery-kicker', text: words.kicker }),
-      h('h2', { text: words.big }),
+      h('h2', null, big),
       h('p', { class: 'discovery-text', text: words.text }),
       picture(f),
-      linked.length > 0 && h('p', { class: 'discovery-links' }, linked));
+      linked.length > 0 && h('p', { class: 'discovery-links' }, linked),
+      fold);
+    fold?.addEventListener('toggle', () => { section.classList.toggle('open', fold.open); big.setAttribute?.('aria-expanded', String(fold.open)); });
+    return section;
+  }));
+}
+
+/* The books behind a discovery (lifetime.js evidenceOf), folded under it: each with its reads, the
+   day and the rating of each, in groups that say what they show. Drawn when first opened; what is
+   open stays open while the page is drawn again (a book opened and closed, a filter changed). */
+const yearsOpen = new Map();
+function evidenceFold(f, groups, byId, labels) {
+  const key = f.rule;
+  const fold = h('details', { class: 'discovery-evidence' },
+    h('summary', { text: t('The {books} behind it', { books: `${statNumber(L.booksIn(groups))} ${COUNTED[lang].book[L.booksIn(groups) === 1 ? 0 : 1]}` }) }));
+  const total = groups.reduce((n, g) => n + g.reads.length, 0);
+  let drawn = false;
+  const draw = () => {
+    if (drawn) return;
+    drawn = true;
+    if (groups.length === 1) {
+      const title = L.evidenceTitle(groups[0], lang, labels);
+      fold.append(title ? h('h3', { class: 'evidence-title', text: title }) : '', evidenceReads(groups[0], byId, f.kind));
+      return;
+    }
+    groups.forEach((g, i) => {
+      const id = `${key}:${i}`;
+      // A few reads in all: every group open; many (the formats of every era): each opened in turn.
+      const open = yearsOpen.has(id) ? yearsOpen.get(id) : total <= 60;
+      const part = h('details', { class: 'evidence-group', ...(open && { open: '' }) },
+        h('summary', { class: 'evidence-title', text: L.evidenceTitle(g, lang, labels) }));
+      let filled = false;
+      const fillPart = () => { if (!filled && part.open) { filled = true; part.append(evidenceReads(g, byId, f.kind)); } };
+      part.addEventListener('toggle', () => { yearsOpen.set(id, part.open); fillPart(); });
+      fillPart();
+      fold.append(part);
+    });
+  };
+  fold.addEventListener('toggle', () => { yearsOpen.set(key, fold.open); if (fold.open) draw(); });
+  if (yearsOpen.get(key)) { fold.open = true; draw(); }
+  return fold;
+}
+
+/** A group's books, each once, in the order first read: its cover, title and writers, then each read: its day, rating and (`show`) format or language. */
+function evidenceReads(g, byId, kind) {
+  const perBook = new Map();
+  for (const r of g.reads) (perBook.get(r.book) || perBook.set(r.book, []).get(r.book)).push(r);
+  const day = (r) => (r.yearOnly ? String(r.year) : new Date(`${r.date}T12:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }));
+  const extra = (r) => (g.show === 'format' ? formatName(r.format) : g.show === 'language' ? languageName(r.language) : '');
+  // Read again: one rating after the other.
+  const between = kind === 'rereads' ? ' → ' : ' · ';
+  return h('ol', { class: 'cal-reads evidence-reads' }, [...perBook].map(([id, rs]) => {
+    const book = byId.get(id);
+    const when = rs.map((r) => [day(r), r.rating != null && `★ ${r.rating}`, extra(r)].filter(Boolean).join(' ')).join(between);
+    return h('li', null, book
+      ? h('button', { class: 'cal-read', type: 'button', onclick: () => openBook(book) },
+        coverEl(look(book)),
+        h('span', { class: 'cal-read-what' },
+          h('span', { class: 'journal-title', text: displayTitle(book) }),
+          book.author && h('small', { text: authorsOf(book).join(', ') }),
+          h('small', { class: 'cal-read-when', text: when })))
+      : h('span', { class: 'cal-read' }, h('span'), h('span', { class: 'cal-read-what' }, h('span', { class: 'journal-title', text: rs[0].title }), h('small', { class: 'cal-read-when', text: when }))));
   }));
 }
 

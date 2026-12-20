@@ -63,7 +63,8 @@ has not.
   rating, a category rated higher lately, the writer read over the longest stretch, writers and
   series come back to after years, fewer writers new to you than before, a pair of categories
   that belonged to a few years, from paper to a screen to the ear. Each is a sentence and a small
-  picture, following the place and its filters; comics are kept out.
+  picture, following the place and its filters; comics are kept out. Each opens the books behind
+  it, every read with its day and rating: "12 of 15" shows the fifteen.
 
   ![Over the years: the whole in figures, then rereads that kept their rating, science fiction rated higher lately, Terry Pratchett from 1988 to 2026, and series picked up again after years](docs/screenshots/over-the-years.webp)
 

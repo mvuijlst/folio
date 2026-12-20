@@ -290,7 +290,14 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   ten and five years, how many of your books are by writers new to you then and now, categories
   (or two together) that belonged to a few years, a category's share then and now, paper, screen
   and ear over the eras, and years whose languages differed. Names open their writer, series or
-  book. It follows the place and its filters, as the journal and the calendar do. It is about
+  book. Under each, **The 15 books behind it** (*De 15 boeken erachter*), or a click on its large
+  figure, opens the books it speaks of, each with every read: the day and the rating (one after
+  the other for a book read again; the format or language where that is the point). They come in
+  groups that say what they show: the same rating and another, before and since with how many
+  books and their average, each writer or series with its gap, the books by a writer new to you
+  in the first years and the last, each era's formats. Large groups stay folded until opened.
+  The discovery then takes the whole width; a book opens on a click, and what you opened stays
+  open when you come back. It follows the place and its filters, as the journal and the calendar do. It is about
   dated reads only, and a gap between two reads counts only from the year your log is kept: a
   writer missing from a thin early log was most likely read, just not logged.
 - **Your year in books.** Statistics narrowed to one year (the *Year read* filter on a single year)

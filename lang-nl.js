@@ -625,6 +625,7 @@ export default {
   'dated reads only': 'alleen gedateerde lezingen',
   'times ★ 10': 'keer ★ 10',
   'Nothing stands out across these years yet.': 'Nog niets dat opvalt over deze jaren.',
+  'The {books} behind it': 'De {books} erachter',
   'What happened': 'Wat er gebeurde',
   'Everything': 'Alles',
   'Started': 'Begonnen',

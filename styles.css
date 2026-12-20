@@ -580,6 +580,18 @@ button.col:hover .col-bar { opacity: .75; }
 .discovery-links { margin-top: 10px; font-size: .86rem; color: var(--faint); }
 .discovery-links a, .discovery-links .link-btn { color: var(--text); }
 .scatter.life { margin-top: 14px; max-width: 520px; }
+/* The books behind a discovery: folded under it; open, the discovery takes the whole width */
+.years .discovery.open { grid-column: 1 / -1; }
+.years .discovery.open > :not(.discovery-evidence) { max-width: 360px; }
+.discovery-big { font: inherit; color: inherit; text-decoration: underline dotted var(--faint); text-underline-offset: .2em; text-decoration-thickness: 1px; }
+.discovery-big:hover { text-decoration-color: var(--accent); }
+.discovery-evidence { margin-top: 12px; }
+.discovery-evidence > summary { cursor: pointer; color: var(--muted); font-size: .86rem; }
+.discovery-evidence > summary:hover { color: var(--accent); }
+.evidence-group { margin-top: 10px; }
+.evidence-title { margin: 14px 0 2px; font-size: .82rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.evidence-group > summary.evidence-title { cursor: pointer; margin: 0; }
+.evidence-reads { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); column-gap: 28px; }
 /* The review form's reading date: a day, or Only the year */
 .date-field { position: relative; }
 .date-field .date-swap { font-size: .8rem; padding: 4px 0 0; align-self: flex-start; }

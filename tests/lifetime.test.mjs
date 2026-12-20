@@ -224,3 +224,47 @@ test('a read remembered by its year counts in Over the years, never on a day or 
   const many = Array.from({ length: 6 }, (_, i) => ({ ...book, id: `y${i}`, reviews: [{ id: 'r', ed: 'e1', date: '1995' }] }));
   assert.deepEqual([...bulkDays(L.readsOf(many))], [], 'six reads of 1995 are no bulk day');
 });
+
+test('evidence: every discovery holds the reads behind it, grouped as it speaks of them (review of 3.14.0)', () => {
+  const pair = (title, a, b, ya = 2000, yb = 2010) => [read({ book: title, title, year: ya, rating: a }), read({ book: title, title, year: yb, rating: b })];
+  const base = plain(2000, 2020, 3);
+  const same = [...pair('A', 8, 8, 2001, 2020), ...pair('B', 7, 7), ...pair('C', 9, 9), ...pair('D', 6, 6), ...pair('E', 8, 6)];
+  // Rereads: the same rating first, all five books with both reads each, in the order read.
+  const f = find([...base, ...same], 'rereads');
+  const groups = L.evidenceOf(f);
+  assert.deepEqual(groups.map((g) => [g.about, g.n, [...new Set(g.reads.map((r) => r.book))]]), [['same', 4, ['A', 'B', 'C', 'D']], ['other', 1, ['E']]]);
+  assert.deepEqual(groups[1].reads.map((r) => [r.year, r.rating]), [[2000, 8], [2010, 6]]);
+  assert.equal(L.booksIn(groups), 5);
+  assert.equal(L.evidenceTitle(groups[0], 'en'), 'The same rating (4)');
+  assert.equal(L.evidenceTitle(groups[1], 'nl'), 'Een andere score (1)');
+  // A book that moved: the books that changed come first.
+  assert.deepEqual(L.evidenceOf(find([...base, ...same, ...pair('F', 5, 9)], 'rereads')).map((g) => g.about), ['other', 'same']);
+
+  // Writers found again: each writer's reads, the gap in the title; the companion's alone, no title.
+  const found = find([...plain(2000, 2020, 6), read({ writer: 'Ten', year: 2005 }), read({ writer: 'Ten', year: 2015 })], 'foundAgain');
+  const [ten] = L.evidenceOf(found);
+  assert.deepEqual([ten.reads.length, L.evidenceTitle(ten, 'en')], [2, 'Ten: 2005 → 2015']);
+  const pal = [1990, 1995, 2000, 2005, 2010].map((year) => read({ writer: 'Pal', year }));
+  const comp = find([...plain(1990, 2012, 5), ...pal], 'companion');
+  assert.deepEqual([L.evidenceOf(comp)[0].reads.length, L.evidenceTitle(L.evidenceOf(comp)[0], 'en')], [5, null]);
+
+  // Eras: the ratings before and since with their counts and averages; the shares' category in both eras;
+  // the formats of every era with all its reads; the books not in the usual language.
+  const then = plain(1990, 2009, 10, { categories: ['literatuur'], format: 'paper', rating: 6, language: 'nl' });
+  const now = plain(2010, 2026, 12, { categories: ['science-fiction'], format: 'ebook', rating: 8 });
+  const reads = [...then, ...now];
+  const ratings = L.evidenceOf(find(reads, 'ratingsOver'));
+  assert.deepEqual(ratings.map((g) => g.about), ['before', 'since']);
+  assert.equal(ratings[0].reads.length + ratings[1].reads.length, reads.length);
+  assert.ok(ratings[1].reads.every((r) => r.year >= ratings[1].since));
+  assert.match(L.evidenceTitle(ratings[1], 'nl'), /^Sinds \d{4}: \d+ boeken, gemiddeld ★ 8,0$/);
+  const shares = L.evidenceOf(find(reads, 'shares'));
+  assert.equal(shares.length, 2);
+  assert.ok(shares.every((g) => g.reads.every((r) => r.categories.includes(g.category)) && g.reads.length <= g.n));
+  const formats = L.evidenceOf(find(reads, 'formats'));
+  assert.equal(formats.reduce((n, g) => n + g.reads.length, 0), reads.length);
+  assert.match(L.evidenceTitle(formats[0], 'en'), /^1990–\d{4}: \d+ on paper$/);
+  const [away] = L.evidenceOf(find(reads, 'languages'));
+  assert.ok(away.reads.length > 0 && away.reads.every((r) => r.language === 'nl'));
+  assert.equal(away.show, 'language');
+});
