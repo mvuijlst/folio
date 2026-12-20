@@ -32,8 +32,10 @@ ISBN only printed above or below it. The scanner notices this and reads the prin
 instead, on the phone (the only text recognition the app does; about 7 MB, fetched the first
 time it is needed).
 
-You can also type an ISBN or enter a book entirely by hand. Books scanned without a connection
-are saved by ISBN and completed automatically once you are back online.
+You can also type an ISBN or enter a book entirely by hand. *Add a book → Type the ISBN* never
+starts the camera: the scanner opens without it, for the card of what is found (and *Type ISBN*
+for the next). Books scanned without a connection are saved by ISBN and completed automatically
+once you are back online.
 
 Adding never asks whether it is a book you already have:
 
@@ -61,6 +63,8 @@ Every book can be on any number of lists. The app starts with *Library*, *To rea
 - **The reading lists are part of the app.** *To read*, *Reading*, *Read* and *Did not finish*
   are always there, always one either-or set, and cannot be renamed or removed (they can be
   moved). That is what lets a book offer what comes next, on its page:
+  - on none of them (just added, or on the shelf for years): **Start reading**, or **To read**.
+    A reference work offers neither;
   - on *To read*: **Start reading**, or **Drop** it. Dropping puts the book in the
     [Trash](#trash) and is asked first; for a book in the booklog its page there is deleted
     too, the one deletion that touches the booklog (put back, it is published again). A book you have read before
@@ -577,7 +581,11 @@ With more than one edition:
 - **The main edition** is the one the book is about: the edition you are reading or mean to
   read while the book is on *To read* or *Reading*; otherwise the one you read last. *Start
   reading* reads it; the progress box names it, with *Another one* to say you are reading
-  another; an edition's sheet has *I'm reading this one*.
+  another; an edition's sheet has *I'm reading this one*. *Another one* changes the read going on
+  as well (the audiobook taken up halfway, or the wrong edition said at the start): the read,
+  and the review begun for it, are of that edition from then on, and *Mark as read* records it.
+  Pages read are counted against that edition. How far along a book is shows only while it is
+  being read.
 - **Edit details** holds what is the book's: title, writers (and whoever is on every
   edition), series, categories, tags and reading status. Changing the writers changes them on
   every edition; a voice or translator of one edition stays.
@@ -790,6 +798,11 @@ syncs like any other change: a book taken from the file keeps its own date when 
 newer, so a later change on another device still wins; one chosen over a newer copy, or brought
 back after it was deleted, counts as changed now.
 
+Nothing is shown as restored before the device has stored it. When this device's storage
+refuses (it is full, or the browser won't write), the page says so, with how much was written:
+what was written stays (and syncs), the rest is as it was, and *Try again* shows what is still to
+restore. An *Undo* the storage refuses says so too.
+
 A file made by a newer Folio than this one is refused, with a word to update first. The JSON
 export below can't be read back; only a backup can.
 
@@ -798,7 +811,12 @@ export below can't be read back; only a backup can.
 Settings → *Your shelf, as a file* has two exports of data and three of a website. Each asks
 which lists go in, and whether the text of reviews does; the file can then be saved or shared
 (the data ones copied too). A list left out is left out of the file altogether: a book that goes
-in because it is on another list doesn't carry its name or its note (*Lent to …*) along.
+in because it is on another list doesn't carry its name or its note (*Lent to …*) along, in
+every format, Hugo and Eleventy included (before 3.17 those two named every list).
+
+A review begun while reading is still being written: it stays out of every export, its words and
+its rating, as it stays out of the public library and the booklog, unless you tick *Include
+reviews still being written* (offered when there is one). A backup always has everything.
 
 **Export for Goodreads, StoryGraph…** writes a CSV file laid out like a Goodreads export,
 which other reading sites import: [StoryGraph](https://app.thestorygraph.com),

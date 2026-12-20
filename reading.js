@@ -316,6 +316,25 @@ export function start(book, { at = now(), ed = null, group = STATUS, id = makeId
 }
 
 /**
+ * Another edition is being read: the audiobook taken up halfway, or the wrong one said at the start.
+ * The read going on is of `ed` from now on, words begun with it, and it is the book's main edition, so
+ * the edition shown as being read is the one the read ends with (outside review of 3.16.1, 3.4). A read
+ * that holds the book's post is of the main edition already.
+ */
+export function readEdition(book, ed) {
+  const going = readGoingOn(book);
+  book.main = ed;
+  if (going && !going.sentence) going.ed = ed;
+  return book;
+}
+
+/** The id of the edition the read going on is of: its own, else the book's main one. */
+export const editionReading = (book) => {
+  const going = isReads(book) ? readGoingOn(book) : null;
+  return going && !going.sentence && going.ed != null ? going.ed : book.main ?? null;
+};
+
+/**
  * How far the read going on got: `percent` (0–100), else `pages` or `left` (an audiobook's time left,
  * as the app writes it). A percentage keeps what it comes to in pages or time when that is known.
  */
@@ -634,6 +653,8 @@ export const startReading = (book, { at = now(), ed = null, group = STATUS, id =
 export const startReread = startReading;
 /** Read, I don't know when (readUndated). */
 export const markReadUndated = (book, { at = now(), group = STATUS } = {}) => (onReads(book, (b) => readUndated(b, { at, group })), book);
+/** Another edition is being read (readEdition). */
+export const switchEdition = (book, ed) => (onReads(book, (b) => readEdition(b, ed)), book);
 /** How far the read going on got (progress). */
 export const updateProgress = (book, said = {}) => (onReads(book, (b) => progress(b, said)), book);
 /** Writes `fields` into review `id` (edit). → the review, in the book as it now is. */

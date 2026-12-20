@@ -12,6 +12,28 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.17.0 · 2026-12-20
+
+Five things wrong, found by an outside review of 3.16.1, and one thing missing:
+
+- **Start reading on any book.** A book on no reading list (just added, or on the shelf for
+  years) has **Start reading** and **To read** on its page. It had no way to start it there.
+- **Two tabs no longer undo each other.** With Folio open in two tabs (or the installed app and a
+  tab), saving progress in one undid a review saved in the other. A save now puts the other
+  tab's change together with its own, and the other tabs take each change as it is made.
+- **A restore the device couldn't store says so.** It said *Restored* and showed the books,
+  which were gone after a reload. Now nothing shows as restored before it is stored; when the
+  storage refuses, the page says how much was written, with *Try again*.
+- **Exports leave out what you leave out.** Hugo and Eleventy named every list a book was on,
+  also the ones not chosen. And a review begun while reading went into every export; it stays
+  out now, words and rating, unless you tick *Include reviews still being written*.
+- **Another one changes the read too.** Saying you are reading another edition changed the
+  book's edition but not the read's, so *Mark as read* recorded the first one. Now the read,
+  the progress box and the finished read agree. A finished book no longer shows how far along
+  its last read got (*27% read*).
+- **Type the ISBN doesn't start the camera.** It asked for the camera and, refused, showed the
+  form over a warning that the camera was off.
+
 ## 3.16.1 · 2026-12-20
 
 Four things that happened to a read, found by testing what must always hold for one (the four

@@ -357,6 +357,7 @@ export default {
   'No books on those lists': 'Geen boeken op die lijsten',
   'Continue': 'Doorgaan',
   'Include the text of reviews (ratings are always included)': 'Tekst van recensies meenemen (beoordelingen gaan altijd mee)',
+  'Include reviews still being written': 'Recensies meenemen die nog geschreven worden',
   '{n} as JSON, oldest first.': '{n} als JSON, oudste eerst.',
   'Save file': 'Bestand opslaan',
   'Share…': 'Delen…',
@@ -905,6 +906,9 @@ export default {
   'added {what}': '{what} toegevoegd',
   'replaced {what}': '{what} vervangen',
   'Restored: {what}': 'Teruggezet: {what}',
+  'This device’s storage refused part of the restore: {done} of {all} written. Nothing else changed.': 'De opslag van dit toestel weigerde een deel van het terugzetten: {done} van {all} geschreven. Verder is er niets veranderd.',
+  'This device’s storage refused the restore. Nothing was changed.': 'De opslag van dit toestel weigerde het terugzetten. Er is niets veranderd.',
+  'This device’s storage refused part of the undo: {done} of {all} put back.': 'De opslag van dit toestel weigerde een deel van het ongedaan maken: {done} van {all} teruggezet.',
   'Undo the restore': 'Terugzetten ongedaan maken',
   'It goes to the server like any other change.': 'Het gaat naar de server zoals elke andere wijziging.',
   'It is on this device only; signed in, it would go to your other devices too.':

@@ -209,3 +209,27 @@ test('3.14.0 review, 3.3: a planned read that starts is of the edition started',
   R.abandonReading(b, { day: '2026-12-04', id: 'gave', at: '2026-12-04T10:00:00.000Z' });
   assert.equal(R.readById(b, 'gave').ed, 'nl');
 });
+
+test('Another one: the read going on is of the edition chosen, and ends with it (outside review of 3.16.1, 3.4)', () => {
+  const b = toReads(book({ reviews: [], rating: undefined, lists: {} }));
+  R.startReading(b, { at: '2026-12-01T08:00:00.000Z', ed: 'e1' });
+  R.updateProgress(b, { pages: 91 });
+  R.saveDraft(b, 'r-new', { text: 'Halfway.', ed: 'e1' });
+  assert.equal(R.editionReading(b), 'e1');
+  R.switchEdition(b, 'e2');
+  assert.equal(b.main, 'e2');
+  assert.equal(R.editionReading(b), 'e2');
+  R.finishReading(b, { day: '2026-12-20' });
+  const done = b.reads.find((r) => r.state === 'finished');
+  assert.equal(done.ed, 'e2');
+  assert.equal(done.review.text, 'Halfway.');
+});
+
+test('Another one before anything is written: the read is of the edition chosen', () => {
+  const b = toReads(book({ reviews: [], rating: undefined, lists: {} }));
+  R.startReading(b, { at: '2026-12-01T08:00:00.000Z' });
+  R.switchEdition(b, 'e2');
+  assert.equal(R.editionReading(b), 'e2');
+  R.finishReading(b, { review: null, day: '2026-12-20' });
+  assert.equal(b.reads.find((r) => r.state === 'finished').ed, 'e2');
+});

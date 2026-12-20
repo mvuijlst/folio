@@ -113,6 +113,23 @@ touchList, touchTerm without a record; dropRecord), and only a marked id with no
 as deleted. A waiting id whose record isn't there and isn't marked stays waiting (packBatch). A
 start that couldn't read IndexedDB sets `storageBroken`, and runSync does nothing until a reload.
 
+Two tabs on one device (or the installed app beside a tab) share the IndexedDB shelf, each with
+its own copy in memory (outside review of 3.16.1, 3.1). Every write of a book goes through app.js
+`DB.put`, which reads the stored row and writes in one transaction (`table().swap`): when another
+tab wrote the book since this one read it (`seen` keeps each book as this tab last read or wrote
+it; `stamps` the `modified` of its own writes), the two are put together with `merge3`, this
+tab's change winning where both changed the same thing, and the book in memory becomes the
+result (`intoPlace`, keeping the objects an open form holds). After a write or deletion the
+`folio-shelf` BroadcastChannel tells the other tabs, which read the book back (`otherTabWrote`),
+take over what it waits to send to the server, and redraw an open book page unless something is
+typed in it. Lists and words are not covered yet. A restore (`putRecord`, `dropRecord`) writes
+to the device before it changes memory or marks anything for the server, so a write the storage
+refuses changes nothing and is reported (`settleRecords` returns `{done, failed}`).
+
+Exports decide what may go out before they format it: `exported(picked)` for the lists chosen
+(every format), `exportable(drafts)`, `exportRating` and `exportNote` for a review begun while
+reading, which stays out unless asked for (outside review of 3.16.1, 3.3).
+
 ## How the server stores a book (3.0 stage 2)
 
 Since 3.0.0 the server stores each book with its reads (`works.to_reads`, see

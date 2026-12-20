@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.16.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.17.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -205,18 +205,112 @@ function table(database, name) {
     });
   };
   // Visiting a public library, this device's own shelf is neither read nor written.
-  if (VISITING) return { all: async () => [], get: async () => undefined, put: async () => { throw readOnly(); }, del: async () => { throw readOnly(); } };
+  if (VISITING) return { all: async () => [], get: async () => undefined, put: async () => { throw readOnly(); }, del: async () => { throw readOnly(); }, swap: async () => { throw readOnly(); } };
   return {
     all: () => run('readonly', (s) => s.getAll()),
     get: (id) => run('readonly', (s) => s.get(id)),
     put: (row) => run('readwrite', (s) => s.put(row)),
     del: (id) => run('readwrite', (s) => s.delete(id)),
+    // Reads the row kept under `id` and writes what `fn` makes of it, in one transaction, so that
+    // nothing (another tab) can write between the two. → what was written.
+    swap: (id, fn) => run('readwrite', (s) => {
+      const out = { result: undefined };
+      const got = s.get(id);
+      got.onsuccess = () => { out.result = fn(got.result); s.put(out.result); };
+      return out;
+    }),
   };
 }
 const DB = { ...table('bookscan', 'books'), lists: table('bookscan-lists', 'lists'), terms: table('bookscan-terms', 'terms'),
   // Each book as it was kept before 3.13.0 (reviews and reading lists), written once when it was made
   // reads on this device: kept for one version, should anything have come out otherwise.
   kept: table('bookscan-kept', 'books') };
+
+/* Two tabs (or the installed app and a tab) share one shelf on the device, each with its own copy of
+   it in memory. A book written by one is told to the others (shelfChannel), which take it as it is
+   now; and a write never overwrites what another tab wrote since this one read the book: it is
+   merged with it, as two devices' changes are (merge.js), what this tab just did winning where both
+   changed the same thing (outside review of 3.16.1, 3.1: progress saved in one tab undid the review
+   saved in the other). `seen`: each book as this tab last read or wrote it (JSON); `stamps`: the
+   `modified` of writes this tab has made of it, which are not another tab's. */
+const seen = new Map();
+const stamps = new Map();
+const shelfChannel = !VISITING && typeof BroadcastChannel === 'function' ? new BroadcastChannel('folio-shelf') : null;
+const rawBooks = { put: DB.put, del: DB.del };
+DB.put = (book) => {
+  const knew = seen.get(book.id);
+  if (book.modified) (stamps.get(book.id) || stamps.set(book.id, new Set()).get(book.id)).add(book.modified);
+  let merged = false;
+  return DB.swap(book.id, (stored) => {
+    const before = stored && knew ? JSON.parse(knew) : null;
+    if (!before || !stored.modified || stored.modified === before.modified || stamps.get(book.id)?.has(stored.modified)) return book;
+    // Another tab wrote it since: both changes, this one's where both changed the same thing.
+    const { book: both } = merge3(W.asReads(before), W.asReads(book), W.asReads(stored), { prefer: 'mine', groups: listGroups() });
+    both.modified = book.modified > stored.modified ? book.modified : stored.modified;
+    R.settle(both);
+    merged = true;
+    return both;
+  }).then((written) => {
+    if (merged) intoPlace(book, written);
+    seen.set(book.id, JSON.stringify(written));
+    shelfChannel?.postMessage({ id: book.id, modified: written.modified, dirty: sync.dirty[book.id] || null });
+    return written;
+  });
+};
+DB.del = (id) => rawBooks.del(id).then(() => {
+  seen.delete(id);
+  shelfChannel?.postMessage({ id, deleted: true, dirty: sync.dirty[id] || null });
+});
+/** `book` (in memory, perhaps held by an open form) becomes `row`, keeping its own objects for the editions and reads that stay. */
+function intoPlace(book, row) {
+  const copy = structuredClone(row);
+  for (const key of ['editions', 'reads']) {
+    const mine = new Map((book[key] || []).filter((x) => x && x.id).map((x) => [x.id, x]));
+    if (Array.isArray(copy[key])) {
+      copy[key] = copy[key].map((x) => {
+        const kept = x && mine.get(x.id);
+        if (!kept) return x;
+        for (const k of Object.keys(kept)) delete kept[k];
+        return Object.assign(kept, x);
+      });
+    }
+  }
+  for (const k of Object.keys(book)) delete book[k];
+  Object.assign(book, copy);
+}
+/** Another tab wrote book `id` (or deleted it): this tab takes it as it is kept now. */
+async function otherTabWrote({ id, deleted, dirty }) {
+  if (!id) return;
+  // What it waits to send to the server, this tab sends too (whichever syncs first).
+  if (dirty && !(time(sync.dirty[id]) >= time(dirty))) { sync.dirty[id] = dirty; store.set('syncDirty', sync.dirty); }
+  const was = seen.get(id);
+  const row = deleted ? null : await DB.get(id).catch(() => null);
+  // This tab wrote it meanwhile (merged with what was read here): what it has is as new.
+  if (seen.get(id) !== was) return;
+  const local = books.find((b) => b.id === id) || trash.find((b) => b.id === id);
+  if (!row) {
+    if (!local) return;
+    books = books.filter((b) => b !== local);
+    trash = trash.filter((b) => b !== local);
+    seen.delete(id);
+  } else {
+    if (local && time(local.modified) >= time(row.modified)) return;
+    const book = local || guarded(ours(row));
+    if (local) intoPlace(local, ours(row));
+    seen.set(id, JSON.stringify(row));
+    books = books.filter((b) => b !== book);
+    trash = trash.filter((b) => b !== book);
+    (book.trashed ? trash : books).push(book);
+  }
+  sortBooks();
+  trash.sort(byTrashed);
+  renderLibrary();
+  renderTrashCount();
+  // Its page, open here, as it is now (as after a sync): it would offer what no longer applies. Not
+  // while something is typed in it (a page number): that is never thrown away.
+  if (bookPageOpen() && !sheet.edited && openedBook?.id === id && books.includes(openedBook)) openBook(openedBook);
+}
+
 /** A book as the app keeps it since 3.13.0, whatever shape it comes in (an old file, the server's history, an old copy): with its reads. */
 const ours = (b) => guarded(W.asReads(b));
 
@@ -1810,8 +1904,9 @@ const tagNames = () => [...new Set(books.flatMap((b) => b.tags || []).map((slug)
 /** The line under a book's title: of `b` as one edition (look), and, given the book itself, how many editions it has.
  *  `words`: on the book's own page, an edition's publication line in words (`publication`) stands for publisher, year and pages. */
 function metaLine(b, book, { words = false } = {}) {
-  // Rating (0–10) and how far along come with books from the booklog at boeken.tsuk.org.
-  const { percent } = progressOf(b);
+  // Rating (0–10) and how far along come with books from the booklog at boeken.tsuk.org. How far
+  // along only while it is being read: a read that ended leaves its last page behind (3.16.1, 3.4).
+  const { percent } = R.readingList(b) === 'reading' ? progressOf(b) : {};
   const progress = percent ? t('{n}% read', { n: percent }) : '';
   const facts = words && b.publication ? [formatOf(b) === 'ebook' && t('E-book'), b.publication] : [b.publisher, yearOf(b.date) || b.date, extentOf(b)];
   return [...facts, progress, b.rating != null && `★ ${b.rating}`,
@@ -6718,7 +6813,7 @@ function openAdd(inScanner = false, { into = null, back = null } = {}) {
       assistant && way('sparkles', t('Describe it'), t('A title, an author, a series, in your own words: the assistant finds the book.'),
         go(() => closeLayersThen(() => openDescribe()))),
       !inScanner && way('keyboard', t('Type the ISBN'), t('The digits above the barcode or on the copyright page.'),
-        go(() => closeLayersThen(() => { openScanner(); openIsbnSheet(); }))),
+        go(() => closeLayersThen(() => { openScanner('barcode', { camera: false }); openIsbnSheet(); }))),
       way('pencil', t('Fill it in by hand'), t('For a book no catalogue knows.'), into
         ? () => openEditionForm(into, null, { back: home, from: W.mainEdition(into), onSaved: home })
         : () => { if (!inScanner) scanner.target = addTarget(); manualEntry(inScanner ? scanner.pendingIsbn : ''); }))));
@@ -7473,7 +7568,7 @@ function openBooklogForm(book, back) {
 
 /**
  * What you can do next with a book, by the reading list it is on: start one you meant to
- * read (or drop it), finish or give up one you are reading.
+ * read (or drop it), finish or give up one you are reading, start or mean to read one on none.
  */
 function bookActions(book, again) {
   const on = R.ownLists(book);
@@ -7504,6 +7599,13 @@ function bookActions(book, again) {
       before
         ? h('button', { class: 'btn btn-outline', type: 'button', text: t('Not after all'), onclick: () => move('read', t('Back on Read'), shelves(book).read?.at) })
         : h('button', { class: 'btn btn-outline btn-danger', type: 'button', text: t('Drop'), onclick: () => confirmDrop(book) }));
+  }
+  // On no reading list at all (just added, or on the shelf for years): start it, or mean to.
+  // Not a reference work, which is looked things up in rather than read.
+  if (!R.readingList(book) && !book.reference) {
+    return h('div', { class: 'btn-row book-actions' },
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => move('reading', t('Started reading')) }, icon('book'), t('Start reading')),
+      h('button', { class: 'btn btn-outline', type: 'button', text: t('To read'), onclick: () => move('to-read', t('On To read')) }));
   }
   return null;
 }
@@ -7666,7 +7768,8 @@ const doneAt = (percent, total) => Math.round((total * percent) / 100);
 function progressOf(x) {
   // Of a book's read under way: its own progress, the totals of the edition being read.
   // (a book or its flat view: how far it got is the read's, reading.js)
-  const book = { ...(x.editions ? look(x) : x), ...R.progressOf(x) };
+  // Of the edition being read (an audiobook goes by time left, a paperback by pages).
+  const book = { ...(x.editions ? look(x, W.editionOf(x, R.editionReading(x))) : x), ...R.progressOf(x) };
   const audio = formatOf(book) === 'audiobook' && !!book.duration;
   const total = audio ? minutesOf(book.duration) : (book.pages > 0 ? book.pages : null);
   const left = audio ? minutesOf(book.durationLeft) : null;
@@ -7685,11 +7788,12 @@ function progressBox(book, again) {
   if (VISITING) return progressLine(book);
   const { audio, total, percent, byPercent } = progressOf(book);
   const got = R.progressOf(book);
-  const reading = W.mainEdition(book);
+  // The edition the read going on is of: the one it ends with (outside review of 3.16.1, 3.4).
+  const reading = W.editionOf(book, R.editionReading(book)) || W.mainEdition(book);
   // With more than one edition: which one is being read, and a way to say it is another.
   const which = several(book) && h('p', { class: 'sheet-note progress-which' },
     t('Reading: {edition}', { edition: editionLine(reading, book) || formatName(formatOf({ ...reading, boeken: book.boeken })) || t('this edition') }), ' ',
-    h('button', { class: 'link-btn', type: 'button', text: t('Another one'), onclick: () => chooseEdition(book, reading, async (e) => { book.main = e.id; await saveBook(book); again(); }, again) }));
+    h('button', { class: 'link-btn', type: 'button', text: t('Another one'), onclick: () => chooseEdition(book, reading, async (e) => { R.switchEdition(book, e.id); await saveBook(book); again(); }, again) }));
   const amount = audio
     ? h('input', { name: 'left', value: got.durationLeft || '', placeholder: '3u 12m', autocomplete: 'off' })
     : h('input', { name: 'page', type: 'number', min: 0, max: total, inputmode: 'numeric', value: got.pagesRead ?? '' });
@@ -8416,21 +8520,31 @@ async function suggestListWords(back) {
  * because it is on another list (review of 2.52.2). The site exports do the same (site.js).
  */
 const exported = (picked) => (l) => !picked || picked.has(l.id);
+/**
+ * A review begun while reading is still being written: it stays out of every export, its words and
+ * its rating, as it stays out of the public library and the booklog, unless `drafts` asks for it
+ * (outside review of 3.16.1, 3.3). A backup keeps everything.
+ */
+const exportable = (drafts) => (r) => drafts || !r.begun;
+/** The book's rating as an export gives it: that of its latest review, a review still being written left out unless asked for. */
+const exportRating = (book, drafts) => (drafts ? book.rating : sortedReviews(book).find((r) => !r.begun && r.rating != null)?.rating) ?? null;
+/** The undated review an export may show for a book not read (yet, or again): its sentence, or (asked for) the review begun. */
+const exportNote = (book, drafts) => sortedReviews(book).find((r) => !r.date && r.text?.trim() && exportable(drafts)(r))?.text;
 
-function exportJson(src = books, { reviews = true, picked = null } = {}) {
+function exportJson(src = books, { reviews = true, picked = null, drafts = false } = {}) {
   const named = (on) => lists.filter((l) => on?.[l.id] && exported(picked)(l)).map((l) => ({ list: listName(l), since: on[l.id].at || '', ...(on[l.id].note && { note: on[l.id].note }) }));
   const rows = [...src].reverse().map((b) => ({
     title: b.title, author: b.author, added: b.added,
     lists: named(R.ownLists(b)),
     ...(b.series && { series: b.series, seriesNumber: seriesNo(b) }),
-    ...(b.rating != null && { rating: b.rating }),
+    ...(exportRating(b, drafts) != null && { rating: exportRating(b, drafts) }),
     // Each edition: its own facts, and the lists of where it is.
     editions: editionsOf(b).map((e) => Object.fromEntries(Object.entries({
       id: e.id, title: e.title, format: e.format, publisher: e.publisher, date: e.date, pages: e.pages, duration: e.duration,
       isbn: e.isbn, language: e.language, cover: e.cover ? abs(e.cover) : '', people: e.people, lists: named(e.lists),
       have: haveOf({ ...e, boeken: b.boeken }) !== 'keep' ? e.have : '',
     }).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)))),
-    ...(R.reviewsOf(b).length && { reviews: sortedReviews(b).map((r) => ({ date: r.date || '', rating: r.rating ?? null, ...(reviews && { text: r.text || '' }), edition: r.ed, ...(r.dnf && { dnf: true }) })) }),
+    ...(sortedReviews(b).some(exportable(drafts)) && { reviews: sortedReviews(b).filter(exportable(drafts)).map((r) => ({ date: r.date || '', rating: r.rating ?? null, ...(reviews && { text: r.text || '' }), edition: r.ed, ...(r.dnf && { dnf: true }) })) }),
   }));
   return JSON.stringify(rows, null, 2);
 }
@@ -8465,7 +8579,7 @@ function toIsbn10(isbn13) {
   return core + (check === 10 ? 'X' : String(check));
 }
 
-function exportGoodreads(src = books, { reviews = true, picked = null } = {}) {
+function exportGoodreads(src = books, { reviews = true, picked = null, drafts = false } = {}) {
   const cell = (v) => { const text = String(v ?? ''); return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text; };
   const day = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(iso || '') ? iso.slice(0, 10).replace(/-/g, '/') : '');
   const quoted = (isbn) => (isbn ? `="${isbn}"` : '');   // as Goodreads writes them, so a spreadsheet keeps the zeros
@@ -8481,8 +8595,8 @@ function exportGoodreads(src = books, { reviews = true, picked = null } = {}) {
       const others = [...writers.slice(1), ...people.map((person) => person.name).filter((name) => !writers.includes(name))];
       const on = listsOf(book, ed).filter(({ list }) => !FIXED.has(list.id) && exported(picked)(list));
       const isbn13 = toIsbn13(b.isbn) || '';
-      const rating = read ? read.rating : b.rating;
-      const text = !reviews ? '' : read ? read.text : sortedReviews(book).find((r) => !r.date && r.text?.trim())?.text;
+      const rating = read ? read.rating : exportRating(book, drafts);
+      const text = !reviews ? '' : read ? read.text : exportNote(book, drafts);
       return [
         '', b.series ? `${b.title} (${b.series}${seriesNo(b) ? `, #${seriesNo(b)}` : ''})` : b.title, writers[0] || '', lastFirst(writers[0]), others.join(', '), quoted(toIsbn10(isbn13)), quoted(isbn13),
         rating != null ? Math.max(1, Math.round(rating / 2)) : 0, '', b.publisher || '',
@@ -8559,21 +8673,22 @@ async function pictureBytes(url) {
 }
 
 /** The entries of site.js for these books: one per read, and one for where a book not read (yet, or again) stands. */
-function siteEntries(src, { reviews = true } = {}) {
+function siteEntries(src, { reviews = true, picked = null, drafts = false } = {}) {
   const out = [];
   for (const book of src) {
     const status = R.readingList(book);
     const entry = (ed, read) => {
       const b = look(book, ed);
       const people = peopleOf(b);
-      const text = !reviews ? '' : (read ? read.text : sortedReviews(book).find((r) => !r.date && r.text?.trim())?.text) || '';
+      const text = !reviews ? '' : (read ? read.text : exportNote(book, drafts)) || '';
       return {
         book: book.id, title: b.title || book.title, bookTitle: book.title,
         writers: writersIn(people), people: people.map((p) => ({ name: p.name, role: p.role ? roleText(p.role) : '' })),
         series: b.series || '', seriesNumber: b.series ? seriesNo(b) : '',
         originalTitle: book.originalTitle || '', originalLanguage: book.originalLanguage || '',
         categories: (book.categories || []).map(categoryName), tags: (book.tags || []).map(tagName),
-        lists: listsOf(book, ed).filter(({ list }) => !FIXED.has(list.id)).map(({ list }) => listName(list)),
+        // Only the lists chosen, as everywhere else (outside review of 3.16.1, 3.3).
+        lists: listsOf(book, ed).filter(({ list }) => !FIXED.has(list.id) && exported(picked)(list)).map(({ list }) => listName(list)),
         status: read ? (read.dnf ? 'did-not-finish' : 'read') : SITE_STATUS[status] || '',
         date: String(read?.date || R.ownLists(book)[status]?.at || book.added || '').slice(0, 10), dated: !!read,
         rating: read ? read.rating ?? null : status === 'read' ? book.rating ?? null : null,
@@ -8590,7 +8705,7 @@ function siteEntries(src, { reviews = true } = {}) {
 }
 
 /** The books of the website (site.js htmlSite): each with its editions and reads, on the lists in `picked`. */
-function siteBooks(src, { picked, reviews = true }) {
+function siteBooks(src, { picked, reviews = true, drafts = false }) {
   const html = (text) => (reviews && text?.trim() ? markdownHtml(text) : '');
   return src.map((book) => {
     const main = W.mainEdition(book);
@@ -8604,7 +8719,7 @@ function siteBooks(src, { picked, reviews = true }) {
       people: peopleOf(b).map((p) => ({ name: p.name, role: p.role ? roleText(p.role) : '', sortAs: lastFirst(p.name) })),
       series: b.series || '', seriesNumber: b.series ? seriesNo(b) : '', seriesOrder: Number.isFinite(order) ? order : null,
       categories: (book.categories || []).map(categoryName), tags: (book.tags || []).map(tagName),
-      status: SITE_STATUS[status] || '', rating: book.rating ?? sortedReviews(book).find((r) => r.rating != null)?.rating ?? null, added: String(book.added || '').slice(0, 10),
+      status: SITE_STATUS[status] || '', rating: exportRating(book, drafts), added: String(book.added || '').slice(0, 10),
       lists: listsOf(book).filter(({ list }) => picked.has(list.id)).map(({ list, at, note }) => ({ id: list.id, since: String(at || '').slice(0, 10), note })),
       cover: pageCover(b),
       editions: editionsOf(book).map((e) => {
@@ -8616,7 +8731,7 @@ function siteBooks(src, { picked, reviews = true }) {
         };
       }),
       reads: W.readsOfBook(book).filter((r) => r.date).map((r) => ({ date: r.date, rating: r.review?.rating ?? null, dnf: r.state === 'abandoned', html: html(r.review?.text), edition: r.ed })),
-      note: html(sortedReviews(book).find((r) => !r.date && r.text?.trim())?.text),
+      note: html(exportNote(book, drafts)),
     };
   });
 }
@@ -8639,7 +8754,7 @@ async function shrinkPicture(picture, max = 600) {
 
 /** The zip of a site export. `step(done, all)` hears how far the covers are. → {data, linked}: linked,
     the covers that were to go in but could only be pointed at. */
-async function makeSite(target, chosen, { picked, reviews, covers, step = () => {} }) {
+async function makeSite(target, chosen, { picked, reviews, drafts = false, covers, step = () => {} }) {
   // Signed in: every cover on the server first, wherever it came from, so the site has the server's copy.
   if (sync.user && navigator.onLine !== false) {
     const elsewhere = chosen.flatMap((book) => editionsOf(book).filter((e) => /^https:/.test(e.cover || '')).map((e) => [e, book]));
@@ -8649,7 +8764,7 @@ async function makeSite(target, chosen, { picked, reviews, covers, step = () => 
     }
   }
   const website = target === 'html';
-  const items = website ? siteBooks(chosen, { picked, reviews }) : siteEntries(chosen, { reviews });
+  const items = website ? siteBooks(chosen, { picked, reviews, drafts }) : siteEntries(chosen, { reviews, picked, drafts });
   const coversOf = (item) => (website ? [item.cover, ...item.editions.map((e) => e.cover)] : [item.cover]).filter(Boolean);
   if (covers === 'include') {
     const got = new Map();
@@ -8696,6 +8811,8 @@ function openExport(kind = 'json') {
   const counts = new Map(lists.map((l) => [l.id, books.filter((b) => W.shelves(b)[l.id]).length]));
   const picked = new Set(lists.map((l) => l.id));
   let withReviews = true;   // ratings and the dates of reads always go in; this is the text of reviews
+  let drafts = false;       // reviews begun while reading: out unless asked for (exportable)
+  const anyDraft = books.some((b) => R.draftOf(b));
   let covers = 'include';   // a site: the pictures in the archive, or only their addresses
   const label = h('span', { text: t('Continue') });
   const go = h('button', { class: 'btn btn-primary btn-block', type: 'button' }, icon('download'), label);
@@ -8708,7 +8825,7 @@ function openExport(kind = 'json') {
       go.disabled = true;
       label.textContent = t('Gathering covers…');
       try {
-        const made = await makeSite(how.site, chosen, { picked, reviews: withReviews, covers, step: (done, all) => { label.textContent = t('Gathering covers… {done} of {all}', { done, all }); } });
+        const made = await makeSite(how.site, chosen, { picked, reviews: withReviews, drafts, covers, step: (done, all) => { label.textContent = t('Gathering covers… {done} of {all}', { done, all }); } });
         const about = how.about(plural(chosen.length, 'book'));
         offerFile({
           title: t('Export'), text: made.data, type: 'application/zip', name: `folio-${how.site}-${new Date().toISOString().slice(0, 10)}.zip`,
@@ -8723,7 +8840,7 @@ function openExport(kind = 'json') {
       return;
     }
     offerFile({
-      title: t('Export'), about: how.about(plural(chosen.length, 'book')), text: how.make(chosen, { reviews: withReviews, picked }), type: how.type,
+      title: t('Export'), about: how.about(plural(chosen.length, 'book')), text: how.make(chosen, { reviews: withReviews, picked, drafts }), type: how.type,
       name: `folio-${new Date().toISOString().slice(0, 10)}.${how.ext}`, copied: how.copied(),
     });
   };
@@ -8736,6 +8853,9 @@ function openExport(kind = 'json') {
       h('label', { class: 'check-line' },
         h('input', { type: 'checkbox', checked: true, onchange: (e) => { withReviews = e.target.checked; } }),
         h('span', { text: t('Include the text of reviews (ratings are always included)') })),
+      anyDraft && h('label', { class: 'check-line' },
+        h('input', { type: 'checkbox', onchange: (e) => { drafts = e.target.checked; } }),
+        h('span', { text: t('Include reviews still being written') })),
       how.site && h('div', { class: 'pick-row', role: 'radiogroup', 'aria-label': t('Covers') },
         h('span', { class: 'pick-label', text: t('Covers') }),
         h('label', { class: 'check-line' },
@@ -8838,15 +8958,20 @@ async function goneSince(backup) {
   return { gone, unsure };
 }
 
-/** Puts a record in its place, in memory, stamped as it comes and waiting to sync. → the write to the device. */
-function putRecord(kind, record) {
+/**
+ * Puts a record in its place: on the device first, then in memory, stamped as it comes and waiting
+ * to sync. A write the device refuses changes nothing here and sends nothing (outside review of
+ * 3.16.1, 3.2: a restore that failed said Restored, and was gone after a reload).
+ */
+async function putRecord(kind, record) {
   const keep = KEEP[kind];
   let row = record;
   if (kind === 'books') {
     if (!(row.v === 2 && Array.isArray(row.editions) && row.editions.length)) row = { ...W.upgrade(row, statusIds()), modified: record.modified };
     row = ours(row);   // a file made before 3.13.0 has books kept as reviews and reading lists
-    if (sync.drops[row.id]) { delete sync.drops[row.id]; store.set('syncDrops', sync.drops); }
   }
+  await keep.db.put(row);
+  if (kind === 'books' && sync.drops[row.id]) { delete sync.drops[row.id]; store.set('syncDrops', sync.drops); }
   const all = keep.rows();
   const local = all.find((r) => r.id === row.id);
   if (local) { for (const k of Object.keys(local)) delete local[k]; Object.assign(local, row); row = local; }
@@ -8854,39 +8979,49 @@ function putRecord(kind, record) {
   keep.set(all);   // (books: on the shelf or in the Trash, as the record says)
   sync[keep.dirty][row.id] = row.modified;
   markGone(GONE_KIND[kind], row.id, false);
-  return keep.db.put(row);
 }
-/** Takes a record away (undoing a restore that added it), as a deletion to be synced. */
-function dropRecord(kind, id, now) {
-  if (kind === 'lists' && FIXED.has(id)) return null;
+/** Takes a record away (undoing a restore that added it), as a deletion to be synced: from the device first, as putRecord. */
+async function dropRecord(kind, id, now) {
+  if (kind === 'lists' && FIXED.has(id)) return;
   const keep = KEEP[kind];
+  await keep.db.del(id);
   keep.set(keep.rows().filter((r) => r.id !== id));
   sync[keep.dirty][id] = now;
   markGone(GONE_KIND[kind], id, true);
-  return keep.db.del(id);
 }
+/** After the writes of a restore (or its undo): the shelf in order and drawn, what was written on its way. → {done, failed}: how many writes. */
 async function settleRecords(writing) {
+  const results = await Promise.allSettled(writing);
+  const failed = results.filter((r) => r.status === 'rejected');
+  for (const f of failed) console.error(f.reason);
   for (const kind of B.KINDS) store.set(KEEP[kind].key, sync[KEEP[kind].dirty]);
   sortBooks();
   trash.sort(byTrashed);
   sortLists();
   termsChanged();
-  await Promise.all(writing.filter(Boolean)).catch(storageFailed);
   await ensureFixedLists();
   renderLibrary();
-  scheduleSync();
+  if (failed.length < results.length) scheduleSync();
+  return { done: results.length - failed.length, failed: failed.length };
 }
 
-/** Writes a restore: lists and words first (a book's lists are found by their ids). */
+/** Writes a restore: lists and words first (a book's lists are found by their ids). → {done, failed}. */
 async function applyRestore(list) {
   const order = ['lists', 'terms', 'books'];
   const sorted = [...list].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
-  await settleRecords(sorted.map((w) => putRecord(w.kind, structuredClone(w.record))));
+  const done = { done: 0, failed: 0 };
+  // One kind after the other, so a book is never written before the lists it is on.
+  for (const kind of order) {
+    const got = await settleRecords(sorted.filter((w) => w.kind === kind).map((w) => putRecord(w.kind, structuredClone(w.record))));
+    done.done += got.done;
+    done.failed += got.failed;
+  }
+  return done;
 }
 /** Puts back what a restore replaced and takes away what it added, stamped now so it travels as the latest. */
 async function undoRestore(list) {
   const now = new Date().toISOString();
-  await settleRecords([...list].reverse().map((w) => (w.before ? putRecord(w.kind, { ...structuredClone(w.before), modified: now }) : dropRecord(w.kind, w.record.id, now))));
+  return settleRecords([...list].reverse().map((w) => (w.before ? putRecord(w.kind, { ...structuredClone(w.before), modified: now }) : dropRecord(w.kind, w.record.id, now))));
 }
 
 /** "12 books, 2 lists": what a tally of writes adds or replaces. */
@@ -8988,15 +9123,26 @@ function openRestorePage() {
       const list = current();
       if (!list.length) return;
       go.disabled = true;
-      await applyRestore(list);
+      const got = await applyRestore(list);
+      if (got.failed) {
+        // Said as it is: what was written stays (and goes to the server), the rest is offered again.
+        page(file.name, h('div', { class: 'sheet-section' },
+          h('p', { class: 'field-error restore-problem', text: got.done
+            ? t('This device’s storage refused part of the restore: {done} of {all} written. Nothing else changed.', { done: got.done, all: got.done + got.failed })
+            : t('This device’s storage refused the restore. Nothing was changed.') }),
+          h('div', { class: 'stack' },
+            h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => read(file) }, icon('undo'), t('Try again')),
+            choose(t('Choose another file'), false))));
+        return;
+      }
       const n = B.tally(list);
       const what = [tallyText(n, 'added') && t('added {what}', { what: tallyText(n, 'added') }), tallyText(n, 'replaced') && t('replaced {what}', { what: tallyText(n, 'replaced') })].filter(Boolean).join(', ');
       let undone = false;
       const undo = async () => {
         if (undone) return;
         undone = true;
-        await undoRestore(list);
-        toast(t('Undone'));
+        const back = await undoRestore(list);
+        toast(back.failed ? t('This device’s storage refused part of the undo: {done} of {all} put back.', { done: back.done, all: back.done + back.failed }) : t('Undone'));
         if ($('sheetBody').querySelector('.restore-page')) start();
       };
       toast(t('Restored: {what}', { what }), { action: t('Undo'), onAction: undo, ms: 20000 });
@@ -10212,12 +10358,13 @@ function setHint(text, ms) {
 }
 
 /** `mode`: 'barcode', or 'cover' to start at photographing the front cover. Started at the
-    cover, the session stays there: the next book is photographed too. */
-function openScanner(mode = 'barcode') {
+    cover, the session stays there: the next book is photographed too. `camera: false` (Type the
+    ISBN, chosen from Add a book): the scanner without the camera, never asked for. */
+function openScanner(mode = 'barcode', { camera = true } = {}) {
   if (scanner.open) return;
   scanner.open = true;
   const session = ++scanner.session;
-  Object.assign(scanner, { added: 0, busy: false, capturing: false, lastCode: '', pendingIsbn: '', home: mode === 'cover' ? 'cover' : 'barcode' });
+  Object.assign(scanner, { added: 0, busy: false, capturing: false, lastCode: '', pendingIsbn: '', home: mode === 'cover' ? 'cover' : 'barcode', typing: !camera });
   // Scanned books go where the last book added went.
   scanner.target = addTarget();
   scannerEl.hidden = false;
@@ -10225,6 +10372,7 @@ function openScanner(mode = 'barcode') {
   updateScanCount();
   renderScanTarget();
   openLayer(closeScannerNow);
+  if (!camera) { scannerEl.classList.add('no-camera'); setHint(); return; }
   startCamera(session);
   scanLoop(session);
   requestWakeLock();
@@ -10232,6 +10380,7 @@ function openScanner(mode = 'barcode') {
 
 function closeScannerNow() {
   scanner.open = false;
+  scanner.typing = false;
   adding.into = null;
   scanner.session++;
   stopCamera();
@@ -10293,7 +10442,7 @@ function cameraUnavailable(err) {
 document.addEventListener('visibilitychange', () => {
   if (!scanner.open) return;
   if (document.hidden) stopCamera();
-  else if (!scanner.stream) { startCamera(scanner.session); requestWakeLock(); }
+  else if (!scanner.stream && !scanner.typing) { startCamera(scanner.session); requestWakeLock(); }
 });
 
 // ISBNs are EAN-13. UPC-A is read too: older (mostly American) paperbacks carry a
@@ -11155,6 +11304,8 @@ async function init() {
     // The Trash apart from the shelf (see `trash`).
     books = all.filter((b) => !b.trashed);
     trash = all.filter((b) => b.trashed).sort(byTrashed);
+    for (const b of all) seen.set(b.id, JSON.stringify(b));
+    if (shelfChannel) shelfChannel.onmessage = (e) => otherTabWrote(e.data || {}).catch((err) => console.error(err));
     sortBooks();
     markOldDeletions();
   } catch (err) {

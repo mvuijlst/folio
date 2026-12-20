@@ -71,7 +71,8 @@ has not.
 - **Covers.** Taken from the catalogues, photographed and straightened, pasted or shared in;
   a queue goes through the books that have none.
 - **Safe.** Deleting puts a book in the Trash; a backup file of the whole shelf can be saved
-  and restored; signed in, a book's page shows its earlier versions and brings one back; on the
+  and restored (nothing is shown as restored that the device hasn't stored); two tabs or the
+  installed app beside a tab never undo each other's changes; signed in, a book's page shows its earlier versions and brings one back; on the
   author's server the database is also copied every night.
 - **Offline** once installed, in English or Dutch.
 - **Your reading, public.** An export in the CSV layout of Goodreads, which StoryGraph,
