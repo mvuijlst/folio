@@ -161,7 +161,7 @@ installs its requirements, migrates and restarts it. Before anything is copied b
 must pass (the app's with Node, the server's with `manage.py test shelf`), and a reader's whole
 journey in Chrome ([development.md](development.md)), and it checks that
 every script parses and that `index.html` and `app.js` say the same version; the README, `docs/`
-and `tests/` are not copied. Otherwise replace the files on the server by
+(but for `docs/release-notes.md`, which Settings → About shows) and `tests/` are not copied. Otherwise replace the files on the server by
 hand; nothing else is needed for the app. An installed copy compares its cached
 files with the server each time it is opened (and when it returns to the foreground), and
 restarts itself into the new version within a few seconds. If you are in the middle of

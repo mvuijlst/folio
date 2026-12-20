@@ -388,7 +388,8 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   [server.md](server.md)) fills them in for books already on the shelf.
 - **Settings** is a short list: *Account*, *Language* and *Words*, then *Your shelf*: *Public
   library* (once your account may share), *Paper copies*, *Lookups*, *As a file*, *Trash* and
-  *About*. Each row opens a page of its own with Back (and Escape, and a phone's back gesture)
+  *About*, which opens *Release notes* (*Wat er nieuw is*): what each version changed, the
+  latest ten first, in English as written. Each row opens a page of its own with Back (and Escape, and a phone's back gesture)
   to the list, and Close. *Words* is a page with *Lists*, *Categories*, *Tags* and *Roles*, each
   a page of its own from which Back returns to *Words*; its row in Settings says what wants
   seeing to (lists without a name in both languages, tags to tidy, roles to sort out).

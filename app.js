@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.15.2'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.16.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -9642,6 +9642,7 @@ function serverBackupText({ made, checked }) {
 function openAboutPage() {
   const kept = h('p', { class: 'sheet-note' });
   sheet.open(h('div', null, pageHead(t('About'), t('Version {version}', { version: APP_VERSION })),
+    navGroup(null, navRow(t('Release notes'), t('What each version changed'), () => openPage(openReleaseNotes, openAboutPage))),
     h('div', { class: 'sheet-section' },
       h('p', { class: 'sheet-note', text: t('Your shelf is stored on this device, and on the server too while you’re signed in. Back it up now and then to keep a copy of your own (Settings → As a file). Book data comes from Open Library and Google Books.') }),
       kept,
@@ -9651,6 +9652,51 @@ function openAboutPage() {
   keepShelf().then((yes) => {
     if (books.length) kept.textContent = yes ? t('This browser keeps your shelf even when space runs low.') : t('This browser may clear your shelf when space runs low, or after weeks unused (Safari, unless Folio is installed).');
   });
+}
+
+/**
+ * Settings → About → Release notes: docs/release-notes.md as the deploy puts it beside the app,
+ * read here (headings, lists, bold, italics, code). In English, as written. The latest ten releases
+ * first, the rest on asking.
+ */
+function openReleaseNotes() {
+  const body = h('div', { class: 'release-notes' }, h('p', { class: 'sheet-note', text: t('Loading…') }));
+  sheet.open(h('div', null, pageHead(t('Release notes'), t('Version {version}', { version: APP_VERSION }), openAboutPage), body));
+  fetch('docs/release-notes.md', { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status)))).then((text) => {
+    const releases = text.split(/^(?=## )/m).filter((part) => part.startsWith('## '));
+    const shown = (n) => fill(body, releases.slice(0, n).map(notesSection),
+      releases.length > n && h('button', { class: 'btn btn-outline btn-block', type: 'button', text: t('Show earlier versions'), onclick: () => shown(releases.length) }));
+    shown(10);
+  }).catch(() => fill(body, h('p', { class: 'sheet-note', text: t('The release notes could not be loaded. They are in docs/release-notes.md.') })));
+}
+
+/** One release of the notes (Markdown: a ## heading, paragraphs, - lists) as a section. */
+function notesSection(md) {
+  const inline = (s) => {
+    const out = [];
+    const re = /\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`|\[(.+?)\]\((.+?)\)/g;
+    let at = 0, m;
+    while ((m = re.exec(s))) {
+      if (m.index > at) out.push(s.slice(at, m.index));
+      out.push(m[1] ? h('b', { text: m[1] }) : m[2] ? h('i', { text: m[2] }) : m[3] ? h('code', { text: m[3] }) : m[4]);
+      at = re.lastIndex;
+    }
+    if (at < s.length) out.push(s.slice(at));
+    return out;
+  };
+  const [head, ...lines] = md.trim().split('\n');
+  const blocks = [];
+  let list = null, para = null;
+  for (const line of lines) {
+    if (!line.trim()) { list = para = null; continue; }
+    const item = line.match(/^\s*[-*] (.*)$/);
+    if (item) { if (!list) blocks.push({ ul: list = [] }); list.push(item[1]); para = null; }
+    else if (list && /^\s+/.test(line)) list[list.length - 1] += ` ${line.trim()}`;
+    else if (para) para.push(line.trim());
+    else { list = null; blocks.push({ p: para = [line.trim()] }); }
+  }
+  return h('section', { class: 'sheet-section release' }, h('h3', { text: head.replace(/^##\s*/, '') }),
+    blocks.map((b) => (b.ul ? h('ul', null, b.ul.map((x) => h('li', null, inline(x)))) : h('p', null, inline(b.p.join(' '))))));
 }
 
 /* ───────────────────────── Needs attention ─────────────────────────

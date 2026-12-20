@@ -745,6 +745,11 @@ export default {
   'Backup, restore, export': 'Back-up, terugzetten, exporteren',
   'About': 'Over Folio',
   'Version {version}': 'Versie {version}',
+  'Release notes': 'Wat er nieuw is',
+  'Loading…': 'Laden…',
+  'What each version changed': 'Wat elke versie veranderde',
+  'Show earlier versions': 'Eerdere versies tonen',
+  'The release notes could not be loaded. They are in docs/release-notes.md.': 'De lijst met wijzigingen kon niet geladen worden. Hij staat in docs/release-notes.md.',
   'The app’s own words. Roles, categories and tags are shown in this language too, where they have a name in it (Settings → Words).':
     'De woorden van de app zelf. Rollen, categorieën en tags worden ook in deze taal getoond, als ze er een naam in hebben (Instellingen → Woorden).',
   '{from} merged into {to} on {n}': '{from} samengevoegd met {to} op {n}',

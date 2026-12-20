@@ -778,6 +778,11 @@ button.col:hover .col-bar { opacity: .75; }
 .sheet-head .icon-btn { margin: -8px -10px 0 0; flex: none; }
 .sheet-head .cover { margin-top: 2px; }
 .sheet-section { margin-top: 26px; }
+.release-notes .release h3 { text-transform: none; letter-spacing: 0; font-size: .95rem; color: var(--text); }
+.release-notes .release p, .release-notes .release li { font-size: .9rem; line-height: 1.5; color: var(--muted); margin: 0 0 8px; }
+.release-notes .release ul { padding-left: 1.2em; margin: 0 0 8px; }
+.release-notes .release b { color: var(--text); }
+.release-notes code { font-size: .85em; }
 .sheet-section > h3, .span-head h3 { font-size: .76rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); margin-bottom: 10px; }
 .sheet-note { color: var(--muted); font-size: .88rem; margin-top: 8px; }
 .sheet-note a { color: var(--accent); }
