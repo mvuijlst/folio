@@ -173,6 +173,10 @@ The rules use reads in two ways:
    - Picture: one timeline row each, the empty years being the point.
 3. **Series picked up again** (`seriesAgain`). A series continued after 5 years or more.
    - Example: *Na 2011 las je verder in Discworld, in 2024.*
+   - Added later (3.21.0, from the reviewer of 3.20.1): **Series read in one go** (`runs`). Four
+     books or more of one series, at most two days apart, from `keptFrom`, not on bulk days; said
+     with 8 runs, bunched (60% in a third of the years) or spread. Books only, Michel's choice.
+     - Example: *23 van 24 keer dat je een reeks in één ruk uitlas: sinds 2021.*
 4. **Settling in** (`settling`). The share of books by a writer new to the log, per year. Only
    years with 10 books or more count, bulk days left out. Said when the latest three years are
    20 points or more below the first three.

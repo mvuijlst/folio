@@ -274,3 +274,35 @@ test('evidence: every discovery holds the reads behind it, grouped as it speaks 
   assert.ok(away.reads.length > 0 && away.reads.every((r) => r.language === 'nl'));
   assert.equal(away.show, 'language');
 });
+
+test('runs: four books or more of one series, at most two days apart, said when there are eight; bunched or always', () => {
+  const run = (series, start, count, step = 1, extra = {}) => Array.from({ length: count }, (_, i) => {
+    const d = new Date(Date.parse(`${start}T00:00:00Z`) + i * step * 86400000).toISOString().slice(0, 10);
+    return read({ series, date: d, ...extra });
+  });
+  const base = plain(2000, 2025, 6);
+  // Eight runs, seven since 2022: bunched, going on.
+  const late = [...base, ...run('Old', '2005-03-01', 4), ...[2022, 2023, 2024, 2025].flatMap((y, i) => [...run(`A${i}`, `${y}-02-01`, 4), ...run(`B${i}`, `${y}-06-01`, 5)]).slice(0, 7 * 4 + 3)];
+  const f = find(late, 'runs');
+  assert.ok(f, 'found');
+  assert.equal(f.way, 'since');
+  assert.equal(f.count, 8);
+  assert.equal(f.within, 7);
+  assert.equal(L.evidenceOf(f).length, 8);
+  assert.match(L.describe(f, 'nl').text, /sinds 2022/);
+  // Three days apart is no run; three books is no run; comics are no run.
+  const loose = [...base, ...Array.from({ length: 8 }, (_, i) => run(`L${i}`, `${2002 + i * 3}-05-01`, 4, 3)).flat()];
+  assert.equal(find(loose, 'runs'), undefined);
+  const short = [...base, ...Array.from({ length: 8 }, (_, i) => run(`S${i}`, `${2002 + i * 3}-05-01`, 3)).flat()];
+  assert.equal(find(short, 'runs'), undefined);
+  const comics = [...base, ...Array.from({ length: 8 }, (_, i) => run(`C${i}`, `${2002 + i * 3}-05-01`, 5, 1, { comic: true })).flat()];
+  assert.equal(find(comics, 'runs'), undefined);
+  // Spread evenly over the years: a habit of long standing.
+  const even = [...base, ...Array.from({ length: 9 }, (_, i) => run(`E${i}`, `${2001 + i * 3}-05-01`, 4)).flat()];
+  const g = find(even, 'runs');
+  assert.equal(g?.way, 'always');
+  assert.equal(L.describe(g, 'en').big, '9×');
+  // Five books finished on one bulk day are not a run of reading.
+  const bulk = [...base, ...Array.from({ length: 8 }, (_, i) => [...run(`K${i}`, `${2002 + i * 3}-05-01`, 4, 0), ...plain(2002 + i * 3, 2002 + i * 3, 1).map((r) => ({ ...r, date: `${2002 + i * 3}-05-01`, key: r.key + 'x' }))]).flat()];
+  assert.equal(find(bulk, 'runs'), undefined);
+});

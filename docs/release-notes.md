@@ -12,6 +12,16 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.21.0 · 2026-12-20
+
+- **In one go** (*In één ruk*), a new discovery in Over the years: series read straight through,
+  four books or more of one series with at most two days between each, from the year your log is
+  kept and never on a day of logging in one go. Said once there are eight such runs, with the
+  years most of them fall in ("23 of 24 … since 2021") or, spread evenly, as a habit of long
+  standing; the run with the most books in the fewest days is named. Its picture is a square for
+  each run in the year it began; the books behind it come per run. Books only, as every discovery
+  (the reviewer's suggestion; Michel chose books only).
+
 ## 3.20.1 · 2026-12-20
 
 - **A comic or a book under 150 pages** is likely read in a day, so finishing several on one day

@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.20.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.21.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -4648,6 +4648,7 @@ function yearsPage(reads) {
       case 'companion': return [personLink(f.writer)];
       case 'foundAgain': return people(f.writers);
       case 'seriesAgain': return names(f.series.map((x) => seriesLink(x.series)));
+      case 'runs': return names([...new Set(f.runs.slice().sort((a, b) => b.n - a.n || a.days - b.days).map((r) => r.series))].slice(0, 3).map(seriesLink));
       case 'rereads': return names((f.way === 'changed' ? f.moved : [f.longest]).map((p) => bookLink(p.book, p.title)));
       default: return [];
     }
@@ -4658,6 +4659,7 @@ function yearsPage(reads) {
       case 'foundAgain': return timelineSvg(f.timeline, (i) => [f.writers[i]?.before, f.writers[i]?.after]);
       case 'seriesAgain': return timelineSvg(f.timeline, (i) => [f.series[i]?.before, f.series[i]?.after]);
       case 'phases': return timelineSvg({ ...f.timeline, rows: f.timeline.rows.map((r) => ({ ...r, name: r.name.split('+').map((c) => categoryName(c)).join(' + ') })) }, () => [], f.rows);
+      case 'runs': return runsSvg(f);
       case 'settling': return lineSvg(f.points, { min: 0, max: 1, label: (v) => `${Math.round(v * 100)}%`, marks: [f.from, f.to] });
       case 'rereads': return slopeSvg(f.pairs, f.way === 'constant' ? f.longest.book : null);
       case 'ratingsOver': return lineSvg(f.eras.filter((e) => Number.isFinite(e.average)).map((e) => [e.from === e.to ? `${e.from}` : `${e.from}–${String(e.to).slice(2)}`, e.average]),
@@ -4773,6 +4775,41 @@ function timelineSvg({ from, to, rows }, litOf = () => [], spans = []) {
     }
   });
   return svg('svg', { class: 'scatter life', viewBox: `0 0 ${W} ${height}`, role: 'img', 'aria-label': rows.map((r) => r.name).join(', ') }, out);
+}
+
+/**
+ * Series read in one go (lifetime.js runs): the logged years along the bottom, a square for each
+ * run stacked in the year it began, the one read the most in the fewest days lit; its stretch of
+ * years behind them when they bunch.
+ */
+function runsSvg(f) {
+  const W = PICTURE_W, top = 4, left = 4, right = 8, axis = 18, size = 7, gap = 2;
+  const { first: from, last: to } = f;
+  const byYear = new Map();
+  for (const r of f.runs.slice().sort((a, b) => (a.from < b.from ? -1 : 1))) (byYear.get(r.year) || byYear.set(r.year, []).get(r.year)).push(r);
+  // A busy year stacks its squares two (or three) wide, as far as the room between years allows.
+  const most = Math.max(1, ...[...byYear.values()].map((rs) => rs.length));
+  const room = to === from ? Infinity : (W - left - right) / (to - from);
+  const wide = Math.max(1, Math.min(most > 8 ? Math.ceil(most / 8) : 1, Math.floor(room / (size + gap)) || 1));
+  const tallest = Math.ceil(most / wide);
+  const height = top + tallest * (size + gap) + 4 + axis;
+  const x = (y) => left + (wide * (size + gap)) / 2 + (to === from ? 0 : ((y - from) / (to - from)) * (W - left - right - wide * (size + gap)));
+  const base = height - axis;
+  const out = [];
+  if (f.way !== 'always') out.push(svg('rect', { class: 'life-span', x: x(f.from) - wide * (size + gap) / 2 - 3, y: top - 2, width: x(f.to) - x(f.from) + wide * (size + gap) + 6, height: base - top + 2, rx: 4 }));
+  const decades = [];
+  for (let d = Math.ceil(from / 10) * 10; d <= to; d += 10) decades.push(d);
+  if (!decades.length || decades[0] - from > 4) decades.unshift(from);
+  if (to - decades.at(-1) > 4) decades.push(to);
+  for (const d of decades) out.push(svg('text', { x: x(d), y: height - 4, 'text-anchor': d === from ? 'start' : d === to ? 'end' : 'middle' }, String(d)));
+  out.push(svg('line', { class: 'grid', x1: left, x2: W - right, y1: base, y2: base }));
+  const days = (n) => `${n} ${COUNTED[lang].day[n === 1 ? 0 : 1]}`;
+  for (const [year, rs] of byYear) rs.forEach((r, i) => {
+    const col = i % wide, row = Math.floor(i / wide);
+    out.push(svg('rect', { class: r === f.most ? 'life-dot lit' : 'life-dot', x: x(year) - (wide * (size + gap) - gap) / 2 + col * (size + gap), y: base - 2 - (row + 1) * (size + gap) + gap, width: size, height: size, rx: 1.5 },
+      svg('title', null, `${r.series} · ${r.n} · ${days(r.days)} · ${r.from}`)));
+  });
+  return svg('svg', { class: 'scatter life', viewBox: `0 0 ${W} ${height}`, role: 'img', 'aria-label': `${f.count} · ${from}–${to}` }, out);
 }
 
 /** A line over the years (or eras): [[label, value]]; `marks` [[from, to], [from, to]]: the stretches the sentence compares. */

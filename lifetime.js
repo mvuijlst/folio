@@ -153,6 +153,49 @@ const RULES = {
   },
 
   /**
+   * Series read straight through: four books or more of one series, each finished at most two days
+   * after the one before (a run), from the year the log is kept, on days of their own (not logged
+   * in one go: loggedOn). Books only, as every discovery. Said with 8 runs at least: when most
+   * (60%) fall within a third of the logged years (three at least), as a time of them, going on
+   * if that stretch reaches the last year; else as a habit of long standing (sketched 2026-12-20
+   * on Michel's public library: 25 runs, 23 since 2021).
+   */
+  runs({ books, kept, bulk }) {
+    const DAY = 86400000;
+    const dayNum = (d) => Date.parse(`${d.slice(0, 10)}T00:00:00Z`) / DAY;
+    const dated = books.filter((r) => !r.yearOnly && /^\d{4}-\d\d-\d\d/.test(r.date) && r.year >= (kept ?? -Infinity) && !loggedOn(r, bulk));
+    const runs = [];
+    for (const [series, rs] of group(dated, (r) => r.series)) {
+      const sorted = rs.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      for (let i = 0; i < sorted.length;) {
+        let j = i;
+        while (j + 1 < sorted.length && dayNum(sorted[j + 1].date) - dayNum(sorted[j].date) <= 2) j += 1;
+        const reads = sorted.slice(i, j + 1), n = new Set(reads.map((r) => r.book)).size;
+        if (n >= 4) runs.push({ series, from: reads[0].date, to: reads.at(-1).date, year: reads[0].year, n, days: dayNum(reads.at(-1).date) - dayNum(reads[0].date) + 1, reads });
+        i = j + 1;
+      }
+    }
+    if (runs.length < 8) return null;
+    const ys = yearsOf(books.filter((r) => !r.yearOnly && r.year >= (kept ?? -Infinity)));
+    const first = ys[0], last = ys.at(-1), width = Math.max(3, Math.ceil((last - first + 1) / 3));
+    let best = null;
+    for (let a = first; a + width - 1 <= Math.max(last, first + width - 1); a += 1) {
+      const k = runs.filter((r) => r.year >= a && r.year < a + width).length;
+      if (!best || k > best.k) best = { a, k };
+    }
+    const inside = runs.filter((r) => r.year >= best.a && r.year < best.a + width);
+    const bunched = inside.length / runs.length >= 0.6;
+    const ofYears = yearsOf(inside);
+    const most = runs.slice().sort((x, y) => y.n - x.n || x.days - y.days || (x.from < y.from ? 1 : -1))[0];
+    return {
+      kind: 'runs', way: !bunched ? 'always' : ofYears.at(-1) >= last - 1 ? 'since' : 'then',
+      score: clamp(0.3 + runs.length / 80 + (bunched ? inside.length / runs.length - 0.5 : 0) / 2),
+      count: runs.length, within: inside.length, from: ofYears[0], to: ofYears.at(-1), first, last, most,
+      runs: runs.sort((x, y) => (x.from < y.from ? 1 : -1)),
+    };
+  },
+
+  /**
    * How many of a year's books are by a writer new to the log, from the years where the log has
    * 100 books behind it (before that, every writer is new because the log is). Years with 10
    * books or more, bulk days left out. Said when the last three years differ from the first
@@ -440,6 +483,18 @@ export function describe(f, lang = 'nl', labels = null) {
         text: S(`van je boeken in ${era(f.era)} was niet in ${LANGS.nl[f.language] || f.language} (${list(others, lang)}). Meestal is dat ${pct(1 - f.usual)}.`,
           `of your books in ${era(f.era)} were not in ${LANGS.en[f.language] || f.language} (${list(others, lang)}). Usually it is ${pct(1 - f.usual)}.`) };
     }
+    case 'runs': {
+      const how = S('vier delen of meer, telkens hoogstens twee dagen ertussen', 'four volumes or more, at most two days apart');
+      const most = S(`Het meest: ${f.most.series}, ${f.most.n} delen in ${f.most.days} ${f.most.days === 1 ? 'dag' : 'dagen'}.`,
+        `The most: ${f.most.series}, ${f.most.n} volumes in ${f.most.days} ${f.most.days === 1 ? 'day' : 'days'}.`);
+      const when = f.from === f.to ? `${f.from}` : `${f.from}–${f.to}`;
+      if (f.way === 'always') return { kicker: S('In één ruk', 'In one go'), big: `${f.count}×`,
+        text: S(`las je een reeks in één ruk uit (${how}), verspreid over ${f.first}–${f.last}. ${most}`, `you read a series in one go (${how}), spread over ${f.first}–${f.last}. ${most}`) };
+      return { kicker: S('In één ruk', 'In one go'), big: S(`${f.within} van ${f.count}`, `${f.within} of ${f.count}`),
+        text: f.way === 'since'
+          ? S(`keer dat je een reeks in één ruk uitlas: sinds ${f.from} (${how}). ${most}`, `times you read a series in one go: since ${f.from} (${how}). ${most}`)
+          : S(`keer dat je een reeks in één ruk uitlas: in ${when} (${how}). ${most}`, `times you read a series in one go: in ${when} (${how}). ${most}`) };
+    }
     case 'life': return { kicker: S('Sinds ' + f.first, 'Since ' + f.first), big: num(f.reads, lang),
       text: [S(`${num(f.books, lang)} boeken`, `${num(f.books, lang)} books`), f.comics && `${num(f.comics, lang)} comics`,
         f.pages > 0 && S(`${num(f.pages, lang)} bladzijden`, `${num(f.pages, lang)} pages`), f.minutes >= 60 && S(`${num(f.minutes / 60, lang)} uur geluisterd`, `${num(f.minutes / 60, lang)} hours listened`),
@@ -460,6 +515,7 @@ export function evidenceOf(f) {
     case 'foundAgain': return f.writers.map((w) => ({ about: 'writer', name: w.writer, before: w.before, after: w.after, reads: w.reads || [] }));
     case 'seriesAgain': return f.series.map((s) => ({ about: 'series', name: s.series, before: s.before, after: s.after, reads: s.reads || [] }));
     case 'phases': return f.rows.map((r) => ({ about: 'phase', parts: r.parts, from: r.from, to: r.to, reads: r.reads || [] }));
+    case 'runs': return f.runs.map((r) => ({ about: 'run', name: r.series, from: r.from, to: r.to, n: r.n, days: r.days, reads: r.reads || [] }));
     default: return f.evidence || [];
   }
 }
@@ -483,6 +539,7 @@ export function evidenceTitle(g, lang = 'nl', labels = null) {
     case 'before': return S(`Voor ${g.since}: ${k} boeken, gemiddeld ★ ${dec(g.average, lang)}`, `Before ${g.since}: ${k} books, ★ ${dec(g.average, lang)} on average`);
     case 'since': return S(`Sinds ${g.since}: ${k} boeken, gemiddeld ★ ${dec(g.average, lang)}`, `Since ${g.since}: ${k} books, ★ ${dec(g.average, lang)} on average`);
     case 'formats': return `${era(g)}: ${Object.entries(g.counts).filter(([, n]) => n).map(([f, n]) => `${n} ${FORMATS[nl ? 'nl' : 'en'][f]}`).join(', ')}`;
+    case 'run': return S(`${g.name}: ${g.n} delen in ${g.days} ${g.days === 1 ? 'dag' : 'dagen'} (${g.from.slice(0, 4)})`, `${g.name}: ${g.n} volumes in ${g.days} ${g.days === 1 ? 'day' : 'days'} (${g.from.slice(0, 4)})`);
     case 'language': return S(`${era(g)}: ${k} van ${g.n} niet in ${LANGS.nl[g.language] || g.language}`, `${era(g)}: ${k} of ${g.n} not in ${LANGS.en[g.language] || g.language}`);
     default: return null;
   }

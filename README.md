@@ -61,7 +61,7 @@ has not.
 - **Over the years.** Once the reads shown span ten years and a hundred books, Statistics also
   tells what they say together that no year does: books read again and whether they kept their
   rating, a category rated higher lately, the writer read over the longest stretch, writers and
-  series come back to after years, fewer writers new to you than before, a pair of categories
+  series come back to after years, series read in one go and since when, fewer writers new to you than before, a pair of categories
   that belonged to a few years, from paper to a screen to the ear. Each is a sentence and a small
   picture, following the place and its filters; comics are kept out. Each opens the books behind
   it, every read with its day and rating: "12 of 15" shows the fifteen.
