@@ -178,10 +178,15 @@ const BOOKS = [
   { id: 'spanned', v: 2, title: 'Spanned Book', author: 'Hal Tester', added: '2023-02-01T10:00:00.000Z', lists: {}, modified: at,
     editions: [{ id: 'e1', format: 'paper', publisher: 'Span Press', pages: 400, added: '2023-02-01T10:00:00.000Z' }],
     reads: [{ id: 'sp', ed: 'e1', state: 'finished', started: '2023-02-20', date: '2023-04-04', review: { text: 'Long.', rating: 7 } }] },
-  // Five marked as read on one day, and one on a day of its own: hollow dots and a solid one (9).
+  // Five marked as read on one day, and one on a day of its own: hollow dots and a solid one; a
+  // comic and a short book on the same day stay solid and don't count toward it (9).
   ...[1, 2, 3, 4, 5].map((n) => ({ id: `bulk${n}`, v: 2, title: `Caught Up ${n}`, author: 'Ike Tester', added: '2011-12-24T10:00:00.000Z', lists: {}, modified: at,
-    editions: [{ id: 'e1', format: 'paper', publisher: 'Log Press', pages: 100, added: '2011-12-24T10:00:00.000Z' }],
+    editions: [{ id: 'e1', format: 'paper', publisher: 'Log Press', pages: 300, added: '2011-12-24T10:00:00.000Z' }],
     reads: [{ id: 'b', ed: 'e1', state: 'finished', date: '2011-12-24' }] })),
+  ...[['quickcomic', 'Quick Comic', ['comic'], 48], ['quickshort', 'Quick Short', [], 120]].map(([id, title, categories, pages]) => ({
+    id, v: 2, title, author: 'Kim Tester', categories, added: '2011-12-24T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', publisher: 'Thin Press', pages, added: '2011-12-24T10:00:00.000Z' }],
+    reads: [{ id: 'q', ed: 'e1', state: 'finished', date: '2011-12-24' }] })),
   { id: 'ownday', v: 2, title: 'Own Day', author: 'Jo Tester', added: '2011-12-01T10:00:00.000Z', lists: {}, modified: at,
     editions: [{ id: 'e1', format: 'paper', publisher: 'Day Press', pages: 100, added: '2011-12-01T10:00:00.000Z' }],
     reads: [{ id: 'o', ed: 'e1', state: 'finished', date: '2011-12-10' }] },
@@ -367,9 +372,9 @@ try {
   // five, it stays hollow (the count is the whole shelf's).
   await a.load(`${ORIGIN}/#/?at=bulk1%7Cb%7C2011-12-24`);
   await a.click('.journal-to-calendar', 'In the calendar');
-  await until('[A] the calendar on December 2011', () => a.eval(`document.querySelectorAll('.cal-period.mark').length === 6`));
+  await until('[A] the calendar on December 2011', () => a.eval(`document.querySelectorAll('.cal-period.mark').length === 8`));
   check((await a.eval(`document.querySelectorAll('.cal-period.mark.logged').length`)) === 5, '[A] the five of 24 December should be hollow');
-  check(await a.eval(`[...document.querySelectorAll('.cal-period.mark:not(.logged)')].every((d) => d.title.includes('Own Day'))`), '[A] the read on a day of its own should stay solid');
+  check(await a.eval(`[...document.querySelectorAll('.cal-period.mark:not(.logged)')].map((d) => d.title.split(' · ')[0]).sort().join('|') === 'Own Day|Quick Comic|Quick Short'`), '[A] the read on a day of its own, the comic and the short book should stay solid');
   check(await a.eval(`document.querySelector('.cal-key').innerText.includes('Possibly logged afterwards') && document.querySelector('.cal-key').innerText.includes('(5)')`), '[A] the legend should name the hollow dots');
   check(await a.eval(`document.querySelector('.cal-detail').innerText.includes('On this day 5 books were marked as read')`), '[A] the month list should say why');
   await a.eval(`(() => { const s = document.getElementById('search'); s.value = 'Caught Up 3'; s.dispatchEvent(new Event('input')); })()`);

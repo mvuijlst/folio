@@ -1,7 +1,7 @@
 // The reading journal and calendar (journal.js): what happened when, and reads side by side in a year.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventsOf, byMonth, periodsOf, lanesOf, mostAtOnce, longest, yearsOf, daysBetween, whenKnown, bulkDays, bulkCounts, onThisDay, nextMonthDay } from '../journal.js';
+import { eventsOf, byMonth, periodsOf, lanesOf, mostAtOnce, longest, yearsOf, daysBetween, whenKnown, bulkDays, bulkCounts, onThisDay, nextMonthDay, quickOf, loggedOn } from '../journal.js';
 import { readsView } from '../works.js';
 
 const book = (id, reviews, lists = { read: { at: '2026-12-01T10:00:00.000Z' } }) =>
@@ -186,4 +186,24 @@ test('Bulk counts: the days with five or more finished reads, each with how many
     .concat([...Array(4)].map(() => ({ state: 'finished', date: '2012-01-02' })), [{ state: 'abandoned', date: '2011-12-24' }]);
   assert.deepEqual([...bulkCounts(reads)], [['2011-12-24', 7]]);
   assert.deepEqual([...bulkDays(reads)], ['2011-12-24']);
+});
+
+test('A comic or a book under 150 pages is read in a day: no bulk day of its own, never logged (Michel, 2026-12-20)', () => {
+  const comic = { id: 'c', categories: ['comic'], editions: [{ id: 'e1', pages: 400 }] };
+  const short = { id: 's', editions: [{ id: 'e1', pages: 120 }] };
+  const run = { id: 'r', editions: [{ id: 'e1', pages: 30, issues: 6 }] };
+  const audio = { id: 'a', editions: [{ id: 'e1', format: 'audiobook', pages: 90 }] };
+  const unknown = { id: 'u', editions: [{ id: 'e1' }] };
+  assert.deepEqual([comic, short, run, audio, unknown].map((b) => quickOf(b, { ed: 'e1' })), [true, true, false, false, false]);
+  const day = '2011-12-24';
+  const reads = [...Array(5)].map(() => ({ state: 'finished', date: day, quick: true })).concat([...Array(4)].map(() => ({ state: 'finished', date: day })));
+  assert.equal(bulkDays(reads).size, 0);   // four that count: no bulk day
+  const bulk = bulkDays(reads.concat([{ state: 'finished', date: day }]));
+  assert.ok(bulk.has(day));
+  assert.equal(whenKnown({ state: 'finished', date: day }, bulk), 'logged');
+  assert.equal(whenKnown({ state: 'finished', date: day, quick: true }, bulk), 'day');
+  assert.equal(whenKnown({ state: 'finished', date: day, comic: true }, bulk), 'day');
+  assert.equal(whenKnown({ state: 'finished', date: day, pages: 120 }, bulk), 'day');
+  assert.equal(loggedOn({ date: day, pages: 300 }, bulk), true);
+  assert.equal(loggedOn({ date: day, pages: 100 }, bulk), false);
 });

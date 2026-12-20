@@ -19,7 +19,7 @@
  * logging, not of reading. No rule about the months: Michel had them left out (2026-12-19). Comics
  * are kept out of every discovery (Michel, 2026-12-19); lifeOf counts them apart.
  */
-import { bulkDays, timelineOf, readsOf as datedReads } from './wrapped.js';
+import { bulkDays, loggedOn, timelineOf, readsOf as datedReads } from './wrapped.js';
 
 /** The reads lifetime.js takes: every dated one, those that say only their year included (a read remembered by its year). */
 export const readsOf = (books) => datedReads(books, { years: true });
@@ -165,7 +165,7 @@ const RULES = {
     for (const r of books) {
       if (!r.writers.length) continue;
       const fresh = r.writers.some((w) => !seen.has(w));
-      if (behind >= 100 && !bulk.has(r.date)) {
+      if (behind >= 100 && !loggedOn(r, bulk)) {
         const y = byYear.get(r.year) || byYear.set(r.year, [0, 0]).get(r.year); y[0] += fresh ? 1 : 0; y[1]++;
         (counted.get(r.year) || counted.set(r.year, []).get(r.year)).push({ r, fresh });
       }

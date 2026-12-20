@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.20.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.20.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -4891,9 +4891,11 @@ function journalEvents(rows, within) {
    hidden on today when there is nothing. */
 // Worked out on each drawing, not kept: a date changed on one book can make or unmake a bulk day,
 // and each book's reads are worked out once per version of it already (W.readsView). Review of 3.18.0, 3.2.
-const bulkOfShelf = () => J.bulkDays(books.flatMap((b) => W.readsView(b).reads || []));
+// Each read says whether it was a comic or short (journal.js quickOf): those don't make a bulk day.
+const shelfReads = () => books.flatMap((b) => (W.readsView(b).reads || []).map((r) => (J.quickOf(b, r) ? { ...r, quick: true } : r)));
+const bulkOfShelf = () => J.bulkDays(shelfReads());
 /** The same, with how many were finished on each (the calendar's hollow dots). */
-const bulkCountsOfShelf = () => J.bulkCounts(books.flatMap((b) => W.readsView(b).reads || []));
+const bulkCountsOfShelf = () => J.bulkCounts(shelfReads());
 
 /** The first sentence of a review, as plain text, cut at about 160 characters. */
 function firstSentence(text) {
@@ -4962,7 +4964,8 @@ function readingCalendar(rows, within = {}) {
   // whatever the filters show): possibly logged afterwards, its day kept as recorded but drawn
   // hollow and said so (review of 3.19.0, the reviewer's reply). Evidence, not proof.
   const bulk = bulkCountsOfShelf();
-  const logged = (p) => !p.known && bulk.has(p.to);
+  // A comic or a short book on such a day was read in the day, likely enough: solid (journal.js quickOf).
+  const logged = (p) => !p.known && bulk.has(p.to) && !J.quickOf(p.book, p.read);
   const known = spans, marks = dots.filter((p) => !logged(p)).length, maybeLater = dots.length - marks;
   const most = J.mostAtOnce(known), long = J.longest(known);
   const when = (p) => (p.known ? (p.open ? t('Reading since {day}', { day: longDate(p.from) }) : p.from === p.to ? longDate(p.to) : dayRange(p.from, p.to)) : longDate(p.to));

@@ -279,7 +279,8 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   how many ran at once at most and the longest. A read that only says when it ended is a dot
   on that day in a row of its own, never a span made up for it; one still going (on *Reading*)
   fades out at today and is left out of the counts. A dot is hollow when five or more books
-  were marked as read that day (counted on your whole shelf, whatever the filters show): it was
+  were marked as read that day (counted on your whole shelf, whatever the filters show; a comic
+  or a book under 150 pages doesn't count, and is never hollow: it was likely read in a day): it was
   *possibly logged afterwards* (*mogelijk achteraf geregistreerd*), and may have been read on
   another day. The day stays as you recorded it; pointing at the dot, or the month's list,
   says how many were marked as read that day. A read that says only a year or a month is

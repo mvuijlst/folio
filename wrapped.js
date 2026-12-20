@@ -17,9 +17,9 @@
  * rule gives nothing, or one card. A card is { kind, family, score, ...what its words need }.
  */
 import { editionOf, mainEdition, readsOfBook } from './works.js';
-import { bulkDays } from './journal.js';
+import { bulkDays, loggedOn } from './journal.js';
 
-export { bulkDays };
+export { bulkDays, loggedOn };
 
 const DAY = 86400000;
 const dayOf = (date) => Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / DAY;
@@ -255,7 +255,7 @@ const RULES = {
   /** 4 and 5. Several books of one series or writer read close together; the ratings falling all the way. */
   binge({ done, bulk }) {
     let best = null;
-    const days = done.filter((r) => !bulk.has(r.date));
+    const days = done.filter((r) => !loggedOn(r, bulk));
     for (const id of new Set(days.flatMap(threadsOf))) {
       const run = days.filter((r) => threadsOf(r).includes(id));
       // The longest stretch with no more than 10 days between one book and the next.
@@ -287,11 +287,11 @@ const RULES = {
    */
   rhythm({ year, done, bulk, byYear, today }) {
     if (today < `${year}-12-01`) return null;
-    const rs = done.filter((r) => !bulk.has(r.date));
+    const rs = done.filter((r) => !loggedOn(r, bulk));
     // A year logged only in part (all its reads in a few months) has no pace to speak of.
     if (rs.length < 12 || new Set(rs.map((r) => r.date.slice(5, 7))).size < 6) return null;
     const line = curveOf(rs, year);
-    const others = [...byYear].filter(([y]) => y !== year).map(([y, all]) => [y, all.filter((r) => !bulk.has(r.date))])
+    const others = [...byYear].filter(([y]) => y !== year).map(([y, all]) => [y, all.filter((r) => !loggedOn(r, bulk))])
       .filter(([, xs]) => xs.length >= 15 && new Set(xs.map((r) => r.date.slice(5, 7))).size >= 6).map(([y, xs]) => curveOf(xs, y));
     const ways = [];
     // Ahead or behind: from 30 January to 31 October, against the middle of the other years, and
@@ -321,7 +321,7 @@ const RULES = {
     {
       const gapOf = (xs) => { let g = null; for (let i = 1; i < xs.length; i++) { const d = xs[i].day - xs[i - 1].day; if (!g || d > g.days) g = { days: d, after: xs[i - 1], until: xs[i] }; } return g; };
       const gap = gapOf(rs);
-      const usual = [...byYear].filter(([y, xs]) => y !== year && xs.length >= 8).map(([, xs]) => gapOf(xs.filter((r) => !bulk.has(r.date)))?.days).filter(Boolean).sort((a, b) => a - b);
+      const usual = [...byYear].filter(([y, xs]) => y !== year && xs.length >= 8).map(([, xs]) => gapOf(xs.filter((r) => !loggedOn(r, bulk)))?.days).filter(Boolean).sort((a, b) => a - b);
       const median = usual.length ? usual[usual.length >> 1] : gap?.days;
       if (gap && gap.days >= 45 && gap.days >= median * 1.3) {
         ways.push({ way: 'silence', score: clamp(0.4 + (gap.days / median - 1) / 4), days: gap.days, after: gap.after.title, afterDate: gap.after.date, until: gap.until.title, untilDate: gap.until.date, mark: { from: doy(gap.after.date), to: doy(gap.until.date) } });
@@ -336,7 +336,7 @@ const RULES = {
 
   /** 8. The weekday books were finished on, when it is far ahead. (A date is when the read was logged.) */
   weekday({ done, bulk }) {
-    const rs = done.filter((r) => !bulk.has(r.date));
+    const rs = done.filter((r) => !loggedOn(r, bulk));
     if (rs.length < 20) return null;
     const [day, n] = top(tally(rs.map((r) => new Date(r.day * DAY).getUTCDay())));
     return n >= (rs.length / 7) * 2 ? { kind: 'weekday', family: 'pace', score: clamp(0.2 + n / rs.length), weekday: day, count: n, of: rs.length } : null;
@@ -526,7 +526,7 @@ const RULES = {
    * book to the next, or a second half a point better or worse than the first.
    */
   ratings({ year, done, bulk, byYear }) {
-    const rated = (rs) => rs.filter((r) => r.rating != null && !bulk.has(r.date));
+    const rated = (rs) => rs.filter((r) => r.rating != null && !loggedOn(r, bulk));
     const rs = rated(done);
     if (rs.length < 12) return null;
     const all = [...byYear.values()].flatMap(rated);
@@ -578,7 +578,7 @@ function contextOf(reads, year, bulk, today) {
   const byYear = new Map();
   for (const r of all) (byYear.get(r.year) || byYear.set(r.year, []).get(r.year)).push(r);
   const before = all.filter((r) => r.year < year);
-  const others = [...byYear].filter(([y, rs]) => y !== year && rs.length >= 8).map(([, rs]) => rs.filter((r) => !bulk.has(r.date)));
+  const others = [...byYear].filter(([y, rs]) => y !== year && rs.length >= 8).map(([, rs]) => rs.filter((r) => !loggedOn(r, bulk)));
   return { year, all, done, before, byYear, bulk, others, today };
 }
 

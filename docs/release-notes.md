@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.20.1 · 2026-12-20
+
+- **A comic or a book under 150 pages** is likely read in a day, so finishing several on one day
+  is no sign of logging afterwards: they no longer count toward the five that make a day
+  *possibly logged afterwards*, and their dots stay solid. The same rule holds for On this date,
+  the year deck and Over the years, which leave such days out.
+
 ## 3.20.0 · 2026-12-20
 
 - **Hollow dots in the calendar.** A read that says only the day it ended, on a day you marked

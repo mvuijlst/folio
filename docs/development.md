@@ -253,7 +253,10 @@ their own tests of the same thing; a new feature asks `whenKnown`. Since 3.20.0 
 draws a read with only its end on a bulk day as a hollow dot, *possibly logged afterwards*
 (`bulkCounts`, the days with how many, from the whole shelf like `bulkDays`): five on one day is
 evidence, not proof, so the day itself is never changed or hidden (the reviewer's reply on the
-retest of 3.19.0).
+retest of 3.19.0). Since 3.20.1 a comic or a book under 150 pages (`quickRead`, `quickOf`:
+the read edition's pages times its issues; unknown pages are not short) is read in a day, likely
+enough: it doesn't count toward a bulk day and is never `logged` on one, in the calendar, On this
+date, the year deck and Over the years alike (`loggedOn` in wrapped.js and lifetime.js).
 
 Around this date (`app.js aroundRead`) is the journal at one read: `view.at` is
 `book|read|day` in the address (`#/?at=…`, read by `readRoute`, so a reload or Back lands there),

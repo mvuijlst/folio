@@ -155,6 +155,27 @@ export function longest(periods) {
  * logged, not the days they were read. Reads as journal.js takes them ({date, state}) or as
  * wrapped.js makes them ({date, dnf, yearOnly}); only those finished on a whole day count.
  */
+/**
+ * A comic, or a book under 150 pages: read in a day, likely enough, so finishing it on a day of many
+ * is no sign of logging afterwards (Michel, 2026-12-20: "If the book read is a comic or very short,
+ * it seems logical I started and ended it on the same day"). It doesn't count toward a bulk day,
+ * and isn't `logged` on one. `r` as wrapped.js readsOf makes reads ({comic, pages}), or with
+ * `quick` said (quickOf, for a read of a book as kept). Pages unknown: not short.
+ */
+export const SHORT_PAGES = 150;
+export const quickRead = (r) => !!r && (r.quick === true || r.comic === true || (Number(r.pages) > 0 && Number(r.pages) < SHORT_PAGES));
+/** The same for `read` of `book` (its edition's pages times its issues; an audiobook has none). */
+export function quickOf(book, read) {
+  if ((book?.categories || []).includes('comic')) return true;
+  const eds = (book?.editions || []).filter(Boolean);
+  const e = eds.find((x) => x.id === read?.ed) || eds.find((x) => x.id === book?.main) || eds[0];
+  if (!e || e.format === 'audiobook') return false;
+  const pages = (Number(e.pages) || 0) * (Number(e.issues) > 1 ? Number(e.issues) : 1);
+  return pages > 0 && pages < SHORT_PAGES;
+}
+/** Whether `r` (a read as quickRead takes it) ended on a bulk day as one of those logged in one go. */
+export const loggedOn = (r, bulk) => bulk.has(String(r?.date || '').slice(0, 10)) && !quickRead(r);
+
 export function bulkDays(reads, floor = 5) {
   return new Set(bulkCounts(reads, floor).keys());
 }
@@ -163,7 +184,7 @@ export function bulkDays(reads, floor = 5) {
 export function bulkCounts(reads, floor = 5) {
   const n = new Map();
   for (const r of reads || []) {
-    if (!r || r.dnf || r.yearOnly || (r.state && r.state !== 'finished')) continue;
+    if (!r || r.dnf || r.yearOnly || (r.state && r.state !== 'finished') || quickRead(r)) continue;
     const day = String(r.date || '').slice(0, 10);
     if (FULL.test(day)) n.set(day, (n.get(day) || 0) + 1);
   }
@@ -181,7 +202,7 @@ export function whenKnown(read, bulk = new Set()) {
   const ended = read?.state === 'finished' || read?.state === 'abandoned';
   if (!ended) return read?.state === 'reading' && started ? 'span' : 'undated';
   if (FULL.test(date)) {
-    if (bulk.has(date)) return 'logged';
+    if (bulk.has(date) && !quickRead(read)) return 'logged';
     return started && started <= date ? 'span' : 'day';
   }
   if (/^\d{4}-\d{2}$/.test(date)) return 'month';
@@ -218,7 +239,7 @@ export function onThisDay(books, monthDay, { today = localDay(), span = null, ke
   };
   for (const book of books) {
     for (const { read } of readsOf(book, keep)) {
-      const how = whenKnown(read, bulk);
+      const how = whenKnown(quickOf(book, read) ? { ...read, quick: true } : read, bulk);
       const started = FULL.test(read.started || '') ? read.started : null;
       const endsHere = (how === 'day' || how === 'span') && read.state !== 'reading' && read.date.slice(5) === monthDay && read.date < today;
       const begun = !!started && endsHere && started === read.date;
