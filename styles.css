@@ -1731,6 +1731,17 @@ div.list-name { cursor: default; }
 .otd-year h3 small { color: var(--faint); font-family: var(--sans); font-size: .8rem; font-weight: 400; }
 .otd-said { display: block; margin-top: 3px; color: var(--muted); font-size: .88rem; font-style: italic; }
 .on-this-date > .sheet-note { margin: 10px 0 4px; }
+/* Rond deze datum: the way in (quiet, under a read), and the read the journal opened at, lit a moment. */
+.review-what .read-around, .on-this-date .otd-around { display: block; width: fit-content; margin-top: 2px; font-size: .82rem; color: var(--muted); }
+/* In On this date the row's line goes under the link: the two belong to one read. */
+.on-this-date .cal-reads li { border-bottom: 1px solid var(--border); }
+.on-this-date .cal-read { border-bottom: 0; }
+.on-this-date .otd-around { margin: -6px 0 8px 48px; }
+.journal-event .journal-to-calendar { grid-column: 3; justify-self: start; font-size: .82rem; color: var(--muted); }
+.journal-event.lit-now { animation: journal-lit 2.4s ease-out; }
+@keyframes journal-lit { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } to { background: transparent; } }
+@media (max-width: 520px) { .journal-event .journal-to-calendar { grid-column: 2; } }
+@media (prefers-reduced-motion: reduce) { .journal-event.lit-now { animation: none; background: var(--surface-2); } }
 @media (max-width: 520px) {
   .journal-event { grid-template-columns: 2em 1fr; }
   .journal-book { grid-column: 2; }

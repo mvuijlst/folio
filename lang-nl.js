@@ -634,6 +634,8 @@ export default {
   'No reads with their days yet for these books.': 'Nog geen lezingen met hun dagen voor deze boeken.',
   'Year before': 'Jaar ervoor',
   'On this date': 'Op deze dag',
+  'Around this date': 'Rond deze datum',
+  'In the calendar': 'In de kalender',
   'It was marked as read meanwhile: your review is with that read.': 'Het werd intussen als gelezen gemarkeerd: je recensie staat bij die lezing.',
   'Day before': 'Dag ervoor',
   'Day after': 'Dag erna',

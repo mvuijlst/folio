@@ -155,6 +155,14 @@ const BOOKS = [
   { id: 'progress', v: 2, title: 'Progress Book', author: 'Bea Tester', added: '2026-12-03T10:00:00.000Z', lists: {}, modified: at,
     editions: [{ id: 'e1', format: 'paper', publisher: 'Plain Press', pages: 342, added: '2026-12-03T10:00:00.000Z' }],
     reads: [{ id: 'going', ed: 'e1', state: 'reading', started: '2026-12-10', date: '', listed: { at }, progress: { pagesRead: 91 } }] },
+  // Read twice, with a book finished between: Around this date (3.19.0).
+  { id: 'reread', v: 2, title: 'Twice Read', author: 'Cy Tester', added: '2013-05-01T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', publisher: 'Again Press', pages: 200, added: '2013-05-01T10:00:00.000Z' }],
+    reads: [{ id: 'first', ed: 'e1', state: 'finished', date: '2013-05-10', review: { text: 'Good the first time.', rating: 7 } },
+      { id: 'second', ed: 'e1', state: 'finished', date: '2024-02-01', review: { text: 'Better again.', rating: 8 } }] },
+  { id: 'between', v: 2, title: 'Read Alongside', author: 'Di Tester', added: '2013-05-01T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', publisher: 'Side Press', pages: 150, added: '2013-05-01T10:00:00.000Z' }],
+    reads: [{ id: 'side', ed: 'e1', state: 'finished', date: '2013-05-12' }] },
 ];
 
 let failed = false;
@@ -169,7 +177,7 @@ try {
   await a.eval(`localStorage.setItem('bookscan.lang', '"en"')`);
   await a.load(`${ORIGIN}/#/?book=two-eds`);
   await a.see('Blue Press');
-  log('A: two books on the shelf, one open');
+  log('A: the books on the shelf, one open');
 
   // 1. Editions → Green Press → I'm reading this one: the read is of Green Press too.
   await a.click('.edition-row', 'Green Press');
@@ -245,8 +253,29 @@ try {
   check((await a.eval('location.hash')) === hashBefore && (await a.eval('location.origin')) === ORIGIN, '[A] Back went further than the scanner');
   log('4. Back from Type the ISBN went back to the shelf');
 
+  // 5. Around this date: from the earlier of two reads into the journal at it, to the calendar
+  // on its month, and Back to the book's page as it was.
+  await a.load(`${ORIGIN}/#/?book=reread`);
+  await a.see('Good the first time.');
+  check((await a.eval(`document.querySelectorAll('.read-around').length`)) === 2, '[A] each read should have its own Around this date');
+  await a.eval(`[...document.querySelectorAll('.review')].find((r) => r.innerText.includes('Good the first time.')).querySelector('.read-around').click()`);
+  await until('[A] the journal at the 2013 read', () => a.eval(`(() => {
+    const row = document.querySelector('.journal-event.opened-at');
+    if (!row || !row.classList.contains('lit-now')) return false;
+    const r = row.getBoundingClientRect();
+    return row.innerText.includes('Twice Read') && row.closest('.journal-month').innerText.includes('2013') && r.top >= 0 && r.bottom <= innerHeight;
+  })()`));
+  check(!(await a.eval(`!!document.querySelector('#sheet.open')`)), '[A] the book page should have closed');
+  check(await a.eval(`document.querySelector('.journal-event.opened-at').closest('.journal-month').innerText.includes('Read Alongside')`), '[A] the book read that month should be beside it');
+  await a.click('.journal-to-calendar', 'In the calendar');
+  await until('[A] the calendar on May 2013', () => a.eval(`!!document.querySelector('.journal') && document.body.innerText.includes('2013') && document.body.innerText.includes('Twice Read') && !document.querySelector('.journal-event')`));
+  await a.eval('history.back()');
+  await until('[A] Back to the book page', () => a.eval(`document.querySelector('#sheet.open .sheet-title')?.textContent === 'Twice Read'`));
+  check(!(await a.eval('location.hash')).includes('at='), '[A] Back should leave the journal address');
+  log('5. Around this date opened the journal at the read, the calendar from there, and Back the book again');
+
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
-  console.log('ok: the regressions of the review of 3.18.0 stay fixed');
+  console.log('ok: the regressions of the review of 3.18.0 stay fixed, and Around this date works');
 } catch (err) {
   failed = true;
   console.error('FAILED:', err.message);

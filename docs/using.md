@@ -295,6 +295,14 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   you were in the middle of shows only when both its days are known, a read that says only a
   year or a month is on no day, and neither is a day on which five or more books were marked
   as read (the day the log was caught up, not the days they were read).
+- **Around this date** (*Rond deze datum*), under each read on a book's page (a book read twice
+  has it under each read) and under each book in On this date, opens the journal of all your
+  books at that read, lit for a moment: what you read just before and after it, and alongside.
+  From there, open another book and its own reads, and so on; *Back* comes to where you were,
+  the book's page open again if you came from it. *In the calendar*, beside the read, shows its
+  month in the calendar. The journal opens on *Everything*, unless the kind you chose holds the
+  read; filters and search are left behind, so that everything around it shows. A read with no
+  day or year has none, and neither has a book in someone else's library.
 - **Over the years** (*Door de jaren*) is the fourth choice in Statistics, offered when the reads
   shown span ten years or more and hold a hundred books (comics apart). It says what your whole
   log says that no year does, each discovery a sentence and a small picture, how you rate first:

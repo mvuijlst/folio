@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.19.0 · 2026-12-20
+
+- **Around this date** (*Rond deze datum*): under each read on a book's page, and under each
+  book in On this date, a way into the journal at that read, lit for a moment, to see what you
+  read before, after and alongside it. A book read twice has one for each read. *Back* comes to
+  where you were; *In the calendar* shows the read's month. (An idea of the outside reviewer.)
+
 ## 3.18.1 · 2026-12-20
 
 What a follow-up outside review of 3.18.0 found:

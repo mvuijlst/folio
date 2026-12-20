@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.18.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.19.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -849,7 +849,7 @@ function seriesMap() {
 /** Where the address says you are (a saved search's `hash` says it of a place not open). */
 function readRoute(hash = location.hash) {
   const part = (s) => { try { return decodeURIComponent(s); } catch { return ''; } };
-  Object.assign(view, { list: null, series: null, seriesIndex: false, author: null, filters: {}, sort: null, book: null });
+  Object.assign(view, { list: null, series: null, seriesIndex: false, author: null, filters: {}, sort: null, book: null, at: null });
   const [path, query = ''] = hash.split('?');
   let m;
   if ((m = path.match(/^#\/list\/(.+)$/))) view.list = listById(part(m[1])) ? part(m[1]) : null;
@@ -860,6 +860,7 @@ function readRoute(hash = location.hash) {
   // `book` is the book that is open (openBook), not a filter.
   for (const [key, value] of new URLSearchParams(query)) {
     if (key === 'book') view.book = value;
+    else if (key === 'at') view.at = value;   // Rond deze datum: the read the journal opens at (aroundRead)
     else (view.filters[key] ||= []).push(value);
   }
   // "Not on the booklog" became "On the booklog": an older address says it the other way round.
@@ -879,6 +880,7 @@ function addressOf({ book } = {}) {
       : view.author ? `#/author/${encodeURIComponent(view.author)}`
         : view.seriesIndex ? '#/series' : '';
   const pairs = Object.entries(view.filters).flatMap(([key, values]) => values.map((value) => [key, value]));
+  if (view.at) pairs.push(['at', view.at]);
   if (book) pairs.push(['book', book]);
   const query = new URLSearchParams(pairs).toString();
   return location.pathname + location.search + (path || (query ? '#/' : '')) + (query ? `?${query}` : '');
@@ -890,7 +892,7 @@ function setView(target) {
   if (picking.on) { closeLayersThen(() => setView(target)); return; }
   const wasSeries = view.seriesIndex || view.series || view.author;
   // Another place: its own filters, and the order kept for it.
-  Object.assign(view, { list: null, series: null, seriesIndex: false, author: null, filters: {}, sort: null });
+  Object.assign(view, { list: null, series: null, seriesIndex: false, author: null, filters: {}, sort: null, at: null });
   if (typeof target === 'string') view.list = listById(target) ? target : null;
   else if (target?.series) view.series = target.series;
   else if (target?.seriesIndex) view.seriesIndex = true;
@@ -924,12 +926,53 @@ function backTo(state) {
     view.mode = state.mode;
     store.set('view', state.mode);
   }
+  if (STATS_FORMS.includes(state?.form)) { journal.form = state.form; store.set('statsForm', state.form); }
+  if (typeof state?.kind === 'string') journal.kind = state.kind;
   renderLibrary();
   const y = state?.y || 0;
   // The shelf is drawn a page at a time: enough of it to get as far down as before.
   for (let i = 0; i < 100 && $('more') && document.documentElement.scrollHeight < y + window.innerHeight; i++) appendRows();
   window.scrollTo(0, y);
+  // Left from a book's page (Rond deze datum): its page again, over the view it was opened from.
+  const reopen = typeof state?.reopen === 'string' && books.find((b) => b.id === state.reopen);
+  if (reopen) openBook(reopen);
 }
+
+/**
+ * Rond deze datum (follow-up review of 3.18.0, 3.3): the journal of every book, at `read` of
+ * `book` (its event on `day`, else its end, else its start), lit for a moment. A step in history
+ * of its own: Back comes to where you were, as far down, with the book's page open again if it
+ * was. From there, another book and another read: wandering through what you read by association.
+ */
+function aroundRead(book, read, day = null) {
+  const from = bookPageOpen() && openedBook?.id === book.id ? book.id : null;
+  closeLayersThen(() => {
+    // What Statistics showed is kept with the step too: the journal opened at a read, and the
+    // calendar from there, are not a choice made for next time.
+    const leaving = { q: $('search').value, y: Math.round(window.scrollY), mode: view.mode, form: journal.form, kind: journal.kind, ...(from && { reopen: from }) };
+    Object.assign(view, { list: null, series: null, seriesIndex: false, author: null, filters: {}, sort: null, at: [book.id, read.id, day].filter(Boolean).join('|') });
+    $('search').value = '';
+    history.replaceState({ ...history.state, view: true, ...leaving }, '');
+    history.pushState({ view: true }, '', addressOf());
+    view.mode = 'stats';
+    store.set('view', 'stats');
+    journal.form = 'events';
+    store.set('statsForm', 'events');
+    journal.jump = true;
+    renderLibrary();
+  });
+}
+
+/** An address opened at a read (a reload, a link): the journal at it, brought into view. */
+function openedAt() {
+  if (!view.at) return;
+  view.mode = 'stats';
+  journal.form = 'events';
+  journal.jump = true;
+}
+
+/** Whether a read has a place in the journal: it ended on a day, a month or a year, or said the day it began. */
+const inJournal = (read) => ((read.state === 'finished' || read.state === 'abandoned') && /^\d{4}(-\d\d){0,2}$/.test(read.date || '')) || isDay(read.started);
 
 /** The same place, narrowed or ordered differently. It is still that place: no new step in history. */
 function refine({ filters, sort } = {}) {
@@ -4750,18 +4793,45 @@ const monthName = (key) => (key.length === 7
   : key);
 
 function journalEvents(rows, within) {
-  const all = J.eventsOf(rows, within).filter((e) => journal.kind === 'all' || e.kind === journal.kind);
+  // Opened at a read (Rond deze datum, view.at): its event, shown whatever kind was chosen.
+  const [atBook, atRead, atDay] = (view.at || '').split('|');
+  const ofRead = (e) => e.book.id === atBook && e.read.id === atRead;
+  const everything = J.eventsOf(rows, within);
+  if (view.at && journal.kind !== 'all' && !everything.some((e) => ofRead(e) && e.kind === journal.kind)) journal.kind = 'all';
+  const all = everything.filter((e) => journal.kind === 'all' || e.kind === journal.kind);
   if (!all.length) return h('p', { class: 'no-results', text: t('Nothing in the journal for these books yet: it fills as you start and finish books.') });
+  const target = !view.at ? null : all.find((e) => ofRead(e) && e.day === atDay) || all.find((e) => ofRead(e) && e.kind !== 'started') || all.find(ofRead) || null;
+  const at = target ? all.indexOf(target) : -1;
+  if (at >= journal.shown) journal.shown = Math.ceil((at + 1) / 300) * 300;
   const band = onThisDate(rows, within);
   const kinds = EVENT_TEXT();
+  // The calendar on the month of the read opened at.
+  const toCalendar = (day) => () => { journal.form = 'calendar'; store.set('statsForm', 'calendar'); journal.year = Number(day.slice(0, 4)); journal.month = day.slice(0, 7); renderLibrary(); };
+  let lit = null;
   const groups = J.byMonth(all.slice(0, journal.shown)).map((g) => h('section', { class: 'journal-month' },
     h('h2', { class: 'day', text: monthName(g.key) }),
-    h('ol', { class: 'journal-events' }, g.events.map((e) => h('li', { class: `journal-event ${e.kind}` },
-      h('span', { class: 'journal-date', text: e.day.length === 10 ? String(Number(e.day.slice(8))) : '' }),
-      h('span', { class: 'journal-what', text: [kinds[e.kind], e.rating != null && `★ ${e.rating}`].filter(Boolean).join(' · ') }),
-      h('button', { class: 'journal-book', type: 'button', onclick: () => openBook(e.book) },
-        h('span', { class: 'journal-title', text: displayTitle(e.book) }),
-        e.book.author && h('small', { text: authorsOf(e.book).join(', ') })))))));
+    h('ol', { class: 'journal-events' }, g.events.map((e) => {
+      const li = h('li', { class: `journal-event ${e.kind}${e === target ? ' opened-at' : ''}` },
+        h('span', { class: 'journal-date', text: e.day.length === 10 ? String(Number(e.day.slice(8))) : '' }),
+        h('span', { class: 'journal-what', text: [kinds[e.kind], e.rating != null && `★ ${e.rating}`].filter(Boolean).join(' · ') }),
+        h('button', { class: 'journal-book', type: 'button', onclick: () => openBook(e.book) },
+          h('span', { class: 'journal-title', text: displayTitle(e.book) }),
+          e.book.author && h('small', { text: authorsOf(e.book).join(', ') })),
+        e === target && isDay(e.day) && h('button', { class: 'link-btn journal-to-calendar', type: 'button', text: t('In the calendar'), onclick: toCalendar(e.day) }));
+      if (e === target) lit = li;
+      return li;
+    }))));
+  // Just opened at it: brought to the middle of the screen and lit for a moment. Drawn again
+  // later (a sync, Back), the page stays where it is.
+  // (Drawn again before then, as on starting up, the row drawn last is the one brought.)
+  if (lit && journal.jump) {
+    setTimeout(() => {   // once it is in the page (a frame may not come while a page loads unseen)
+      if (!lit.isConnected || !journal.jump) return;
+      journal.jump = false;
+      lit.scrollIntoView({ block: 'center' });
+      lit.classList.add('lit-now');
+    });
+  }
   return h('div', { class: 'journal-list' }, band, groups,
     all.length > journal.shown && h('button', { class: 'btn btn-outline journal-more', type: 'button', text: t('Show {n} more', { n: Math.min(300, all.length - journal.shown) }),
       onclick: () => { journal.shown += 300; renderLibrary(); } }));
@@ -4818,7 +4888,9 @@ function onThisDate(rows, within) {
               h('span', { class: 'journal-title', text: displayTitle(e.book) }),
               e.book.author && h('small', { text: authorsOf(e.book).join(', ') }),
               h('small', { class: 'cal-read-when', text: what(e) }),
-              said && h('span', { class: 'otd-said', text: said }))));
+              said && h('span', { class: 'otd-said', text: said }))),
+            !VISITING && h('button', { class: 'link-btn otd-around', type: 'button', text: t('Around this date'),
+              onclick: () => aroundRead(e.book, e.read, e.kind === 'reading' ? null : `${year}-${day}`) }));
         }))))
       : h('p', { class: 'sheet-note', text: t('Nothing on this day in other years.') }));
 }
@@ -8116,7 +8188,9 @@ function openBook(book, rows) {
         e && (e.cover || e.thumb) && coverEl(look(book, e)),
         h('div', { class: 'review-what' },
           h('span', { text: readText(read) }),
-          line && h('small', { text: line })),
+          line && h('small', { text: line }),
+          // Each read its own way into the journal, at its days (Rond deze datum).
+          !VISITING && inJournal(read) && h('button', { class: 'link-btn read-around', type: 'button', text: t('Around this date'), onclick: () => aroundRead(book, read) })),
         // A read with a review has it edited here; a read that ended without one (marked as read, nothing said) has one added here.
         !VISITING && review && (read.review || (read.date && read.state !== 'reading' && read.state !== 'planned')) && h('button', {
           class: 'icon-btn', type: 'button', 'aria-label': read.review ? t('Edit review') : t('Add review'), title: read.review ? null : t('Add review'),
@@ -11208,7 +11282,7 @@ function bindEvents() {
     renderLibrary();
   });
 
-  window.addEventListener('hashchange', () => { readRoute(); renderLibrary(); openLinkedBook(); });
+  window.addEventListener('hashchange', () => { readRoute(); openedAt(); renderLibrary(); openLinkedBook(); });
 
   $('scanClose').addEventListener('click', closeLayer);
   $('scanTargetBtn').addEventListener('click', openTargetSheet);
@@ -11453,6 +11527,7 @@ async function init() {
     storageFailed(err);
   }
   readRoute();
+  openedAt();
   renderLibrary();
   keepShelf();
   initUpdates();

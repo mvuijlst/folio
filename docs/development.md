@@ -50,8 +50,8 @@ own database, so the shelf in `server/` is left alone. The deploy runs it after 
 `node tests/e2e/regressions.mjs` (review of 3.18.0, 5) is lighter: signed out, the app served by
 a small static server of its own, no Python. Two tabs of one browser context share the storage.
 It covers the edition chosen in an edition's sheet, a review saved in one tab after the other
-marked the book as read, a write the storage refuses (an aborted transaction), and Back from
-*Type the ISBN*. Each was a bug the unit suites couldn't see; add the next such one here. The
+marked the book as read, a write the storage refuses (an aborted transaction), Back from
+*Type the ISBN*, and Around this date (the journal at a read, its calendar, Back to the book). Each was a bug the unit suites couldn't see; add the next such one here. The
 deploy runs it after the journey.
 
 Opening the app with `?guard=1` makes reading a field that moved into the editions
@@ -236,6 +236,14 @@ read; take them from the whole shelf, not the books shown. So:
 On this date (`onThisDay`) asks it. The journal, calendar, year deck and Over the years kept
 their own tests of the same thing (the calendar still shows a read ending on a bulk day as a
 dot on that day); a new feature asks `whenKnown`.
+
+Around this date (`app.js aroundRead`) is the journal at one read: `view.at` is
+`book|read|day` in the address (`#/?at=…`, read by `readRoute`, so a reload or Back lands there),
+`openedAt` turns Statistics to the journal, and `journalEvents` finds the read's event (the day
+given, else its end, else its start), shows enough of the journal to reach it and brings it into
+view once (`journal.jump`). Leaving, the step in history keeps the view, the Statistics choice and
+the book's page that was open (`reopen`, which `backTo` opens again). It uses only the events the
+journal already has: no new data.
 
 ## Server jobs that change records
 
