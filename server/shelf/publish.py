@@ -33,6 +33,8 @@ What a change in the app means in the booklog:
     is asked to delete it from the     tag and series pages nothing else uses (see plan_drop)
     booklog too (`drop`)
   a read is deleted (`dropReads`)    its post is deleted (see plan_reads_gone)
+  a book is taken off every reading  its post to be read or being read is deleted, as a
+    list                               deleted read's (see left_open_posts)
   a book or a read is taken off the  its posts are deleted; the book and the reads stay in the
     booklog in the app (`unpublish`)   app, those reads marked `local` (never published again)
   a book on To read is dropped and   its posts are deleted while it is in the Trash; put back,
@@ -980,6 +982,14 @@ def plan_drop(repo, drop, groups):
     return plan
 
 
+def left_open_posts(data, group):
+    """The posts still saying the book is to be read or being read, once the book is on no reading
+    list in the app (Michel, 2026-12-20: unticked, Reading came back from the post)."""
+    if boeken.state_of(data).get('list') or (data.get('boekenState') or {}).get('list') not in ('to-read', 'reading'):
+        return []
+    return [p['slug'] for p in group or [] if str(p.get('status') or 'read') in ('to-read', 'reading')]
+
+
 def plan_reads_gone(repo, data, group, every, key='dropReads'):
     """The Plan that deletes the posts of reads that were deleted in the app (`dropReads`), or
     taken off the booklog there (`unpublish`, as `key`). When the book's first post goes, `rekey`
@@ -1597,6 +1607,11 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 group = groups.get(str(row.data.get('boeken')))
                 if not group or not is_pending(for_booklog(row.stored)):
                     continue
+            left = left_open_posts(for_booklog(row.stored), group)
+            if left:
+                # Taken off every reading list: the post that said it was to be read or being read
+                # goes (else the import would put the book back on that list), as a read deleted.
+                row.data = {**row.data, 'dropReads': list(dict.fromkeys([*(row.data.get('dropReads') or []), *left]))}
             if row.data.get('dropReads'):
                 # Reads deleted in the app: their posts go first, then whatever else changed.
                 plan = plan_reads_gone(repo, for_booklog(row.stored), group, [p for g in groups.values() for p in g])

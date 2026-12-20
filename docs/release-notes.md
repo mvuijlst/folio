@@ -12,6 +12,15 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.15.2 · 2026-12-20
+
+- **A book taken off Reading (or To read) and put on no other list stays off it.** Its booklog
+  post still said *reading*, so the next import put the book back on Reading, however often it
+  was unticked (The Ancient Mind). Publishing now deletes the post that says the book is to be
+  read or being read when the book is on no reading list any more, as it does for a read that
+  was deleted; posts of reads that ended stay. To keep a read, mark it *Read, I don't know when*
+  or *Did not finish* instead.
+
 ## 3.15.1 · 2026-12-20
 
 - In Over the years, the discovery that a category is rated higher lately is called **Higher

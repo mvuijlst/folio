@@ -1112,6 +1112,25 @@ class DropAndFinishTests(BooklogCase):
         self.assertEqual(self.log()[0], 'Niet uit: Katabasis')
         self.assertEqual(self.changed_lines('katabasis'), ['+status: "abandoned"', '-status: "reading"'])
 
+    def test_taken_off_every_reading_list_its_post_goes(self):
+        # Unticked Reading: the post saying it was being read goes, so the import can't put it back
+        # (The Ancient Mind, 2026-12-20).
+        pk = self.book('katabasis').pk
+        self.change('katabasis', lambda data: data['lists'].pop('reading'))
+        counts, said = self.publish()
+        self.assertEqual(counts['published'], 1, said)
+        self.assertEqual(self.log()[0], 'Verwijderd: Katabasis (een lezing)')
+        self.assertFalse((self.repo / 'site/content/posts/katabasis.md').exists())
+        self.assertTrue(publish.is_clean(str(self.repo)))
+        # Nothing of it left in the booklog: a book of the shelf alone, on no reading list.
+        book = Book.objects.get(pk=pk).data
+        self.assertNotIn('dropReads', book)
+        self.assertNotIn('boeken', book)
+        self.assertNotIn('reading', book.get('lists') or {})
+        self.import_booklog()
+        self.assertNotIn('reading', Book.objects.get(pk=pk).data.get('lists') or {})
+        self.assertEqual(self.publish()[0]['published'], 0)
+
     def test_a_review_written_after_marking_as_read_is_of_that_read(self):
         def finish(data):
             del data['lists']['reading']

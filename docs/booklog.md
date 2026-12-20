@@ -65,6 +65,7 @@ venv/bin/python manage.py sync_boeken --user NAME             # fetch, publish, 
 | a read book goes back to *To read* or *Reading* | a new post, a reread of the first, with the facts and cover of the edition to be read (the audiobook, after the e-book); the posts of the reads before are left exactly as they are |
 | a book being read is marked *Did not finish* | the post's status becomes `abandoned` |
 | a book that was only marked as read gets its review later | that same post gets the text and rating: no reread is made of it |
+| a book to read or being read is taken off every reading list (Reading unticked) | its post saying *to read* or *reading* is deleted (*Verwijderd: …*), as a read deleted; otherwise the import would put the book back on that list. Posts of reads that ended stay |
 | a book to read is dropped | its post is deleted, with its cover and the author, tag and series pages nothing else uses. Never a book that was read: that is refused |
 | *Remove from boeken.tsuk.org*, on a book or on one read | those posts are deleted (*Verwijderd: …*), with what nothing else uses; the book and its reads stay in the app and are never published again. When the first read's post goes, the next becomes the first |
 | a book is deleted (it goes to the Trash) | nothing: its posts stay, in the Trash and after it is deleted for good |
