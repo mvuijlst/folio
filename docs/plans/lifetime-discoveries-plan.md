@@ -176,7 +176,10 @@ The rules use reads in two ways:
    - Added later (3.21.0, from the reviewer of 3.20.1): **Series read in one go** (`runs`). Four
      books or more of one series, at most two days apart, from `keptFrom`, not on bulk days; said
      with 8 runs, bunched (60% in a third of the years) or spread. Books only, Michel's choice.
-     - Example: *23 van 24 keer dat je een reeks in één ruk uitlas: sinds 2021.*
+     - Example (3.21.1, the reviewer's wording: where the runs fall, not when a habit began):
+       *23 van 24 keer dat je minstens vier boeken uit een reeks in één ruk las (…), vielen sinds
+       2021. De enige eerdere keer was in 2012. Het verst ging je met Shatter Me: 10 boeken in 5
+       dagen.*
 4. **Settling in** (`settling`). The share of books by a writer new to the log, per year. Only
    years with 10 books or more count, bulk days left out. Said when the latest three years are
    20 points or more below the first three.

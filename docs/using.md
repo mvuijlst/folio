@@ -317,7 +317,8 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   (*Higher ratings*, *Hogere scores*, with how many books each side rests on),
   the writer you have read over the longest stretch, writers and series you came back to after
   ten and five years, series read in one go (*In één ruk*: four books or more of one series, at
-  most two days apart, said when there are eight such runs, with the years most of them fall in;
+  most two days apart, said when there are eight such runs, with the years most of them fall in
+  and, when they are few, the years of the others;
   a square for each run in the year it began), how many of your books are by writers new to you then and now, categories
   (or two together) that belonged to a few years, a category's share then and now, paper, screen
   and ear over the eras, and years whose languages differed. Names open their writer, series or

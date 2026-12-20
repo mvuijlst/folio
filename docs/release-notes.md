@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.21.1 · 2026-12-20
+
+- **In one go says where the runs fall**, not when a habit began (the reviewer's wording): "23 of
+  24 times you read at least four books of a series in one go were since 2021. The only earlier
+  time was in 2012. You went furthest with Shatter Me: 10 books in 5 days." Up to three other
+  years are named; a run's books are counted as books, not volumes.
+
 ## 3.21.0 · 2026-12-20
 
 - **In one go** (*In één ruk*), a new discovery in Over the years: series read straight through,

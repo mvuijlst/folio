@@ -191,6 +191,7 @@ const RULES = {
       kind: 'runs', way: !bunched ? 'always' : ofYears.at(-1) >= last - 1 ? 'since' : 'then',
       score: clamp(0.3 + runs.length / 80 + (bunched ? inside.length / runs.length - 0.5 : 0) / 2),
       count: runs.length, within: inside.length, from: ofYears[0], to: ofYears.at(-1), first, last, most,
+      others: runs.filter((r) => !inside.includes(r)).map((r) => r.year).sort((a, b) => a - b),
       runs: runs.sort((x, y) => (x.from < y.from ? 1 : -1)),
     };
   },
@@ -483,17 +484,24 @@ export function describe(f, lang = 'nl', labels = null) {
         text: S(`van je boeken in ${era(f.era)} was niet in ${LANGS.nl[f.language] || f.language} (${list(others, lang)}). Meestal is dat ${pct(1 - f.usual)}.`,
           `of your books in ${era(f.era)} were not in ${LANGS.en[f.language] || f.language} (${list(others, lang)}). Usually it is ${pct(1 - f.usual)}.`) };
     }
+    // Where the runs fall, not when a habit began (the reviewer, after 3.21.0): the other years
+    // named when they are few, and the run that went furthest.
     case 'runs': {
-      const how = S('vier delen of meer, telkens hoogstens twee dagen ertussen', 'four volumes or more, at most two days apart');
-      const most = S(`Het meest: ${f.most.series}, ${f.most.n} delen in ${f.most.days} ${f.most.days === 1 ? 'dag' : 'dagen'}.`,
-        `The most: ${f.most.series}, ${f.most.n} volumes in ${f.most.days} ${f.most.days === 1 ? 'day' : 'days'}.`);
+      const what = S('minstens vier boeken uit een reeks in één ruk las (telkens hoogstens twee dagen ertussen)', 'read at least four books of a series in one go (at most two days apart)');
+      const most = S(`Het verst ging je met ${f.most.series}: ${f.most.n} boeken in ${f.most.days} ${f.most.days === 1 ? 'dag' : 'dagen'}.`,
+        `You went furthest with ${f.most.series}: ${f.most.n} books in ${f.most.days} ${f.most.days === 1 ? 'day' : 'days'}.`);
       const when = f.from === f.to ? `${f.from}` : `${f.from}–${f.to}`;
+      const years = (ys) => list([...new Set(ys)].map(String), lang);
+      const earlier = f.way === 'since';
+      const others = !f.others?.length || f.others.length > 3 ? ''
+        : f.others.length === 1 ? S(` De enige ${earlier ? 'eerdere' : 'andere'} keer was in ${f.others[0]}.`, ` The only ${earlier ? 'earlier' : 'other'} time was in ${f.others[0]}.`)
+        : S(` De ${earlier ? 'eerdere' : 'andere'} keren waren in ${years(f.others)}.`, ` The ${earlier ? 'earlier' : 'other'} times were in ${years(f.others)}.`);
       if (f.way === 'always') return { kicker: S('In één ruk', 'In one go'), big: `${f.count}×`,
-        text: S(`las je een reeks in één ruk uit (${how}), verspreid over ${f.first}–${f.last}. ${most}`, `you read a series in one go (${how}), spread over ${f.first}–${f.last}. ${most}`) };
+        text: S(`las je minstens vier boeken uit een reeks in één ruk (telkens hoogstens twee dagen ertussen), verspreid over ${f.first}–${f.last}. ${most}`, `you ${what}, spread over ${f.first}–${f.last}. ${most}`) };
       return { kicker: S('In één ruk', 'In one go'), big: S(`${f.within} van ${f.count}`, `${f.within} of ${f.count}`),
         text: f.way === 'since'
-          ? S(`keer dat je een reeks in één ruk uitlas: sinds ${f.from} (${how}). ${most}`, `times you read a series in one go: since ${f.from} (${how}). ${most}`)
-          : S(`keer dat je een reeks in één ruk uitlas: in ${when} (${how}). ${most}`, `times you read a series in one go: in ${when} (${how}). ${most}`) };
+          ? S(`keer dat je ${what}, vielen sinds ${f.from}.${others} ${most}`, `times you ${what} were since ${f.from}.${others} ${most}`)
+          : S(`keer dat je ${what}, vielen in ${when}.${others} ${most}`, `times you ${what} were in ${when}.${others} ${most}`) };
     }
     case 'life': return { kicker: S('Sinds ' + f.first, 'Since ' + f.first), big: num(f.reads, lang),
       text: [S(`${num(f.books, lang)} boeken`, `${num(f.books, lang)} books`), f.comics && `${num(f.comics, lang)} comics`,
@@ -539,7 +547,7 @@ export function evidenceTitle(g, lang = 'nl', labels = null) {
     case 'before': return S(`Voor ${g.since}: ${k} boeken, gemiddeld ★ ${dec(g.average, lang)}`, `Before ${g.since}: ${k} books, ★ ${dec(g.average, lang)} on average`);
     case 'since': return S(`Sinds ${g.since}: ${k} boeken, gemiddeld ★ ${dec(g.average, lang)}`, `Since ${g.since}: ${k} books, ★ ${dec(g.average, lang)} on average`);
     case 'formats': return `${era(g)}: ${Object.entries(g.counts).filter(([, n]) => n).map(([f, n]) => `${n} ${FORMATS[nl ? 'nl' : 'en'][f]}`).join(', ')}`;
-    case 'run': return S(`${g.name}: ${g.n} delen in ${g.days} ${g.days === 1 ? 'dag' : 'dagen'} (${g.from.slice(0, 4)})`, `${g.name}: ${g.n} volumes in ${g.days} ${g.days === 1 ? 'day' : 'days'} (${g.from.slice(0, 4)})`);
+    case 'run': return S(`${g.name}: ${g.n} boeken in ${g.days} ${g.days === 1 ? 'dag' : 'dagen'} (${g.from.slice(0, 4)})`, `${g.name}: ${g.n} books in ${g.days} ${g.days === 1 ? 'day' : 'days'} (${g.from.slice(0, 4)})`);
     case 'language': return S(`${era(g)}: ${k} van ${g.n} niet in ${LANGS.nl[g.language] || g.language}`, `${era(g)}: ${k} of ${g.n} not in ${LANGS.en[g.language] || g.language}`);
     default: return null;
   }

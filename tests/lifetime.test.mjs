@@ -289,7 +289,8 @@ test('runs: four books or more of one series, at most two days apart, said when 
   assert.equal(f.count, 8);
   assert.equal(f.within, 7);
   assert.equal(L.evidenceOf(f).length, 8);
-  assert.match(L.describe(f, 'nl').text, /sinds 2022/);
+  assert.match(L.describe(f, 'nl').text, /vielen sinds 2022\. De enige eerdere keer was in 2005\. Het verst ging je met /);
+  assert.match(L.describe(f, 'en').text, /were since 2022\. The only earlier time was in 2005\. You went furthest with /);
   // Three days apart is no run; three books is no run; comics are no run.
   const loose = [...base, ...Array.from({ length: 8 }, (_, i) => run(`L${i}`, `${2002 + i * 3}-05-01`, 4, 3)).flat()];
   assert.equal(find(loose, 'runs'), undefined);
