@@ -5,7 +5,12 @@ the outside reviewer's reply to his answer on the review of 3.16.1 (pasted in th
 committed). Questions for Michel at the end. Michel chose On this date first (2026-12-20):
 release 1 built as 3.18.0 on branch claude/on-this-date, without the count of start days on
 production (not asked for yet), and with `whenKnown` asked by On this date only (the journal,
-calendar and Over the years keep their own tests of it for now). Notes not started.
+calendar and Over the years keep their own tests of it for now); live since 2026-12-20.
+**Notes dropped** (2026-12-20, Michel: "too much hassle … something I wouldn't ever do"): the
+sections on notes below are kept as written, not to be built. Releases 2 and 3 are off, and so
+are notes in On this date. Worth keeping from them: the kept shape (`fromReads`/`from_reads`)
+drops a read's own fields that a review has no place for, so any new per-read field needs
+`REVIEW_KEYS` on both sides.
 
 The reviewer's revised order put *private marginalia* third and *On this date* fifth, after
 reliability (3.17.0) and the storage and publication refactors. This plan takes the two features
