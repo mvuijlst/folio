@@ -12,6 +12,26 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.19.1 · 2026-12-20
+
+What a retest of 3.19.0 by the outside reviewer found:
+
+- **A review saved in one tab put back the edition** another tab had switched to meanwhile (and
+  could do the same to a rating). The review form now saves only what you changed in it; what
+  was changed elsewhere stays.
+- **Delete for good, refused by the device's storage,** said *Deleted for good*, emptied the
+  Trash until a reload, and left a deletion waiting for the server. Now a deletion happens on
+  the device first; refused, Folio says so and the book stays in the Trash. *In the Trash* and
+  the scanner's *Undo* wait the same way.
+- **Around this date with a journal set to one kind** could go to another day of the read (its
+  start instead of its end), and choosing a kind afterwards seemed to do nothing. It now goes to
+  the day it names, showing *Everything* if needed, and a kind chosen there stays.
+- **On this date** showed a book begun and finished on the same day twice; it is one entry now,
+  *Started and finished*.
+
+A correction to 3.18.1's note: a change is shown at once and taken back if the storage refuses
+it, rather than shown only once stored. Nothing refused stays shown, or goes to the server.
+
 ## 3.19.0 · 2026-12-20
 
 - **Around this date** (*Rond deze datum*): under each read on a book's page, and under each

@@ -635,6 +635,8 @@ export default {
   'Year before': 'Jaar ervoor',
   'On this date': 'Op deze dag',
   'Around this date': 'Rond deze datum',
+  'Started and finished': 'Begonnen en uitgelezen',
+  'Started and gave up': 'Begonnen en niet uitgelezen',
   'In the calendar': 'In de kalender',
   'It was marked as read meanwhile: your review is with that read.': 'Het werd intussen als gelezen gemarkeerd: je recensie staat bij die lezing.',
   'Day before': 'Dag ervoor',

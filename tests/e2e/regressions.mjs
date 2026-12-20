@@ -163,6 +163,21 @@ const BOOKS = [
   { id: 'between', v: 2, title: 'Read Alongside', author: 'Di Tester', added: '2013-05-01T10:00:00.000Z', lists: {}, modified: at,
     editions: [{ id: 'e1', format: 'paper', publisher: 'Side Press', pages: 150, added: '2013-05-01T10:00:00.000Z' }],
     reads: [{ id: 'side', ed: 'e1', state: 'finished', date: '2013-05-12' }] },
+  // Review of 3.19.0: an edition switched while the review is open elsewhere (6), a book in the
+  // Trash whose deletion the storage refuses (7), a read begun and ended on one day (8).
+  { id: 'switch', v: 2, title: 'Switched Edition', author: 'Ed Tester', added: '2026-12-01T10:00:00.000Z', main: 'red', lists: {}, modified: at,
+    editions: [{ id: 'red', format: 'paper', publisher: 'Red Press', pages: 300, added: '2026-12-01T10:00:00.000Z' },
+      { id: 'grey', format: 'paper', publisher: 'Grey Press', pages: 320, added: '2026-12-02T10:00:00.000Z' }],
+    reads: [{ id: 'sw', ed: 'red', state: 'reading', started: '2026-12-10', date: '', listed: { at },
+      review: { text: 'BeganHere', rating: 5, draft: true } }] },
+  { id: 'binned', v: 2, title: 'Binned Book', author: 'Fay Tester', added: '2026-12-01T10:00:00.000Z', lists: {}, modified: at, trashed: '2026-12-15T10:00:00.000Z',
+    editions: [{ id: 'e1', format: 'paper', publisher: 'Bin Press', pages: 100, added: '2026-12-01T10:00:00.000Z' }], reads: [] },
+  { id: 'oneday', v: 2, title: 'One Day Book', author: 'Gil Tester', added: '2023-04-01T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', publisher: 'Day Press', pages: 90, added: '2023-04-01T10:00:00.000Z' }],
+    reads: [{ id: 'od', ed: 'e1', state: 'finished', started: '2023-04-04', date: '2023-04-04', review: { text: 'Quick.', rating: 6 } }] },
+  { id: 'spanned', v: 2, title: 'Spanned Book', author: 'Hal Tester', added: '2023-02-01T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', publisher: 'Span Press', pages: 400, added: '2023-02-01T10:00:00.000Z' }],
+    reads: [{ id: 'sp', ed: 'e1', state: 'finished', started: '2023-02-20', date: '2023-04-04', review: { text: 'Long.', rating: 7 } }] },
 ];
 
 let failed = false;
@@ -274,8 +289,74 @@ try {
   check(!(await a.eval('location.hash')).includes('at='), '[A] Back should leave the journal address');
   log('5. Around this date opened the journal at the read, the calendar from there, and Back the book again');
 
+  // 6. B edits the review begun; A switches the edition, then marks the book as read; B saves:
+  // the read keeps the edition A chose, its day, and B's words (review of 3.19.0, 4.1).
+  await b.load(`${ORIGIN}/#/?book=switch`);
+  await b.click('button[aria-label="Edit review"]');
+  await b.type('textarea[name="text"]', ' MOREWORDS');
+  await a.load(`${ORIGIN}/#/?book=switch`);
+  await a.click('.edition-row', 'Grey Press');
+  await a.click('button', 'I’m reading this one');
+  await until('[A] the read to be of Grey Press', async () => (await a.stored('switch')).reads.find((r) => r.id === 'sw')?.ed === 'grey');
+  await a.see('Mark as read');
+  await a.click('button', 'Mark as read');
+  await until('[A] the read to be finished', async () => (await a.stored('switch')).reads.find((r) => r.id === 'sw')?.state === 'finished');
+  await sleep(500);
+  await b.click('button[type="submit"]', 'Save');
+  await b.see('marked as read meanwhile');
+  const sw = (await b.stored('switch')).reads.find((r) => r.id === 'sw');
+  check(sw.ed === 'grey', `[B] the read should stay of Grey Press, is ${sw.ed}`);
+  check(sw.state === 'finished' && sw.date === today(), `[B] the read should stay finished on ${today()}, is ${sw.state} ${sw.date}`);
+  check(sw.review?.text?.includes('MOREWORDS') && sw.review.rating === 5, `[B] B's words and the rating should be saved: ${JSON.stringify(sw.review)}`);
+  log('6. a review saved after another tab switched the edition and marked it as read kept that edition');
+
+  // 7. Delete for good, refused by the storage: not said to be done, still in the Trash and on the
+  // device, and nothing waits to be deleted on the server (review of 3.19.0, 4.2).
+  await a.load(`${ORIGIN}/#/`);
+  await a.eval(`(() => {
+    const del = IDBObjectStore.prototype.delete;
+    let fail = true;
+    IDBObjectStore.prototype.delete = function (key, ...rest) {
+      const req = del.call(this, key, ...rest);
+      if (fail && key === 'binned') { fail = false; this.transaction.abort(); }
+      return req;
+    };
+  })()`);
+  await a.click('#settingsBtn');
+  await a.click('.nav-row .list-name', 'Trash');
+  await a.see('Binned Book');
+  await a.click('button[aria-label="Delete for good"]');
+  await a.click('.confirm-box button', 'Delete');
+  await a.see('Could not save to this device’s storage');
+  await sleep(400);
+  check(!(await a.text()).includes('Deleted for good'), '[A] a refused deletion must not say “Deleted for good”');
+  check(await a.eval(`!!document.querySelector('.trash-page') && document.querySelector('.trash-page').innerText.includes('Binned Book')`), '[A] the book should still be in the Trash');
+  check(!!(await a.stored('binned')), '[A] the device should still hold the book');
+  const marks = await a.eval(`({ dirty: JSON.parse(localStorage.getItem('bookscan.syncDirty') || '{}').binned || null, gone: (JSON.parse(localStorage.getItem('bookscan.syncGone') || '{}').book || {}).binned || null })`);
+  check(!marks.dirty && !marks.gone, `[A] nothing should wait to be deleted on the server: ${JSON.stringify(marks)}`);
+  log('7. a refused Delete for good said so and left the book in the Trash, with nothing to sync');
+
+  // 8. The journal set to Started, opened at the day a read ended: that day, lit, with Everything;
+  // then choosing Started again is kept (review of 3.19.0, 2).
+  await a.eval(`localStorage.setItem('bookscan.journalKind', '"started"')`);
+  await a.load(`${ORIGIN}/#/?at=spanned%7Csp%7C2023-04-04`);
+  await until('[A] the journal at 4 April 2023', () => a.eval(`(() => {
+    const row = document.querySelector('.journal-event.opened-at');
+    return !!row && row.classList.contains('finished') && row.innerText.includes('Spanned Book') && row.closest('.journal-month').innerText.toLowerCase().includes('april 2023');
+  })()`));
+  check(await a.eval(`[...document.querySelectorAll('.seg button[aria-pressed="true"]')].some((b) => b.innerText === 'Everything')`), '[A] arriving should show Everything');
+  await a.click('.seg button', 'Started');
+  await sleep(300);
+  check(await a.eval(`[...document.querySelectorAll('.seg button[aria-pressed="true"]')].some((b) => b.innerText === 'Started') && ![...document.querySelectorAll('.journal-event')].some((e) => !e.classList.contains('started'))`), '[A] Started chosen afterwards should stay chosen and show only starts');
+  check(!(await a.eval('location.hash')).includes('at='), '[A] the address should no longer name the read');
+  // A read begun and ended on 4 April: one entry in On this date that day.
+  await a.eval(`localStorage.setItem('bookscan.journalKind', '"all"')`);
+  await a.load(`${ORIGIN}/#/?at=oneday%7Cod%7C2023-04-04`);
+  await until('[A] the journal at One Day Book', () => a.eval(`!!document.querySelector('.journal-event.opened-at')`));
+  log('8. a journal set to Started went to the day the address named; Started chosen afterwards stayed');
+
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
-  console.log('ok: the regressions of the review of 3.18.0 stay fixed, and Around this date works');
+  console.log('ok: the regressions of the reviews of 3.18.0 and 3.19.0 stay fixed, and Around this date works');
 } catch (err) {
   failed = true;
   console.error('FAILED:', err.message);

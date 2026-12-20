@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.19.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.19.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -480,11 +480,31 @@ function settle(book) {
 
 /** `drop`: the book is given up for good; for a booklog book its page there is deleted too. */
 async function removeBook(book, { drop = false } = {}) {
-  books = books.filter((b) => b.id !== book.id);
+  await eraseBook(book, { drop });
+}
+
+/**
+ * A book deleted from this device, storage first (review of 3.19.0, 4.2): only once the storage
+ * has let it go does it leave memory and wait to be deleted on the server (its mark, `drop`).
+ * Refused, nothing changes: storageFailed says so and StorageRefused is thrown, so that what a
+ * caller does after (a toast that it is gone) doesn't happen.
+ */
+async function eraseBook(book, { drop = false } = {}) {
+  if (VISITING) throw readOnly();
+  try {
+    await rawBooks.del(book.id);
+  } catch (err) {
+    storageFailed(err);
+    throw new StorageRefused(String(err?.message || err));
+  }
+  seen.delete(book.id);
+  books = books.filter((b) => b !== book && b.id !== book.id);
+  trash = trash.filter((b) => b !== book && b.id !== book.id);
   if (drop) { sync.drops[book.id] = true; store.set('syncDrops', sync.drops); }
   touch(book.id);
+  shelfChannel?.postMessage({ id: book.id, deleted: true, dirty: sync.dirty[book.id] || null });
   renderLibrary();
-  await DB.del(book.id).catch(storageFailed);
+  renderTrashCount();
 }
 
 /**
@@ -522,11 +542,7 @@ async function putBackBook(book) {
 
 /** Gone for good from the Trash: deleted everywhere. The booklog keeps its pages (a dropped book's are taken off still). */
 async function deleteForGood(book) {
-  trash = trash.filter((b) => b !== book);
-  if (book.dropped && book.boeken) { sync.drops[book.id] = true; store.set('syncDrops', sync.drops); }
-  touch(book.id);
-  renderTrashCount();
-  await DB.del(book.id).catch(storageFailed);
+  await eraseBook(book, { drop: !!(book.dropped && book.boeken) });
 }
 
 async function restoreBook(book) {
@@ -959,6 +975,7 @@ function aroundRead(book, read, day = null) {
     journal.form = 'events';
     store.set('statsForm', 'events');
     journal.jump = true;
+    journal.arriving = true;
     renderLibrary();
   });
 }
@@ -969,6 +986,33 @@ function openedAt() {
   view.mode = 'stats';
   journal.form = 'events';
   journal.jump = true;
+  journal.arriving = true;
+}
+
+/** The event `view.at` names among `events` (eventsOf): of its book and read, on the day it gives,
+    else where the read ended, else where it began. */
+function eventAt(events) {
+  if (!view.at) return null;
+  const [book, read, day] = view.at.split('|');
+  const of = events.filter((e) => e.book.id === book && e.read.id === read);
+  return of.find((e) => e.day === day) || of.find((e) => e.kind !== 'started') || of[0] || null;
+}
+
+/** Arriving at a read (aroundRead, an address): once, before the journal's choices are drawn, the
+    kind becomes Everything if the one chosen hides the event (review of 3.19.0, 2). Later the kind is yours. */
+function arriveAt(rows, within) {
+  if (!journal.arriving) return;
+  journal.arriving = false;
+  const named = eventAt(J.eventsOf(rows, within));
+  if (named && journal.kind !== 'all' && named.kind !== journal.kind) journal.kind = 'all';
+}
+
+/** The journal no longer at a read: the address says so, in the same step of history. */
+function leaveAt() {
+  if (!view.at) return;
+  view.at = null;
+  journal.jump = false;
+  history.replaceState(history.state, '', addressOf());
 }
 
 /** Whether a read has a place in the journal: it ended on a day, a month or a year, or said the day it began. */
@@ -4543,12 +4587,14 @@ function statsPage(rows, faces, facets) {
   const life = read && lifeReadsOf(rows, within);
   const lifelong = !!life && L.offered(life);
   const form = !read || (journal.form === 'years' && !lifelong) ? 'charts' : journal.form;
+  if (form === 'events') arriveAt(rows, within);
   return h('div', { class: 'stats-page' },
     read && h('div', { class: 'stats-head' },
       seg(t('Statistics'), [['charts', t('Charts')], ['events', t('Journal')], ['calendar', t('Calendar')], lifelong && ['years', t('Over the years')]].filter(Boolean), form,
         (v) => { journal.form = v; store.set('statsForm', v); }),
       form === 'events' && seg(t('What happened'), [['all', t('Everything')], ...J.KINDS.map((k) => [k, kinds[k]])], journal.kind,
-        (v) => { journal.kind = v; journal.shown = 300; store.set('journalKind', v); })),
+        // Chosen here, on purpose: the read the journal was opened at no longer holds it (review of 3.19.0, 2).
+        (v) => { journal.kind = v; journal.shown = 300; store.set('journalKind', v); leaveAt(); })),
     form === 'charts' ? statsOf(rows, faces, facets)
       : form === 'years' ? yearsPage(life)
       : h('div', { class: 'journal' }, form === 'calendar' ? readingCalendar(rows, within) : journalEvents(rows, within)));
@@ -4794,13 +4840,14 @@ const monthName = (key) => (key.length === 7
 
 function journalEvents(rows, within) {
   // Opened at a read (Rond deze datum, view.at): its event, shown whatever kind was chosen.
-  const [atBook, atRead, atDay] = (view.at || '').split('|');
-  const ofRead = (e) => e.book.id === atBook && e.read.id === atRead;
+  // The event the address names, among all of them; shown lit only if the kind chosen shows it
+  // (arriving, the kind was made Everything where it didn't: statsPage, arriveAt).
   const everything = J.eventsOf(rows, within);
-  if (view.at && journal.kind !== 'all' && !everything.some((e) => ofRead(e) && e.kind === journal.kind)) journal.kind = 'all';
   const all = everything.filter((e) => journal.kind === 'all' || e.kind === journal.kind);
   if (!all.length) return h('p', { class: 'no-results', text: t('Nothing in the journal for these books yet: it fills as you start and finish books.') });
-  const target = !view.at ? null : all.find((e) => ofRead(e) && e.day === atDay) || all.find((e) => ofRead(e) && e.kind !== 'started') || all.find(ofRead) || null;
+  const named = eventAt(everything);
+  const target = named && all.includes(named) ? named : null;
+  if (!target) journal.jump = false;
   const at = target ? all.indexOf(target) : -1;
   if (at >= journal.shown) journal.shown = Math.ceil((at + 1) / 300) * 300;
   const band = onThisDate(rows, within);
@@ -4866,7 +4913,8 @@ function onThisDate(rows, within) {
   const ago = (year) => (year === thisYear ? t('This year') : year === thisYear - 1 ? t('A year ago') : t('{n} years ago', { n: thisYear - year }));
   const what = (e) => {
     if (e.kind === 'reading') return t('Reading: {days}', { days: dayRange(e.from, e.to) });
-    return [kindsText[e.kind], e.rating != null && `★ ${e.rating}`].filter(Boolean).join(' · ');
+    const said = e.begun ? (e.kind === 'abandoned' ? t('Started and gave up') : t('Started and finished')) : kindsText[e.kind];
+    return [said, e.rating != null && `★ ${e.rating}`].filter(Boolean).join(' · ');
   };
   return h('section', { class: 'on-this-date', 'aria-label': t('On this date') },
     h('div', { class: 'otd-head' },
@@ -7847,10 +7895,10 @@ async function finishRead(book, again) {
  * the booklog holds what you read; a copy you no longer have is marked Gone instead. `back`: unused
  * now, kept for the callers.
  */
-function confirmDelete(book) {
+async function confirmDelete(book) {
   const host = book.boeken ? booklogHost() : '';
   sheet.close();
-  trashBook(book);
+  await trashBook(book);   // refused, it says so and stays on the shelf: no "In the Trash" (review of 3.19.0, 4.2)
   toast(host ? t('In the Trash. Its page on {host} stays.', { host }) : t('In the Trash'), {
     action: t('Undo'), ms: host ? 8000 : 5000, onAction: () => putBackBook(book),
   });
@@ -8402,11 +8450,14 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
       return read && (read.state === 'finished' || read.state === 'abandoned') ? read : null;
     })();
     const midwayNow = midway && !endedMeanwhile;
-    const data = { date: endedMeanwhile ? endedMeanwhile.date || '' : (!midway && dateValue()) || '', rating: stars, text: text.value.replace(/\r\n?/g, '\n').trim(), ed: current().id };
+    const clean = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim();
+    // Everything the form shows, and what it showed when it opened (the read as stored then).
+    const all = { date: (!midway && dateValue()) || '', rating: stars, text: clean(text.value), ed: current().id };
+    const opening = { date: base.date || '', rating: base.rating === '' ? null : Number(base.rating), text: clean(base.text), ed: base.ed };
     const fail = (message, input) => { error.className = 'field-error'; error.textContent = message; error.hidden = false; input.focus(); };
     if (stars != null && !(stars >= 0 && stars <= 10)) return fail(t('A rating goes from 0 to 10.'), rating);
-    if (yearOnly && data.date && !(/^\d{4}$/.test(data.date) && data.date >= '1900' && data.date <= today.slice(0, 4))) return fail(t('A year, such as {year}.', { year: today.slice(0, 4) - 10 }), year);
-    const blank = !data.text && !data.date && stars == null;
+    if (yearOnly && all.date && !(/^\d{4}$/.test(all.date) && all.date >= '1900' && all.date <= today.slice(0, 4))) return fail(t('A year, such as {year}.', { year: today.slice(0, 4) - 10 }), year);
+    const blank = !all.text && !all.date && stars == null;
     if (blank && !finish) return fail(t('Write something, or give a reading date or a rating.'), text);
     // The review is written into the book as the shelf has it now, found by its id: never into a
     // copy this form was handed earlier that the shelf no longer holds.
@@ -8416,9 +8467,16 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
     // Read, not when (only its list said it): what is given here is that read's, words alone too.
     const notWhen = dateless && W.readsOfBook(live).find((r) => r.listed && r.state === 'finished' && !r.date && !r.review);
     const id = endedMeanwhile ? endedMeanwhile.id : review?.id || notWhen?.id || (blank ? null : newId());
+    // A read that was there when the form opened gets only what was changed in the form: the edition,
+    // rating, day or words changed elsewhere meanwhile (another tab) stay as they are now, and what
+    // was changed here wins over the same thing changed there (review of 3.19.0, 4.1). It also keeps
+    // the day a read ended elsewhere meanwhile. A new read gets everything the form says.
+    const data = review || endedMeanwhile
+      ? Object.fromEntries(Object.entries(all).filter(([f, v]) => (v ?? null) !== (opening[f] ?? null)))
+      : all;
     // Saved undated while reading: the review begun for this read, which Mark as read finishes as it is.
     const target = id ? R.editReading(live, id, data, { midway: midwayNow }) : null;
-    if (finish) R.finishReading(live, { review: target?.id ?? null, day: data.date, group: readingGroup() });
+    if (finish) R.finishReading(live, { review: target?.id ?? null, day: all.date, group: readingGroup() });
     // Refused by the storage: the book is as it was stored (writeBooks), the words stay in the form.
     const fine = await saveBook(live).then(() => true, () => false);
     if (!fine) return fail(t('That didn’t save: your text is still here, and kept on this device. Try Save again, or copy it somewhere safe.'), text);
@@ -8426,7 +8484,7 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
     // (the edition may be settled to another one of the same book, works.js).
     const saved = target && (await DB.get(live.id).catch(() => null));
     const stored = saved && R.reviewById(saved, target.id);
-    if (target && (!stored || ['text', 'date', 'rating'].some((f) => (stored[f] ?? null) !== (data[f] ?? null)))) {
+    if (target && (!stored || ['text', 'date', 'rating'].some((f) => f in data && (stored[f] ?? null) !== (data[f] ?? null)))) {
       return fail(t('That didn’t save: your text is still here, and kept on this device. Try Save again, or copy it somewhere safe.'), text);
     }
     reviewDraft.drop(draftKey);
@@ -9938,7 +9996,12 @@ function openTrashPage() {
         confirming.some((it) => !it.entry && it.book.boeken && !it.book.dropped) && h('p', { class: 'sheet-note', text: t('The booklog keeps their pages.') }),
         h('div', { class: 'btn-row' },
           h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), onclick: () => { confirming = null; draw(); } }),
-          h('button', { class: 'btn btn-outline btn-danger', type: 'button', onclick: async () => { const gone = confirming; confirming = null; await emptyTrash(gone); toast(t('Deleted for good')); draw(); } }, icon('trash'), t('Delete'))))),
+          h('button', { class: 'btn btn-outline btn-danger', type: 'button', onclick: async () => {
+            const gone = confirming;
+            confirming = null;
+            // Refused by the storage, it says so and what wasn't deleted stays in the Trash (review of 3.19.0, 4.2).
+            try { await emptyTrash(gone); toast(t('Deleted for good')); } finally { draw(); }
+          } }, icon('trash'), t('Delete'))))),
       h('div', { class: 'sheet-section' },
         items.length
           ? h('div', { class: 'list-rows' }, items.map(row))
@@ -10936,7 +10999,7 @@ function addedCard(found) {
   return card({
     status: t('Added'), tone: 'ok', statusIcon: 'check', book,
     actions: [
-      h('button', { class: 'btn btn-outline', type: 'button', onclick: () => { removeBook(book); counted(-1); showCard(null); } }, icon('undo'), t('Undo')),
+      h('button', { class: 'btn btn-outline', type: 'button', onclick: async () => { await removeBook(book); counted(-1); showCard(null); } }, icon('undo'), t('Undo')),
       h('button', { class: 'btn btn-outline', type: 'button', onclick: () => openBookForm({ book, onClose: again }) }, icon('pencil'), t('Edit')),
     ],
   });

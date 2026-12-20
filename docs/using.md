@@ -294,14 +294,16 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   or one kind; with nothing on today, it isn't there. It only names a day a read said: a read
   you were in the middle of shows only when both its days are known, a read that says only a
   year or a month is on no day, and neither is a day on which five or more books were marked
-  as read (the day the log was caught up, not the days they were read).
+  as read (the day the log was caught up, not the days they were read). A book begun and
+  finished on the same day is one entry, *Started and finished* (*Begonnen en uitgelezen*).
 - **Around this date** (*Rond deze datum*), under each read on a book's page (a book read twice
   has it under each read) and under each book in On this date, opens the journal of all your
   books at that read, lit for a moment: what you read just before and after it, and alongside.
   From there, open another book and its own reads, and so on; *Back* comes to where you were,
   the book's page open again if you came from it. *In the calendar*, beside the read, shows its
-  month in the calendar. The journal opens on *Everything*, unless the kind you chose holds the
-  read; filters and search are left behind, so that everything around it shows. A read with no
+  month in the calendar. The journal opens on *Everything*, unless the kind you chose shows that
+  day of the read; choose another kind there and it stays chosen. Filters and search are left
+  behind, so that everything around it shows. A read with no
   day or year has none, and neither has a book in someone else's library.
 - **Over the years** (*Door de jaren*) is the fourth choice in Statistics, offered when the reads
   shown span ten years or more and hold a hundred books (comics apart). It says what your whole
@@ -771,6 +773,7 @@ Trash, with everything it had: lists, notes, reads, covers, its links to the boo
 *Trash* shows what is there and when it went, newest first, each with **Put back** and **Delete
 for good**; **Empty the Trash** deletes them all, and when some are older than 90 days, *Empty
 what is older than 90 days* only those. Nothing goes by itself. Deleting for good asks first.
+If the device's storage refuses a deletion, Folio says so and the book stays where it was.
 
 - **What deleting is for:** a mistake, or a book on *To read* you no longer want (*Drop*). A
   copy you gave away, sold or lost is not deleted but marked [Gone](#keep-can-go-gone): it stays,

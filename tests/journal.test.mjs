@@ -172,3 +172,11 @@ test('On this date: 29 February only on 29 February; the days go round the year'
   assert.equal(nextMonthDay('12-31', 1), '01-01');
   assert.equal(nextMonthDay('01-01', -1), '12-31');
 });
+
+test('On this date: a read begun and ended on the day is one entry, under either kind (review of 3.19.0, 3)', () => {
+  const oneDay = book('one-day', [{ id: 'd1', ed: 'e1', date: '2023-04-04', rating: 9, text: '', started: '2023-04-04' }]);
+  const [day] = onThisDay([oneDay], '04-04', { today: '2026-12-20' });
+  assert.deepEqual(day.events.map((e) => [e.kind, !!e.begun]), [['finished', true]]);
+  assert.equal(onThisDay([oneDay], '04-04', { today: '2026-12-20', kinds: ['started'] })[0].events.length, 1);
+  assert.equal(onThisDay([oneDay], '04-04', { today: '2026-12-20', kinds: ['abandoned'] }).length, 0);
+});

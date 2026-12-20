@@ -205,7 +205,8 @@ export function onThisDay(books, monthDay, { today = localDay(), span = null, ke
   const at = (year) => `${year}-${monthDay}`;
   const byYear = new Map();
   const add = (year, e) => {
-    if (kinds && !kinds.includes(e.kind)) return;
+    // Begun and ended on the day is one event, of either kind (review of 3.19.0, 3).
+    if (kinds && !kinds.includes(e.kind) && !(e.begun && kinds.includes('started'))) return;
     if (span && (year < span[0] || year > span[1])) return;
     if (!byYear.has(year)) byYear.set(year, []);
     byYear.get(year).push(e);
@@ -214,12 +215,12 @@ export function onThisDay(books, monthDay, { today = localDay(), span = null, ke
     for (const { read } of readsOf(book, keep)) {
       const how = whenKnown(read, bulk);
       const started = FULL.test(read.started || '') ? read.started : null;
-      // Its start, when it said it.
-      if (started && started.slice(5) === monthDay && started < today) add(Number(started.slice(0, 4)), { kind: 'started', book, read, rating: null });
+      const endsHere = (how === 'day' || how === 'span') && read.state !== 'reading' && read.date.slice(5) === monthDay && read.date < today;
+      const begun = !!started && endsHere && started === read.date;
+      // Its start, when it said it (begun and ended that day: said with the end, `begun`).
+      if (started && !begun && started.slice(5) === monthDay && started < today) add(Number(started.slice(0, 4)), { kind: 'started', book, read, rating: null });
       // Its end, on a day known.
-      if ((how === 'day' || how === 'span') && read.state !== 'reading' && read.date.slice(5) === monthDay && read.date < today) {
-        add(Number(read.date.slice(0, 4)), { kind: read.state, book, read, rating: read.review?.rating ?? null });
-      }
+      if (endsHere) add(Number(read.date.slice(0, 4)), { kind: read.state, book, read, rating: read.review?.rating ?? null, ...(begun && { begun: true }) });
       // Going on through the day: both days known, and the day strictly between them. A read still
       // going on isn't: it would stand on every day since it began.
       if (how === 'span' && read.state !== 'reading') {

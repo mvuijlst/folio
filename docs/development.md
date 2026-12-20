@@ -51,7 +51,10 @@ own database, so the shelf in `server/` is left alone. The deploy runs it after 
 a small static server of its own, no Python. Two tabs of one browser context share the storage.
 It covers the edition chosen in an edition's sheet, a review saved in one tab after the other
 marked the book as read, a write the storage refuses (an aborted transaction), Back from
-*Type the ISBN*, and Around this date (the journal at a read, its calendar, Back to the book). Each was a bug the unit suites couldn't see; add the next such one here. The
+*Type the ISBN*, Around this date (the journal at a read, its calendar, Back to the book), and
+from the review of 3.19.0: an edition switched in one tab while the review is open in the other,
+a Delete for good the storage refuses, and a journal on *Started* opened at the day a read ended.
+Each was a bug the unit suites couldn't see; add the next such one here. The
 deploy runs it after the journey.
 
 Opening the app with `?guard=1` makes reading a field that moved into the editions
@@ -143,9 +146,20 @@ such as a toast that it saved or closing a form. A caller that has something to 
 form's text) catches it; one that doesn't lets it go, and an `unhandledrejection` listener keeps it
 out of the console, since it has been said. `stamps` keeps the last twenty per book.
 
+A write is shown first and taken back if refused. A deletion goes the other way, storage first
+(review of 3.19.0, 4.2): `eraseBook` (behind `removeBook` and `deleteForGood`) deletes from the
+device, and only once that is done takes the book out of memory, sets its sync marks (`touch`,
+`drops`) and tells the other tabs; refused, nothing changes and `StorageRefused` is thrown, so
+*Deleted for good*, *In the Trash* (`confirmDelete` waits for `trashBook`) and the scanner's
+*Undo* say nothing that didn't happen.
+
 A form open while another tab changes the book reads the book as it is on save, not as it
 opened: the review form begun while reading (`midway`) whose read ended meanwhile writes into
-that read, with its day, as a finished review (`goingId`, `endedMeanwhile`).
+that read, with its day, as a finished review (`goingId`, `endedMeanwhile`). Since 3.19.1 the
+review form gives a read that was there when it opened only the fields changed in it (`all`
+against `opening`, its values as stored then; `reading.js edit` leaves out the others): an
+edition, rating or day changed elsewhere meanwhile stays, and where both changed the same field,
+the form wins (review of 3.19.0, 4.1). A new read gets every field.
 
 Exports decide what may go out before they format it: `exported(picked)` for the lists chosen
 (every format), `exportable(drafts)`, `exportRating` and `exportNote` for a review begun while
@@ -239,9 +253,11 @@ dot on that day); a new feature asks `whenKnown`.
 
 Around this date (`app.js aroundRead`) is the journal at one read: `view.at` is
 `book|read|day` in the address (`#/?at=…`, read by `readRoute`, so a reload or Back lands there),
-`openedAt` turns Statistics to the journal, and `journalEvents` finds the read's event (the day
-given, else its end, else its start), shows enough of the journal to reach it and brings it into
-view once (`journal.jump`). Leaving, the step in history keeps the view, the Statistics choice and
+`openedAt` turns Statistics to the journal, and `journalEvents` finds the read's event (`eventAt`:
+the day given, else its end, else its start), shows enough of the journal to reach it and brings
+it into view once (`journal.jump`). Arriving, before the journal's choices are drawn, `arriveAt`
+makes the kind *Everything* if the one chosen hides that event; a kind chosen afterwards drops the
+read from the address (`leaveAt`) and is kept (review of 3.19.0, 2). Leaving, the step in history keeps the view, the Statistics choice and
 the book's page that was open (`reopen`, which `backTo` opens again). It uses only the events the
 journal already has: no new data.
 
