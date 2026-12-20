@@ -12,6 +12,14 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.15.1 · 2026-12-20
+
+- In Over the years, the discovery that a category is rated higher lately is called **Higher
+  ratings** (*Hogere scores*), and lower **Lower ratings** (*Lagere scores*), instead of *Kinder*
+  and *Harder* (*Milder*, *Strenger*): a higher average may as well mean better chosen books, so
+  it says what happened, not why. Its sentence says how many books each side rests on: "on
+  average for science fiction: 206 books before 2024, 49 since". From the outside review of 3.14.0.
+
 ## 3.15.0 · 2026-12-20
 
 **Over the years shows what it found.** Every discovery opens the books behind it (asked for by

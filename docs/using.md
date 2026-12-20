@@ -285,7 +285,8 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
 - **Over the years** (*Door de jaren*) is the fourth choice in Statistics, offered when the reads
   shown span ten years or more and hold a hundred books (comics apart). It says what your whole
   log says that no year does, each discovery a sentence and a small picture, how you rate first:
-  books read again and whether they kept their rating, a category rated higher or lower lately,
+  books read again and whether they kept their rating, a category rated higher or lower lately
+  (*Higher ratings*, *Hogere scores*, with how many books each side rests on),
   the writer you have read over the longest stretch, writers and series you came back to after
   ten and five years, how many of your books are by writers new to you then and now, categories
   (or two together) that belonged to a few years, a category's share then and now, paper, screen

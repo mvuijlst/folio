@@ -418,10 +418,15 @@ export function describe(f, lang = 'nl', labels = null) {
       return { kicker: S('Wat je las', 'What you read'), big: `${pct(a.first)} → ${pct(a.last)}`,
         text: S(`van je boeken was ${name(a.category, labels)}: in ${era(f.then)} en in ${era(f.now)}.`, `of your books were ${name(a.category, labels)}: in ${era(f.then)} and in ${era(f.now)}.`) };
     }
-    case 'ratingsOver': return { kicker: f.now > f.then ? S('Milder', 'Kinder') : S('Strenger', 'Harder'), big: `★ ${dec(f.then, lang)} → ★ ${dec(f.now, lang)}`,
-      text: f.category == null
-        ? S(`gemiddeld, voor ${f.since} en sindsdien.`, `on average, before ${f.since} and since.`)
-        : S(`gemiddeld voor ${name(f.category, labels)}, voor ${f.since} en sindsdien.`, `on average for ${name(f.category, labels)}, before ${f.since} and since.`) };
+    // Said as what it is, not why: a higher average may be kinder rating or better chosen books
+    // (review of 3.14.0); how many books each side rests on is part of it.
+    case 'ratingsOver': {
+      const [x, y] = f.n;
+      const counts = S(`${num(x, lang)} boeken voor ${f.since}, ${num(y, lang)} sindsdien`, `${num(x, lang)} books before ${f.since}, ${num(y, lang)} since`);
+      return { kicker: f.now > f.then ? S('Hogere scores', 'Higher ratings') : S('Lagere scores', 'Lower ratings'), big: `★ ${dec(f.then, lang)} → ★ ${dec(f.now, lang)}`,
+        text: f.category == null ? S(`gemiddeld: ${counts}.`, `on average: ${counts}.`)
+          : S(`gemiddeld voor ${name(f.category, labels)}: ${counts}.`, `on average for ${name(f.category, labels)}: ${counts}.`) };
+    }
     case 'formats': {
       const steps = f.path.length < 2
         ? [S(`Tot ${f.eras[0].to} was dat ${pct(f.eras[0].shares.audiobook)}`, `Until ${f.eras[0].to} it was ${pct(f.eras[0].shares.audiobook)}`)]

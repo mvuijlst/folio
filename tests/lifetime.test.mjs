@@ -139,6 +139,12 @@ test('shares, ratings, formats and languages compare the eras', () => {
   assert.ok(['literatuur', 'science-fiction'].includes(shares.moved[0].category));
   const ratings = find(reads, 'ratingsOver');
   assert.ok(ratings.now > ratings.then);
+  // Said as what it is, with the books each side rests on (review of 3.14.0: not "Kinder").
+  const said = L.describe(ratings, 'en');
+  assert.equal(said.kicker, 'Higher ratings');
+  assert.match(said.text, new RegExp(`^on average(?: for [a-z-]+)?: ${ratings.n[0]} books before ${ratings.since}, ${ratings.n[1]} since\\.$`));
+  assert.equal(L.describe(ratings, 'nl').kicker, 'Hogere scores');
+  assert.equal(L.describe({ ...ratings, now: ratings.then - 1 }, 'en').kicker, 'Lower ratings');
   assert.deepEqual(find(reads, 'formats').path.map((p) => p.format), ['paper', 'ebook']);
   const lang = find(reads, 'languages');
   assert.equal(lang.language, 'en');
