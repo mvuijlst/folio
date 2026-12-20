@@ -14,7 +14,7 @@ Add an entry here with each release (see [development.md](development.md#releasi
 
 ## 3.16.0 · 2026-12-20
 
-- **Release notes in the app.** Settings → *About* → *Release notes* (*Wat er nieuw is*) shows
+- **Release notes in the app.** Settings → *About* → *Release notes* (so called in Dutch too) shows
   this page: the latest ten versions, then *Show earlier versions*. It is read from
   `docs/release-notes.md`, which the deploy now copies to the server (the rest of `docs/` still
   stays behind), so it is always the notes of what is live. In English, as written.

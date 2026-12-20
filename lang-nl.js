@@ -745,7 +745,7 @@ export default {
   'Backup, restore, export': 'Back-up, terugzetten, exporteren',
   'About': 'Over Folio',
   'Version {version}': 'Versie {version}',
-  'Release notes': 'Wat er nieuw is',
+  'Release notes': 'Release notes',
   'Loading…': 'Laden…',
   'What each version changed': 'Wat elke versie veranderde',
   'Show earlier versions': 'Eerdere versies tonen',
