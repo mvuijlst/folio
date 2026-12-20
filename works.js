@@ -333,6 +333,9 @@ export function settle(work, status) {
  * The entry goes to the latest one (with the day it started where that one has none), and a read that
  * only the entry spoke of goes with it.
  */
+/** A start day after the day a read ended is not that read's. */
+const after = (started, date) => !!date && typeof date === 'string' && started.slice(0, 10) > date.slice(0, 10);
+
 function oneForTheList(reads) {
   const listed = reads.find((r) => isObj(r?.listed));
   if (!listed || (listed.state !== 'finished' && listed.state !== 'abandoned')) return;
@@ -340,10 +343,11 @@ function oneForTheList(reads) {
     .sort((a, b) => (String(a.date || '') < String(b.date || '') ? -1 : String(a.date || '') > String(b.date || '') ? 1 : 0)).at(-1);
   if (latest === listed) return;
   const entry = listed.listed;
+  if (typeof entry.started === 'string' && after(entry.started, latest.date)) return;   // a reread of its own (toReads)
   delete listed.listed;
   if (listed.started && listed.started === entry.started) delete listed.started;   // the day was the entry's
   latest.listed = entry;
-  if (!latest.started && typeof entry.started === 'string') latest.started = entry.started;
+  if (!latest.started && typeof entry.started === 'string' && !after(entry.started, latest.date)) latest.started = entry.started;
   const says = listed.date || listed.review || listed.local || listed.sentence || listed.started || listed.progress
     || isObj(listed.more) || listed.absent || POST.some((k) => listed[k] != null);
   if (!says) reads.splice(reads.indexOf(listed), 1);
@@ -817,14 +821,18 @@ export function toReads(book) {
   let current = openRead;
   if (!current && status) {
     const ended = reads.filter((r) => r.state === STATE_OF_LIST[status]);
-    current = ended.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).at(-1)
-      || (reads.push({ id: `${out.id}-${status}`, state: STATE_OF_LIST[status], date: '' }), reads.at(-1));
+    current = ended.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).at(-1);
+    // An entry begun after the latest read ended speaks of a read of its own, a reread ended without a day (3.15.2).
+    const begun = lists[status]?.started;
+    if (current && typeof begun === 'string' && after(begun, current.date)) current = null;
+    current ||= (reads.push({ id: `${out.id}-${status}`, state: STATE_OF_LIST[status], date: '' }), reads.at(-1));
   }
   if (current) {
     current.listed = clone(lists[status]);
     delete lists[status];
     // A read finished without a review keeps the day it started on its list entry (app.js finishRead).
-    if (!current.started && typeof current.listed?.started === 'string') current.started = current.listed.started;
+    // Never a day after the read ended: that one began later, a read the entry alone speaks of (3.15.2).
+    if (!current.started && typeof current.listed?.started === 'string' && !after(current.listed.started, current.date)) current.started = current.listed.started;
   }
   // The day a read began: when it went to Reading (the booklog's reading post has it too).
   if (openRead?.state === 'reading' && !openRead.started && typeof openRead.listed?.at === 'string') openRead.started = openRead.listed.at.slice(0, 10);

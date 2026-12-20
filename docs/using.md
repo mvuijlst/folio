@@ -341,7 +341,9 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   *Reading* (the calendar day where you were), and a review begun while reading becomes that
   read's review (*Mark as read* finishes it as it is, even where the book has a sentence); a book
   given up without a review is still a read of its own, given up that day, of the edition you were
-  reading. *Start reading* a book read before starts again at the first page, and its earlier
+  reading, and so is one marked as read with nothing written and no day (it keeps the day it
+  began). The first words of a review begun while reading belong to that read: its start day and
+  edition stay. *Start reading* a book read before starts again at the first page, and its earlier
   reads stay as they were, also when the book went by *To read* first.
   A book you have read but never logged, and can't say when, takes **Read, I don’t know when**
   beside *Add review*: it goes on *Read* with a read of no day (*Read, not when*), counted in no

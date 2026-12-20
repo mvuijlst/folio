@@ -5,8 +5,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 const dir = new URL('./fixtures/reads/', import.meta.url);
 const AT = '2026-12-01T08:00:00.000Z', LATER = '2026-12-18T19:00:00.000Z';
 const two = [{ id: 'e1', format: 'paper' }, { id: 'e2', format: 'audiobook' }];
+// A book the shape kept before can't follow once something is done to it (a reread ended without a day:
+// only the Read list's entry stands for it there) is a fixture for toReads and fromReads, not a case here.
+export const NOT_KEPT = new Set(['reread-without-a-day.json']);
 export const BOOKS = [
-  ...readdirSync(dir).filter((n) => n.endsWith('.json')).map((name) => [name, JSON.parse(readFileSync(new URL(name, dir), 'utf8')).before]),
+  ...readdirSync(dir).filter((n) => n.endsWith('.json') && !NOT_KEPT.has(n)).map((name) => [name, JSON.parse(readFileSync(new URL(name, dir), 'utf8')).before]),
   ['nothing', { id: 'n', v: 2, title: 'N', editions: [{ id: 'e1' }], lists: {} }],
   ['no lists at all', { id: 'm', v: 2, title: 'M', editions: [{ id: 'e1' }] }],
   ['read once, dated', { id: 'b', v: 2, title: 'Spread Me', editions: two, main: 'e1', rating: 8, lists: { read: { at: '2023-04-02T18:00:00.000Z' } },
@@ -38,7 +41,8 @@ export const STEPS = {
     M.editReading(b, id, { date: '2026-12-18', rating: 8, text: w?.text || 'Done.', ed: 'e1' });
     M.finishReading(b, { review: id, day: '2026-12-18', group: GROUP, at: LATER });
   },
-  'Mark as read, nothing said': (M, b) => M.finishReading(b, { review: null, day: '2026-12-18', group: GROUP, at: LATER }),
+  // Nothing said and no day (the form left empty, its date cleared): the app's only finish without a review.
+  'Mark as read, nothing said': (M, b, n) => M.finishReading(b, { review: null, day: '', group: GROUP, at: LATER, id: `d${n}` }),
   'Did not finish': (M, b, n) => M.abandonReading(b, { day: '2026-12-12', id: `g${n}`, group: GROUP, at: LATER }),
   'edit the latest read': (M, b) => { const r = M.sortedReviews(b).find((x) => x.date); if (r) M.editReading(b, r.id, { date: r.date, rating: 3, text: 'Edited.', ed: r.ed }); },
   'back on Read': (M, b) => M.moveTo(b, 'read', { at: LATER, group: GROUP }),

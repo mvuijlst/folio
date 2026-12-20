@@ -1,0 +1,63 @@
+{
+  "about": "Read in 2024, then again: Mark as read with nothing said and no day (3.15.2). The list's entry began after the 2024 read ended, so it speaks of a read of its own, not of that one, which keeps no start day it never had.",
+  "before": {
+    "id": "b13",
+    "v": 2,
+    "title": "Dune Messiah",
+    "lists": {
+      "read": {
+        "at": "2026-12-18T19:00:00.000Z",
+        "started": "2026-12-01"
+      }
+    },
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reviews": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "date": "2024-05-01",
+        "rating": 8,
+        "text": "Again the desert."
+      }
+    ]
+  },
+  "after": {
+    "id": "b13",
+    "v": 2,
+    "title": "Dune Messiah",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reads": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "state": "finished",
+        "date": "2024-05-01",
+        "review": {
+          "text": "Again the desert.",
+          "rating": 8
+        }
+      },
+      {
+        "id": "b13-read",
+        "state": "finished",
+        "date": "",
+        "listed": {
+          "at": "2026-12-18T19:00:00.000Z",
+          "started": "2026-12-01"
+        },
+        "started": "2026-12-01"
+      }
+    ]
+  }
+}

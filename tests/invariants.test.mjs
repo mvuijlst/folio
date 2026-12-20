@@ -16,7 +16,8 @@ import assert from 'node:assert/strict';
 import * as R from '../reading.js';
 import { toReads } from '../works.js';
 import { merge3 } from '../merge.js';
-import { BOOKS, GROUP } from './readops-cases.mjs';
+import { readFileSync } from 'node:fs';
+import { BOOKS, GROUP, NOT_KEPT } from './readops-cases.mjs';
 
 process.env.TZ = 'Europe/Brussels';
 const RUNS = Number(process.env.FOLIO_PROPERTY_RUNS) || 1500;
@@ -53,8 +54,8 @@ const STEPS = {
   'Add review midway': (b, n, x) => {
     // The review form on a book being read: the words begun, else new ones (reviewTarget).
     const id = R.reviewTarget(b)?.id || `w${n}`;
-    R.editReading(b, id, { date: '', rating: x < 0.3 ? null : 1 + Math.floor(x * 10), text: `Begun ${n}.`, ed: going(b)?.ed ?? b.main ?? 'e1' }, { midway: reading(b) });
-    return { edits: id };
+    const written = R.editReading(b, id, { date: '', rating: x < 0.3 ? null : 1 + Math.floor(x * 10), text: `Begun ${n}.`, ed: going(b)?.ed ?? b.main ?? 'e1' }, { midway: reading(b) });
+    return { edits: written?.id ?? id };
   },
   'Add review': (b, n, x) => {
     // The review form on a book not being read: the latest read with only its day, else a new review,
@@ -74,7 +75,7 @@ const STEPS = {
     R.finishReading(b, { review: id, day: dayOf(n), group: GROUP, at: atOf(n) });
     return { ends: was, edits: id };
   },
-  'Mark as read, nothing said': (b, n) => { const was = going(b)?.id; R.finishReading(b, { review: null, day: dayOf(n), group: GROUP, at: atOf(n) }); return { ends: was }; },
+  'Mark as read, nothing said': (b, n) => { const was = going(b)?.id; R.finishReading(b, { review: null, day: '', group: GROUP, at: atOf(n), id: `d${n}` }); return { ends: was }; },
   'Did not finish': (b, n) => { const was = going(b)?.id; R.abandonReading(b, { day: dayOf(n), id: `g${n}`, group: GROUP, at: atOf(n) }); return { ends: was }; },
   'edit an earlier read': (b, n, x) => {
     // The pencil on a read that ended: its words and rating, its day and edition as they were.
@@ -100,7 +101,9 @@ const STEPS = {
 };
 const NAMES = Object.keys(STEPS);
 
-const START = BOOKS.map(([name, book]) => [name, toReads(book)]);
+// Every case book, and the fixtures only reads can follow (readops-cases.mjs NOT_KEPT): these are about reads.
+const START = [...BOOKS, ...[...NOT_KEPT].map((n) => [n, JSON.parse(readFileSync(new URL(`./fixtures/reads/${n}`, import.meta.url), 'utf8')).before])]
+  .map(([name, book]) => [name, toReads(book)]);
 
 function sequence(random) {
   const length = 1 + Math.floor(random() * LONGEST);
@@ -153,6 +156,9 @@ function broken(before, after, step, did) {
     if ((r.ed ?? null) !== (z.ed ?? null) && !(starting && !recorded(r))) out.push(`2: read ${id} went from edition ${r.ed} to ${z.ed}`);
     if (ended(r) && !ENDED.has(z.state)) out.push(`2: the ${r.state} read ${id} is ${z.state} again`);
   }
+  // 2. No two reads share an id (an id is what the sync puts two copies of a read together by).
+  const ids = (after.reads || []).map((r) => r.id);
+  if (new Set(ids).size !== ids.length) out.push(`2: two reads share an id after '${step}': ${ids.filter((x, i) => ids.indexOf(x) !== i).join(', ')}`);
   // 2. The read going on is the same read until it ends: it keeps its id and its start day. (Not the
   //    book's note standing in for it, `sentence`: that is the book's, its post on the booklog.)
   const goingBefore = R.readGoingOn(before), goingAfter = R.readGoingOn(after);
@@ -189,20 +195,11 @@ function broken(before, after, step, did) {
 }
 
 /*
- * Broken today, found by these properties (2026-12-20) and left for a decision: each is a test of
- * its own below, marked todo, that fails while it is so. A property passes over these and fails on
- * anything else.
+ * Problems a property finds that are left for a decision go here, by name, each a predicate on the
+ * sentence and the step: a property passes over them, and each runs as a todo test of its own until
+ * it is fixed. The four found when these were written (2026-12-20) were fixed in 3.15.2.
  */
-const KNOWN = {
-  'a reread finished with nothing said and no day gives its start day to an earlier read':
-    (why, step) => step === 'Mark as read, nothing said' && /^[14]: .* changed[^{]*: .*"started":"".* → .*"started":"\d{4}/.test(why),
-  'a read finished with nothing said is a new read, without the edition it was read in':
-    (why, step) => step === 'Mark as read, nothing said' && /^2: read .* ended in edition/.test(why),
-  'a read without a day loses its start day when the book leaves its list':
-    (why) => /^[14]: .* changed[^{]*: .*"started":"\d{4}-\d\d-\d\d".* → .*"started":""/.test(why),
-  'the first words begun for the read going on make a new read in its place':
-    (why, step) => step === 'Add review midway' && /^2: the read going on was .*, is now /.test(why),
-};
+const KNOWN = {};
 const knownAs = (why, step) => Object.keys(KNOWN).find((k) => KNOWN[k](why, step)) || null;
 
 /** Plays `seq`; → the first invariant broken that `keep` keeps, with the step it broke at, or null. */
@@ -261,7 +258,7 @@ property('invariant 3: a review begun is completed only by finishing, giving up 
 property('invariant 4: what is done to the read going on leaves the earlier reads as they were', 1404, '4');
 
 for (const [name, seed] of Object.entries(KNOWN).map(([k], i) => [k, 1410 + i])) {
-  test(`known: ${name}`, { todo: 'found by the invariants, 2026-12-20: to decide' }, () => {
+  test(`known: ${name}`, { todo: 'found by the invariants: to decide' }, () => {
     const found = search(seed, (why, step) => knownAs(why, step) === name);
     if (found.length) assert.fail(found.slice(0, 2).join('\n\n'));
   });

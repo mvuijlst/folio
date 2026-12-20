@@ -37,15 +37,25 @@ import { stored } from './readops-cases.mjs';
 // Reviews compared whatever their order in the book: the kept path makes the reads anew at each step, and an
 // undated read may come elsewhere among them; what the app shows of them is sorted (the answers above).
 const norm = (b) => { const out = stored(b, { toReads, fromReads }); if (out.reviews) out.reviews.sort((x, y) => (x.id < y.id ? -1 : 1)); return out; };
+// A read finished with nothing said and no day, then anything more: on reads it stays a read of its own,
+// with the day it began (3.15.2); the shape kept before has only the Read list's entry for it, which the next
+// step takes away, or gives to an earlier read where it can't tell them apart. Not comparable from there on;
+// tests/invariants.test.mjs follows it on reads.
+const unsaid = (seq) => seq.indexOf('Mark as read, nothing said') > -1 && seq.indexOf('Mark as read, nothing said') < seq.length - 1;
+// A read only its list spoke of has no id in the shape kept before: it is named after that list there
+// (`<book>-read`), while on reads it keeps the one it had (`<book>-open`, 3.15.2). One name for both.
+// Nor does it hold the edition of such a read.
+const named = (x, id) => JSON.parse(JSON.stringify(x).replaceAll(new RegExp(`"${id}-(open|read|abandoned)"`, 'g'), `"${id}-list"`),
+  (k, v) => (v && typeof v === 'object' && v.id === `${id}-list` && !v.text && v.rating == null ? (({ ed, ...rest }) => rest)(v) : v));
 for (const [name, book] of BOOKS) {
   test(`readqueries: ${name}, the steps on reads give the same book`, () => {
-    for (const seq of sequences.filter((s) => s.length)) {
+    for (const seq of sequences.filter((s) => s.length && !unsaid(s))) {
       const kept = structuredClone(book);
       const reads = toReads(structuredClone(book));
       seq.forEach((step, n) => { STEPS[step](R, kept, n); STEPS[step](R, reads, n); });
-      assert.deepEqual(norm(fromReads(reads)), norm(kept), seq.join(' > '));
+      assert.deepEqual(named(norm(fromReads(reads)), book.id), named(norm(kept), book.id), seq.join(' > '));
       const answers = (b) => { const a = ask(b); for (const k of ['byId', 'sorted']) a[k].sort((x, y) => (x.id < y.id ? -1 : 1)); return a; };
-      assert.deepEqual(answers(reads), answers(kept), `${seq.join(' > ')}: what the app asks`);
+      assert.deepEqual(named(answers(reads), book.id), named(answers(kept), book.id), `${seq.join(' > ')}: what the app asks`);
     }
   });
 }
@@ -62,6 +72,11 @@ for (const [name, book] of BOOKS) {
         const reads = toReads(structuredClone(kept));
         // A read that ended stays when the book goes on To read or Reading (outside review of 3.14.0, 3.2).
         if (id === 'to-read' || id === 'reading') K.keepEnded(kept, { id: 'kept-end' });
+        // Words begun, set aside as a read that ended, keep the day it began (3.15.2).
+        const begun = (id === 'read' || id === 'abandoned') && K.draftOf(kept);
+        if (begun && !begun.started && K.startedDay(kept)) begun.started = K.startedDay(kept);
+        // Taken up again, they begin anew (as kept-reading.mjs moveTo).
+        if (id === 'to-read' || id === 'reading') for (const r of kept.reviews || []) if (r.begun && !r.date) delete r.started;
         const lists = Object.fromEntries(Object.entries(kept.lists || {}).filter(([x]) => !['to-read', 'reading', 'read', 'abandoned', 'later'].includes(x)));
         kept.lists = { ...lists, [id]: ENTRY };
         reads.lists = { ...(reads.lists || {}), [id]: ENTRY };

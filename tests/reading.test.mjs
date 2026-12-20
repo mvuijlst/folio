@@ -27,14 +27,16 @@ test('Add review during a reread is for the read going on, never the earlier one
   const b = book();
   R.startReread(b, { at: '2026-12-10T08:00:00.000Z' });
   assert.equal(R.reviewTarget(b), null);   // a new review, not r2023
-  R.saveDraft(b, 'r-new', { text: 'Better the second time.', rating: 9, ed: 'e1' });
-  assert.equal(R.reviewTarget(b).id, 'r-new');
+  // The first words are the read going on's, under its id (3.15.2: they were a new read in its place).
+  const going = R.saveDraft(b, 'r-new', { text: 'Better the second time.', rating: 9, ed: 'e1' }).id;
+  assert.equal(going, 'b-open');
+  assert.equal(R.reviewTarget(b).id, going);
   assert.deepEqual(reviewOf(b, 'r2023'), readBefore);
   assert.equal(b.rating, 8);   // undated, the draft comes after the dated reads: the book keeps its rating until the read ends
   R.finishReading(b, { day: '2026-12-18' });
   assert.deepEqual(reads(b), [
     { id: 'r2023', state: 'finished', started: '2023-03-20', date: '2023-04-02', rating: 8, draft: false },
-    { id: 'r-new', state: 'finished', started: '2026-12-10', date: '2026-12-18', rating: 9, draft: false },
+    { id: going, state: 'finished', started: '2026-12-10', date: '2026-12-18', rating: 9, draft: false },
   ]);
   assert.equal(b.rating, 9);
   assert.deepEqual(reviewOf(b, 'r2023'), readBefore);
@@ -44,14 +46,14 @@ const reviewOf = (b, id) => b.reviews.find((r) => r.id === id);
 test('Did not finish with a review begun is one read, given up, with its start day (finding 4)', () => {
   const b = book();
   R.startReread(b, { at: '2026-12-01T08:00:00.000Z' });
-  R.saveDraft(b, 'r-new', { text: 'Not this time.', rating: 5 });
+  const going = R.saveDraft(b, 'r-new', { text: 'Not this time.', rating: 5 }).id;
   R.abandonReading(b, { day: '2026-12-18' });
   assert.deepEqual(reads(b), [
     { id: 'r2023', state: 'finished', started: '2023-03-20', date: '2023-04-02', rating: 8, draft: false },
-    { id: 'r-new', state: 'abandoned', started: '2026-12-01', date: '2026-12-18', rating: 5, draft: false },
+    { id: going, state: 'abandoned', started: '2026-12-01', date: '2026-12-18', rating: 5, draft: false },
   ]);
   assert.equal(Object.keys(b.lists).join(), 'abandoned');
-  assert.equal(reviewOf(b, 'r-new').begun, undefined);
+  assert.equal(reviewOf(b, going).begun, undefined);
 });
 
 test('Did not finish without a review is a read of its own, given up that day (review of 3.7.0, 2.2)', () => {
@@ -72,12 +74,13 @@ test('starting again a book given up before 3.7.1, without a review, keeps that 
   // Given up in Folio: its list entry says when it started, so when it was made is the day it ended.
   const b = { id: 'n', v: 2, title: 'N', editions: [{ id: 'e1' }], reviews: [{ id: 's', date: '', rating: null, text: 'What it is about.' }],
     lists: { abandoned: { at: '2026-12-12T09:00:00.000Z', started: '2026-12-10' } } };
+  // Under the id it has as a read, the one its list gives it (3.15.2: a read keeps its id).
   R.startReading(b, { at: '2026-12-15T08:00:00.000Z', id: 'kept' });
-  assert.deepEqual(reviewOf(b, 'kept'), { id: 'kept', date: '2026-12-12', rating: null, text: '', dnf: true, started: '2026-12-10' });
+  assert.deepEqual(reviewOf(b, 'n-abandoned'), { id: 'n-abandoned', date: '2026-12-12', rating: null, text: '', dnf: true, started: '2026-12-10' });
   // Put there some other way (an import): when it ended is not known, and not made up.
   const c = { id: 'c', v: 2, title: 'C', editions: [{ id: 'e1' }], lists: { abandoned: { at: '2020-01-01T09:00:00.000Z' } } };
   R.startReading(c, { at: '2026-12-15T08:00:00.000Z', id: 'kept' });
-  assert.deepEqual(reviewOf(c, 'kept'), { id: 'kept', date: '', rating: null, text: '', dnf: true });
+  assert.deepEqual(reviewOf(c, 'c-abandoned'), { id: 'c-abandoned', date: '', rating: null, text: '', dnf: true });
   // A read that has its review already gets no second one.
   const d = book();
   R.startReread(d, { at: '2026-12-15T08:00:00.000Z' });
@@ -110,12 +113,12 @@ test('the sentence is what Mark as read opens on, never an earlier read kept wit
 test('a review begun while reading is a draft of that read until it ends', () => {
   const b = { id: 'n', v: 2, title: 'N', editions: [{ id: 'e1' }], lists: {} };
   R.startReading(b, { at: '2026-12-01T08:00:00.000Z' });
-  R.saveDraft(b, 'd', { text: 'So far…', rating: 7, date: '2026-12-02' });   // a draft has no day yet
-  assert.equal(reviewOf(b, 'd').date, '');
-  assert.equal(reviewOf(b, 'd').begun, true);
+  const d = R.saveDraft(b, 'd', { text: 'So far…', rating: 7, date: '2026-12-02' }).id;   // a draft has no day yet
+  assert.equal(reviewOf(b, d).date, '');
+  assert.equal(reviewOf(b, d).begun, true);
   assert.deepEqual(reads(b).map((r) => [r.state, r.draft]), [['reading', true]]);
   R.finishReading(b, { day: '2026-12-05' });
-  assert.deepEqual(reads(b), [{ id: 'd', state: 'finished', started: '2026-12-01', date: '2026-12-05', rating: 7, draft: false }]);
+  assert.deepEqual(reads(b), [{ id: d, state: 'finished', started: '2026-12-01', date: '2026-12-05', rating: 7, draft: false }]);
 });
 
 test('finishing with a review written then (Mark as read in the form) gives it the start day', () => {
@@ -129,10 +132,11 @@ test('finishing with a review written then (Mark as read in the form) gives it t
 test('finishing with no review leaves a review begun alone when told so', () => {
   const b = { id: 'n', v: 2, title: 'N', editions: [{ id: 'e1' }], lists: {} };
   R.startReading(b, { at: '2026-12-01T08:00:00.000Z' });
-  R.saveDraft(b, 'd', { text: 'So far…' });
+  const d = R.saveDraft(b, 'd', { text: 'So far…' }).id;
   R.finishReading(b, { review: null, day: '2026-12-05' });
-  assert.equal(reviewOf(b, 'd').begun, true);
-  assert.equal(b.lists.read.started, '2026-12-01');
+  assert.equal(reviewOf(b, d).begun, true);
+  // The words stay as they were begun, with the day that read began (3.15.2: it was on the list's entry only).
+  assert.equal(reviewOf(b, d).started, '2026-12-01');
 });
 
 test('editing a read changes that read only, found by its id', () => {

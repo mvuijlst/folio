@@ -406,6 +406,11 @@ READ_STATES = ('planned', 'reading', 'finished', 'abandoned')
 LIST_OF_STATE = {'planned': 'to-read', 'reading': 'reading', 'finished': 'read', 'abandoned': 'abandoned'}
 STATE_OF_LIST = {v: k for k, v in LIST_OF_STATE.items()}
 READ_POST = ('boeken', 'url', 'sum')
+def _after(started, date):
+    """A start day after the day a read ended is not that read's."""
+    return bool(date) and isinstance(date, str) and started[:10] > date[:10]
+
+
 REVIEW_KEYS = {'id', 'ed', 'date', 'rating', 'text', 'dnf', 'begun', 'boeken', 'url', 'sum', 'local', 'started', 'read'}   # what a read holds
 
 
@@ -468,14 +473,16 @@ def to_reads(book):
     current = open_read
     if current is None and status:
         ended = sorted((r for r in reads if r['state'] == STATE_OF_LIST[status]), key=lambda r: r['date'])
-        if ended:
-            current = ended[-1]
+        begun = (lists.get(status) or {}).get('started') if isinstance(lists.get(status), dict) else None
+        if ended and not (isinstance(begun, str) and _after(begun, ended[-1].get('date'))):
+            current = ended[-1]   # (one begun after the latest ended is a reread of its own, 3.15.2)
         else:
             current = {'id': f"{out.get('id')}-{status}", 'state': STATE_OF_LIST[status], 'date': ''}
             reads.append(current)
     if current is not None:
         current['listed'] = copy.deepcopy(lists[status])
-        if not current.get('started') and isinstance((current['listed'] or {}).get('started') if isinstance(current['listed'], dict) else None, str):
+        if not current.get('started') and isinstance((current['listed'] or {}).get('started') if isinstance(current['listed'], dict) else None, str) \
+                and not _after(current['listed']['started'], current.get('date')):   # never a day after the read ended (3.15.2)
             current['started'] = current['listed']['started']   # a read finished without a review keeps it on its list entry
         del lists[status]
     if open_read is not None and open_read['state'] == 'reading' and not open_read.get('started') and isinstance((open_read.get('listed') or {}).get('at'), str):
@@ -570,11 +577,13 @@ def one_for_the_list(reads):
     latest = sorted((r for r in reads if isinstance(r, dict) and r.get('state') == listed['state']), key=lambda r: str(r.get('date') or ''))[-1]
     if latest is listed:
         return
+    if isinstance(listed['listed'].get('started'), str) and _after(listed['listed']['started'], latest.get('date')):
+        return   # a reread of its own (to_reads)
     entry = listed.pop('listed')
     if listed.get('started') and listed['started'] == entry.get('started'):
         listed.pop('started')   # the day was the entry's
     latest['listed'] = entry
-    if not latest.get('started') and isinstance(entry.get('started'), str):
+    if not latest.get('started') and isinstance(entry.get('started'), str) and not _after(entry['started'], latest.get('date')):
         latest['started'] = entry['started']
     says = (listed.get('date') or listed.get('review') or listed.get('local') or listed.get('sentence') or listed.get('started')
             or listed.get('progress') or isinstance(listed.get('more'), dict) or listed.get('absent') or any(listed.get(k) is not None for k in READ_POST))

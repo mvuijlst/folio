@@ -79,15 +79,18 @@ test('readops: words begun, then finished, are one read with both days; editing 
   const b = toReads({ id: 'b', v: 2, title: 'B', editions: [{ id: 'e1' }], main: 'e1', lists: { read: { at: '2023-04-02T18:00:00.000Z' } },
     reviews: [{ id: 'old', ed: 'e1', date: '2023-04-02', rating: 8, text: 'First.' }] });
   R.start(b, { at: AT, id: 'k' });
-  R.draft(b, 'new', { text: 'Second time.', rating: 9, ed: 'e1' });
-  assert.equal(R.readGoingOn(b).id, 'new');
+  const going = R.readGoingOn(b).id;
+  // The first words go into the read going on, which keeps its id (3.15.2: they were a new read in its place).
+  assert.equal(R.draft(b, 'new', { text: 'Second time.', rating: 9, ed: 'e1' }).id, going);
+  assert.equal(R.readGoingOn(b).id, going);
+  assert.equal(R.readById(b, 'new'), null);
   assert.equal(b.rating, 8);   // undated, the words begun don't give the book its rating yet
   R.finish(b, { day: '2026-12-18', at: '2026-12-18T20:00:00.000Z' });
-  assert.deepEqual(b.reads.map((r) => [r.id, r.state, r.started, r.date, r.review?.rating]), [['old', 'finished', undefined, '2023-04-02', 8], ['new', 'finished', '2026-12-01', '2026-12-18', 9]]);
+  assert.deepEqual(b.reads.map((r) => [r.id, r.state, r.started, r.date, r.review?.rating]), [['old', 'finished', undefined, '2023-04-02', 8], [going, 'finished', '2026-12-01', '2026-12-18', 9]]);
   assert.equal(b.rating, 9);
   R.edit(b, 'old', { rating: 7 });
   assert.deepEqual(R.readById(b, 'old').review, { text: 'First.', rating: 7 });
-  assert.equal(R.readById(b, 'new').review.rating, 9);
+  assert.equal(R.readById(b, going).review.rating, 9);
   assert.equal(b.rating, 9);
 });
 

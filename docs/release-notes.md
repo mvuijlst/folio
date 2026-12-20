@@ -12,6 +12,21 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.16.1 · 2026-12-20
+
+Four things that happened to a read, found by testing what must always hold for one (the four
+invariants of the outside review of 3.14.0, now run as property tests):
+
+- **A reread marked as read with nothing said and no day** stays a read of its own, with the day
+  it began and the edition it was read in. It used to give that start day to the earlier read,
+  and to be left out or taken for the next read when the book was started again.
+- **The first words of a review begun while reading** go into the read going on: it keeps its
+  start day and its edition, instead of a new read taking its place.
+- **A read without a day keeps its start day** when the book leaves its list (given up, then put
+  on *Read*, it lost it).
+- Folio never gives a read a start day after the day it ended, also in books kept the way they
+  were before 3.13 (the booklog's import, old exports).
+
 ## 3.16.0 · 2026-12-20
 
 - **Release notes in the app.** Settings → *About* → *Release notes* (so called in Dutch too) shows
