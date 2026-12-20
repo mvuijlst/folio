@@ -12,6 +12,24 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.18.1 · 2026-12-20
+
+What a follow-up outside review of 3.18.0 found:
+
+- **"Saved" means saved.** A change this device's storage refused said *Progress saved* (or
+  closed its form) all the same, and showed the change until a reload took it away. Now every
+  change is shown only once it is stored; refused, Folio says so, shows what is stored, sends
+  nothing to the server that wasn't stored, and a form keeps what you typed.
+- **A review written while another tab marks the book as read** kept no day and became a draft
+  again. Saved now, it is the finished read's review, with the day it ended.
+- **I'm reading this one**, in an edition's sheet, changed the book's edition but not the read's:
+  *Mark as read* recorded the other one. It now does what *Another one* does, also for a book
+  on *To read*.
+- **Back from Type the ISBN** left an empty scanner. It now goes back where you were.
+- **On this date** showed a read going on on 29 February of a year without one, and could miss
+  a day of five or more marked as read until a reload.
+- Browser tests for all of these, run by the deploy (tests/e2e/regressions.mjs).
+
 ## 3.18.0 · 2026-12-20
 
 - **On this date.** At the top of the journal (Statistics → Journal): what you finished, gave

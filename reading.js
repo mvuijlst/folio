@@ -322,9 +322,10 @@ export function start(book, { at = now(), ed = null, group = STATUS, id = makeId
  * that holds the book's post is of the main edition already.
  */
 export function readEdition(book, ed) {
-  const going = readGoingOn(book);
+  // The read going on, or the one planned: a planned read keeps the edition it will be read in.
+  const open = listedRead(book);
   book.main = ed;
-  if (going && !going.sentence) going.ed = ed;
+  if (open && (open.state === 'reading' || open.state === 'planned') && !open.sentence) open.ed = ed;
   return book;
 }
 

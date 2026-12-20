@@ -233,3 +233,27 @@ test('Another one before anything is written: the read is of the edition chosen'
   R.finishReading(b, { review: null, day: '2026-12-20' });
   assert.equal(b.reads.find((r) => r.state === 'finished').ed, 'e2');
 });
+
+test('Words begun, written into the read after it ended elsewhere: its day kept, no longer a draft (review of 3.18.0, 2.1)', () => {
+  const b = toReads(book({ reviews: [], rating: undefined, lists: {} }));
+  R.startReading(b, { at: '2026-12-01T08:00:00.000Z', ed: 'e1' });
+  const begun = R.saveDraft(b, 'r-new', { text: 'DraftXYZ', rating: 6, ed: 'e1' });
+  R.finishReading(b, { day: '2026-12-20' });   // in the other tab
+  const ended = R.readById(b, begun.id);
+  assert.equal(ended.state, 'finished');
+  R.editReading(b, ended.id, { text: 'DraftXYZ NEWWORDS', rating: 6, date: ended.date, ed: 'e1' }, { midway: false });
+  const now = R.readById(b, begun.id);
+  assert.deepEqual([now.state, now.date, now.review.text, !!now.review.draft], ['finished', '2026-12-20', 'DraftXYZ NEWWORDS', false]);
+  assert.equal(b.reads.filter((r) => r.state === 'finished').length, 1);
+});
+
+test('An edition chosen for a book on To read is the one it is read in when started (review of 3.18.0, 2.3)', () => {
+  const b = toReads(book({ reviews: [], rating: undefined, lists: {} }));
+  R.moveTo(b, 'to-read', { at: '2026-12-01T10:00:00.000Z' });
+  R.switchEdition(b, 'e2');
+  assert.equal(R.listedRead(b).ed, 'e2');
+  R.startReading(b, { at: '2026-12-03T10:00:00.000Z' });
+  assert.equal(R.editionReading(b), 'e2');
+  R.finishReading(b, { review: null, day: '2026-12-20' });
+  assert.equal(b.reads.find((r) => r.state === 'finished').ed, 'e2');
+});

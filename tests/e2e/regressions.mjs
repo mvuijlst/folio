@@ -1,0 +1,264 @@
+// What the outside review of 3.18.0 found, in a real browser, signed out (review of 3.18.0, 5):
+// the scenarios that only a page with its storage, two tabs and the browser's history can show.
+//
+//   node tests/e2e/regressions.mjs
+//
+// 1. The second way to choose the edition being read (Editions → an edition → I'm reading this
+//    one) changes the read too, and Mark as read records that edition (2.3).
+// 2. A review being edited in one tab while another marks the book as read: saved, it keeps the
+//    day the read ended and is no longer a draft (2.1).
+// 3. A save the device's storage refuses says so, not "Progress saved"; what is shown and what
+//    waits to sync are as stored, and a reload shows the same (2.2).
+// 4. Back from Type the ISBN leaves no empty scanner behind (2.4).
+//
+// Needs Chrome (CHROME=path, else the usual places). The app is served from this checkout by a
+// small static server; a throwaway browser profile is made in the temp folder and removed.
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { existsSync, mkdtempSync, rmSync, readFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve, extname, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const STEP_MS = 15000;
+const tmp = mkdtempSync(join(tmpdir(), 'folio-regress-'));
+const cleanups = [];
+const log = (...a) => console.log('·', ...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(what, test, ms = STEP_MS) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    const timeout = sleep(Math.max(0, end - Date.now())).then(() => false);
+    try { last = await Promise.race([test(), timeout]); if (last) return last; } catch (err) { last = err; }
+    await sleep(150);
+  }
+  throw new Error(`Timed out: ${what}${last instanceof Error ? ` (${last.message})` : ''}`);
+}
+const check = (ok, message) => { if (!ok) throw new Error(message); };
+
+/* ── The app, served as it is ── */
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.md': 'text/markdown' };
+const http = createServer((req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
+  let file = join(ROOT, path || 'index.html');
+  if (!file.startsWith(ROOT) || !existsSync(file)) { res.writeHead(404).end(); return; }
+  if (statSync(file).isDirectory()) file = join(file, 'index.html');
+  res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+  res.end(readFileSync(file));
+});
+await new Promise((ok) => http.listen(0, '127.0.0.1', ok));
+cleanups.push(() => http.close());
+const ORIGIN = `http://127.0.0.1:${http.address().port}`;
+
+/* ── Chrome over the DevTools protocol ── */
+
+const chromePath = [process.env.CHROME,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(Boolean).find((p) => existsSync(p));
+if (!chromePath) throw new Error('No Chrome found: set CHROME');
+const profile = join(tmp, 'chrome');
+const chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+  '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update',
+  '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--window-size=1100,900', 'about:blank'], { stdio: 'ignore' });
+cleanups.push(() => chrome.kill());
+const devtools = await until('Chrome to start', () => existsSync(join(profile, 'DevToolsActivePort')) && readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n'));
+const ws = new WebSocket(`ws://127.0.0.1:${devtools[0].trim()}${devtools[1].trim()}`);
+await new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = () => fail(new Error('No DevTools connection')); });
+let nextId = 0;
+const waiting = new Map(), listeners = [];
+ws.onmessage = ({ data }) => {
+  const msg = JSON.parse(data);
+  if (msg.id && waiting.has(msg.id)) {
+    const { ok, fail, method } = waiting.get(msg.id);
+    waiting.delete(msg.id);
+    if (msg.error) fail(new Error(`${method}: ${msg.error.message}`)); else ok(msg.result);
+  } else if (msg.method) for (const l of listeners) l(msg);
+};
+const cdp = (method, params = {}, sessionId) => new Promise((ok, fail) => {
+  const id = ++nextId;
+  waiting.set(id, { ok, fail, method });
+  ws.send(JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) }));
+});
+cleanups.push(() => { try { ws.send(JSON.stringify({ id: ++nextId, method: 'Browser.close' })); } catch {} });
+
+const { browserContextId } = await cdp('Target.createBrowserContext');
+const tabs = [];
+let loads = 0;
+/** A tab, in the one browser context: tabs share the device's storage, as two tabs of Folio do. */
+async function tab(name) {
+  const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', browserContextId });
+  const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
+  const send = (method, params) => cdp(method, params, sessionId);
+  const t = { name, errors: [], dialogs: [] };
+  listeners.push((msg) => {
+    if (msg.sessionId !== sessionId) return;
+    if (msg.method === 'Runtime.exceptionThrown') t.errors.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
+    // Leaving a page with something typed in it asks first (never lose typed text): the test says leave.
+    if (msg.method === 'Page.javascriptDialogOpening') { t.dialogs.push(msg.params.type); send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); }
+  });
+  await send('Page.enable');
+  await send('Runtime.enable');
+  t.eval = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    return r.result.value;
+  };
+  t.load = async (url) => {
+    const loaded = new Promise((ok) => listeners.push((m) => { if (m.method === 'Page.loadEventFired' && m.sessionId === sessionId) ok(); }));
+    // A query of its own each time: a change of the hash alone loads nothing.
+    if (url) await send('Page.navigate', { url: url.replace('/#', `/?load=${++loads}#`) }); else await send('Page.reload', {});
+    await Promise.race([loaded, sleep(STEP_MS).then(() => { throw new Error(`[${name}] page did not load`); })]);
+    await until(`[${name}] the app to start`, () => t.eval(`!!document.querySelector('#addBtn') && document.readyState === 'complete'`));
+  };
+  t.text = () => t.eval('document.body.innerText');
+  t.click = async (selector, text = '') => {
+    const box = await until(`[${name}] ${selector} ${text}`, () => t.eval(`(() => {
+      const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.offsetParent !== null && e.innerText.includes(${JSON.stringify(text)}));
+      if (!el) return null;
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`));
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 });
+  };
+  /** Types into a field, replacing what it holds. */
+  t.type = async (selector, text, { replace = false } = {}) => {
+    await t.click(selector);
+    if (replace) await t.eval(`document.querySelector(${JSON.stringify(selector)}).select()`);
+    await send('Input.insertText', { text });
+  };
+  t.key = async (key, code = key, keyCode = 27) => {
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: keyCode });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode });
+  };
+  t.see = (text, ms) => until(`[${name}] “${text}” on screen`, async () => (await t.text()).includes(text), ms);
+  /** A book as this device has it stored. */
+  t.stored = (id) => t.eval(`new Promise((ok, fail) => { const q = indexedDB.open('bookscan'); q.onerror = () => fail(q.error);
+    q.onsuccess = () => { const r = q.result.transaction('books').objectStore('books').get(${JSON.stringify(id)}); r.onsuccess = () => { q.result.close(); ok(r.result); }; }; })`);
+  tabs.push(t);
+  return t;
+}
+
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const at = '2026-12-10T08:00:00.000Z';
+const BOOKS = [
+  { id: 'two-eds', v: 2, title: 'Two Editions', author: 'Ada Tester', added: '2026-12-01T10:00:00.000Z', main: 'blue', lists: {}, modified: at,
+    editions: [{ id: 'blue', format: 'paper', publisher: 'Blue Press', pages: 342, added: '2026-12-01T10:00:00.000Z' },
+      { id: 'green', format: 'paper', publisher: 'Green Press', pages: 540, added: '2026-12-02T10:00:00.000Z' }],
+    reads: [{ id: 'open', ed: 'blue', state: 'reading', started: '2026-12-10', date: '', listed: { at }, progress: { pagesRead: 91 },
+      review: { text: 'DraftXYZ', rating: 6, draft: true } }] },
+  { id: 'progress', v: 2, title: 'Progress Book', author: 'Bea Tester', added: '2026-12-03T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', publisher: 'Plain Press', pages: 342, added: '2026-12-03T10:00:00.000Z' }],
+    reads: [{ id: 'going', ed: 'e1', state: 'reading', started: '2026-12-10', date: '', listed: { at }, progress: { pagesRead: 91 } }] },
+];
+
+let failed = false;
+const watchdog = setTimeout(() => { console.error('FAILED: took over two minutes'); for (const c of cleanups.reverse()) { try { c(); } catch {} } process.exit(1); }, 120000);
+try {
+  const a = await tab('A');
+  await a.load(`${ORIGIN}/`);
+  await a.eval(`new Promise((ok, fail) => { const q = indexedDB.open('bookscan', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('books', { keyPath: 'id' });
+    q.onsuccess = () => { const tx = q.result.transaction('books', 'readwrite'); for (const b of ${JSON.stringify(BOOKS)}) tx.objectStore('books').put(b);
+      tx.oncomplete = () => { q.result.close(); ok(true); }; tx.onerror = () => fail(tx.error); }; q.onerror = () => fail(q.error); })`);
+  await a.eval(`localStorage.setItem('bookscan.lang', '"en"')`);
+  await a.load(`${ORIGIN}/#/?book=two-eds`);
+  await a.see('Blue Press');
+  log('A: two books on the shelf, one open');
+
+  // 1. Editions → Green Press → I'm reading this one: the read is of Green Press too.
+  await a.click('.edition-row', 'Green Press');
+  await a.click('button', 'I’m reading this one');
+  await until('[A] the read to be of Green Press', async () => {
+    const b = await a.stored('two-eds');
+    return b.main === 'green' && b.reads.find((r) => r.id === 'open')?.ed === 'green';
+  });
+  log('1. the edition form changed the read going on, not only the book');
+
+  // 2. B edits the review begun; meanwhile A marks the book as read; B saves.
+  const b = await tab('B');
+  await b.load(`${ORIGIN}/#/?book=two-eds`);
+  await b.click('button[aria-label="Edit review"]');
+  await b.type('textarea[name="text"]', ' NEWWORDS');
+  await a.see('Mark as read');
+  await a.click('button', 'Mark as read');
+  await until('[A] the read to be finished', async () => {
+    const read = (await a.stored('two-eds')).reads.find((r) => r.id === 'open');
+    return read?.state === 'finished' && read.date;
+  });
+  const ended = (await a.stored('two-eds')).reads.find((r) => r.id === 'open');
+  check(ended.ed === 'green', `[A] Mark as read should record Green Press, recorded ${ended.ed}`);
+  await sleep(500);
+  await b.click('button[type="submit"]', 'Save');
+  await b.see('marked as read meanwhile');
+  const after = (await b.stored('two-eds')).reads.find((r) => r.id === 'open');
+  check(after.state === 'finished', `[B] the read should stay finished, is ${after.state}`);
+  check(after.date === ended.date && after.date === today(), `[B] the read should keep the day it ended (${ended.date}), has “${after.date}”`);
+  check(after.review?.text?.includes('NEWWORDS') && after.review.text.includes('DraftXYZ'), `[B] the words typed should be saved: “${after.review?.text}”`);
+  check(!after.review.draft, '[B] a review of a finished read is no draft');
+  check(after.ed === 'green', `[B] the read stays of Green Press, is ${after.ed}`);
+  log('2. a review saved after another tab marked the book as read kept its day, and is finished');
+
+  // 3. The storage refuses the next write of Progress Book: the progress isn't said to be saved.
+  await b.load(`${ORIGIN}/#/?book=progress`);
+  await b.see('Plain Press');
+  await b.eval(`(() => {
+    const put = IDBObjectStore.prototype.put;
+    let fail = true;
+    IDBObjectStore.prototype.put = function (value, ...rest) {
+      const req = put.call(this, value, ...rest);
+      // The transaction aborted, as when the device's storage gives up (quota, eviction).
+      if (fail && value && value.id === 'progress') { fail = false; this.transaction.abort(); }
+      return req;
+    };
+  })()`);
+  const dirtyBefore = await b.eval(`JSON.parse(localStorage.getItem('bookscan.syncDirty') || '{}').progress || null`);
+  await b.type('input[name="page"]', '170', { replace: true });
+  await b.click('.progress-form button[type="submit"]', 'Save');
+  await b.see('Could not save to this device’s storage');
+  await sleep(400);
+  check(!(await b.text()).includes('Progress saved'), '[B] a refused save must not say “Progress saved”');
+  check((await b.stored('progress')).reads[0].progress.pagesRead === 91, '[B] storage should still hold page 91');
+  check((await b.eval(`JSON.parse(localStorage.getItem('bookscan.syncDirty') || '{}').progress || null`)) === dirtyBefore, '[B] nothing should wait to sync that was not stored');
+  check((await b.eval(`[...document.querySelectorAll('.book-row, .row, button')].some((x) => /Progress Book/.test(x.innerText) && /27% read/.test(x.innerText))`)), '[B] the shelf should show the progress as stored (27%)');
+  await b.load();
+  check(b.dialogs.includes('beforeunload'), '[B] the page typed in but not saved should ask before it is left');
+  await b.see('27% read');
+  log('3. a refused save said so; memory, storage and what waits to sync all say page 91');
+
+  // 4. Type the ISBN, then Back: no empty scanner behind.
+  await a.load(`${ORIGIN}/#/`);
+  const hashBefore = await a.eval('location.hash');
+  await a.click('button', 'Add a book');
+  await a.click('.way', 'Type the ISBN');
+  await until('[A] the ISBN field', () => a.eval(`!!document.querySelector('input[name="isbn"]')`));
+  check(await a.eval(`!document.getElementById('scanner').hidden`), '[A] the scanner should be under the ISBN sheet');
+  await a.key('Escape');
+  await until('[A] the scanner to close with the sheet', () => a.eval(`document.getElementById('scanner').hidden && !document.querySelector('#sheet.open')`));
+  await sleep(500);
+  check(await a.eval(`document.getElementById('scanner').hidden`), '[A] the scanner came back');
+  check((await a.eval('location.hash')) === hashBefore && (await a.eval('location.origin')) === ORIGIN, '[A] Back went further than the scanner');
+  log('4. Back from Type the ISBN went back to the shelf');
+
+  for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
+  console.log('ok: the regressions of the review of 3.18.0 stay fixed');
+} catch (err) {
+  failed = true;
+  console.error('FAILED:', err.message);
+  for (const t of tabs) {
+    const text = await Promise.race([t.text().catch(() => '(no page)'), sleep(2000).then(() => '(no answer)')]);
+    console.error(`--- what tab ${t.name} shows ---\n${String(text).slice(0, 1200)}`);
+    if (t.errors.length) console.error(`--- page errors in ${t.name} ---\n${t.errors.join('\n')}`);
+  }
+} finally {
+  for (const c of cleanups.reverse()) { try { c(); } catch {} }
+  await sleep(500);
+  try { rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch {}
+  clearTimeout(watchdog);
+  process.exit(failed ? 1 : 0);
+}

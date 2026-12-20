@@ -161,6 +161,12 @@ test('On this date: 29 February only on 29 February; the days go round the year'
   assert.deepEqual(onThisDay([leap], '02-29', { today: '2026-12-20' }).map((d) => d.year), [2020]);
   assert.deepEqual(onThisDay([leap], '02-28', { today: '2026-12-20' }), []);
   assert.deepEqual(onThisDay([leap], '03-01', { today: '2026-12-20' }), []);
+  // A read going on across the end of February in a year without a 29th has no 29th (review of 3.18.0, 3.1).
+  const across = book('across', [{ id: 'a', ed: 'e1', date: '2023-03-02', rating: 7, text: '', started: '2023-02-25' }]);
+  assert.deepEqual(onThisDay([across], '02-29', { today: '2026-12-20' }), []);
+  assert.deepEqual(onThisDay([across], '02-28', { today: '2026-12-20' }).map((d) => [d.year, d.events[0].kind]), [[2023, 'reading']]);
+  const leapAcross = book('leap-across', [{ id: 'q', ed: 'e1', date: '2024-03-02', rating: 7, text: '', started: '2024-02-25' }]);
+  assert.deepEqual(onThisDay([leapAcross], '02-29', { today: '2026-12-20' }).map((d) => d.year), [2024]);
   assert.equal(nextMonthDay('02-28', 1), '02-29');
   assert.equal(nextMonthDay('02-29', 1), '03-01');
   assert.equal(nextMonthDay('12-31', 1), '01-01');

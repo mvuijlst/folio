@@ -64,6 +64,10 @@ jobs:
         env:
           PYTHON: python
         run: node tests/e2e/journey.mjs
+      # What only a page can show, signed out: two tabs, a write the storage refuses, Back
+      # (tests/e2e/regressions.mjs, the review of 3.18.0).
+      - name: The browser regressions
+        run: node tests/e2e/regressions.mjs
 
   deploy:
     needs: test

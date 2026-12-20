@@ -34,7 +34,7 @@ time it is needed).
 
 You can also type an ISBN or enter a book entirely by hand. *Add a book → Type the ISBN* never
 starts the camera: the scanner opens without it, for the card of what is found (and *Type ISBN*
-for the next). Books scanned without a connection are saved by ISBN and completed automatically
+for the next); leaving it without looking anything up (Back, ×) closes that scanner too. Books scanned without a connection are saved by ISBN and completed automatically
 once you are back online.
 
 Adding never asks whether it is a book you already have:
@@ -590,8 +590,8 @@ With more than one edition:
 - **The main edition** is the one the book is about: the edition you are reading or mean to
   read while the book is on *To read* or *Reading*; otherwise the one you read last. *Start
   reading* reads it; the progress box names it, with *Another one* to say you are reading
-  another; an edition's sheet has *I'm reading this one*. *Another one* changes the read going on
-  as well (the audiobook taken up halfway, or the wrong edition said at the start): the read,
+  another; an edition's sheet has *I'm reading this one*. Both change the read going on
+  as well (and a read planned on *To read*) (the audiobook taken up halfway, or the wrong edition said at the start): the read,
   and the review begun for it, are of that edition from then on, and *Mark as read* records it.
   Pages read are counted against that edition. How far along a book is shows only while it is
   being read.
@@ -811,6 +811,10 @@ Nothing is shown as restored before the device has stored it. When this device's
 refuses (it is full, or the browser won't write), the page says so, with how much was written:
 what was written stays (and syncs), the rest is as it was, and *Try again* shows what is still to
 restore. An *Undo* the storage refuses says so too.
+
+Every other change does the same (3.18.1): a change the device's storage refuses says *Could not
+save to this device's storage*, never that it saved. The book is shown as it is stored, nothing
+waits to sync that wasn't stored, and a form keeps what you typed, so you can try again.
 
 A file made by a newer Folio than this one is refused, with a word to update first. The JSON
 export below can't be read back; only a backup can.

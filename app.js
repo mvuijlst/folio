@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.18.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.18.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -239,7 +239,12 @@ const shelfChannel = !VISITING && typeof BroadcastChannel === 'function' ? new B
 const rawBooks = { put: DB.put, del: DB.del };
 DB.put = (book) => {
   const knew = seen.get(book.id);
-  if (book.modified) (stamps.get(book.id) || stamps.set(book.id, new Set()).get(book.id)).add(book.modified);
+  if (book.modified) {
+    const own = stamps.get(book.id) || stamps.set(book.id, new Set()).get(book.id);
+    own.add(book.modified);
+    // The last twenty are plenty to know this tab's own writes from another's (review of 3.18.0, 4).
+    if (own.size > 20) for (const old of [...own].slice(0, own.size - 20)) own.delete(old);
+  }
   let merged = false;
   return DB.swap(book.id, (stored) => {
     const before = stored && knew ? JSON.parse(knew) : null;
@@ -357,19 +362,59 @@ async function addBook(data) {
   // A proposal says its reading list and its sentence as books were kept before 3.13.0: the book made of it has reads.
   const book = R.adopt(ours(W.newWork({ id: newId(), added: new Date().toISOString(), title: '', author: '', lists: {}, ...data }, statusIds())), { group: readingGroup() });
   books.unshift(book);
+  const was = dirtyOf([book]);
   touch(book.id, book);
   renderLibrary();
-  await DB.put(book).catch(storageFailed);
+  await writeBooks([book], was);
   if (!book.pending) findOriginal(book);   // in the background (a scan made offline: once it is looked up)
   return book;
 }
 
 async function saveBook(book) {
-  if (settle(book)) toast(t('Not on a reading list any more, so it won’t be added to {host}.', { host: booklogHost() }), { ms: 6000 });
+  const unwanted = settle(book);
+  const was = dirtyOf([book]);
   touch(book.id, book);
   renderLibrary();
-  await DB.put(book).catch(storageFailed);
+  await writeBooks([book], was);
+  if (unwanted) toast(t('Not on a reading list any more, so it won’t be added to {host}.', { host: booklogHost() }), { ms: 6000 });
   keepShelf();
+}
+
+/* What says it saved has saved (review of 3.18.0, 2.2): every book written goes through writeBooks.
+   A write this device's storage refuses leaves nothing behind that looks saved: the book in memory
+   becomes what is stored again (or goes, if it never was), its sync mark is what it was, the page is
+   drawn again, storageFailed says so, and StorageRefused is thrown, so that what a caller does after
+   a save (a toast that it saved, closing the form) doesn't happen. Not caught, it is said already. */
+class StorageRefused extends Error {}
+window.addEventListener('unhandledrejection', (e) => { if (e.reason instanceof StorageRefused) e.preventDefault(); });
+
+/** The sync marks of `list` before they are touched: what a refused write puts back. */
+const dirtyOf = (list) => new Map(list.map((b) => [b, sync.dirty[b.id]]));
+
+/** Writes `list` (already touched); `was` from dirtyOf, taken before. */
+async function writeBooks(list, was) {
+  const results = await Promise.allSettled(list.map((b) => DB.put(b)));
+  const failed = list.filter((_, i) => results[i].status === 'rejected');
+  if (!failed.length) return;
+  for (const b of failed) {
+    if (was.get(b)) sync.dirty[b.id] = was.get(b); else delete sync.dirty[b.id];
+    await asStored(b);
+  }
+  store.set('syncDirty', sync.dirty);
+  renderLibrary();
+  const err = results.find((r) => r.status === 'rejected').reason;
+  storageFailed(err);
+  throw new StorageRefused(String(err?.message || err));
+}
+
+/** `book` in memory as this device has it stored (as last read or written, where storage can't say), on the shelf or in the Trash as it says; gone if it never was. */
+async function asStored(book) {
+  const stored = (await DB.get(book.id).catch(() => null)) || (seen.has(book.id) ? JSON.parse(seen.get(book.id)) : null);
+  books = books.filter((b) => b !== book);
+  trash = trash.filter((b) => b !== book);
+  if (!stored) return;
+  intoPlace(book, stored);
+  if (book.trashed) trash = [book, ...trash].sort(byTrashed); else { books.push(book); sortBooks(); }
 }
 
 /**
@@ -397,6 +442,7 @@ async function putBack(book, copy) {
 async function saveBooks(changed) {
   const now = new Date().toISOString();
   let unwanted = 0;
+  const was = dirtyOf(changed);
   for (const book of changed) {
     if (settle(book)) unwanted += 1;
     noteBase(book);
@@ -407,7 +453,7 @@ async function saveBooks(changed) {
   store.set('syncDirty', sync.dirty);
   scheduleSync();
   renderLibrary();
-  await Promise.all(changed.map((book) => DB.put(book))).catch(storageFailed);
+  await writeBooks(changed, was);
   return unwanted;
 }
 
@@ -452,9 +498,10 @@ async function trashBook(book, { dropped = false } = {}) {
   if (dropped && book.boeken) book.dropped = true;
   books = books.filter((b) => b !== book);
   trash = [book, ...trash.filter((b) => b !== book)];
+  const was = dirtyOf([book]);
   touch(book.id, book);
   renderLibrary();
-  await DB.put(book).catch(storageFailed);
+  await writeBooks([book], was);
 }
 
 /** Out of the Trash, as it was. A dropped book the booklog has let go of is published again. */
@@ -467,9 +514,10 @@ async function putBackBook(book) {
   trash = trash.filter((b) => b !== book);
   if (!books.includes(book)) books.push(guarded(book));
   sortBooks();
+  const was = dirtyOf([book]);
   touch(book.id, book);
   renderLibrary();
-  await DB.put(book).catch(storageFailed);
+  await writeBooks([book], was);
 }
 
 /** Gone for good from the Trash: deleted everywhere. The booklog keeps its pages (a dropped book's are taken off still). */
@@ -487,9 +535,10 @@ async function restoreBook(book) {
   if (sync.drops[book.id]) { delete sync.drops[book.id]; store.set('syncDrops', sync.drops); }
   books.push(book);
   sortBooks();
+  const was = dirtyOf([book]);
   touch(book.id, book);
   renderLibrary();
-  await DB.put(book).catch(storageFailed);
+  await writeBooks([book], was);
 }
 
 const sortBooks = () => books.sort((a, b) => (a.added < b.added ? 1 : -1));
@@ -612,7 +661,7 @@ function putOn(book, ed, id, at) {
     place(own ? (book.lists ||= {}) : ((ed || W.mainEdition(book)).lists ||= {}), id, at);
   }
   // A read planned of a particular edition: that is the one being read.
-  if (own && W.OPEN.includes(id) && ed && several(book)) book.main = ed.id;
+  if (own && W.OPEN.includes(id) && ed && several(book)) R.switchEdition(book, ed.id);
 }
 
 /** Puts list `id` in a {listId: …} map, taking the book off the other lists of its group. */
@@ -4723,11 +4772,9 @@ function journalEvents(rows, within) {
    journal.js onThisDay finds it: only days the reads said, never a day the log was caught up on
    (bulk days, of the whole shelf). The day moves with ‹ › and comes back to today on its own;
    hidden on today when there is nothing. */
-let bulkCache = { of: null, size: -1, days: new Set() };
-function bulkOfShelf() {
-  if (bulkCache.of !== books || bulkCache.size !== books.length) bulkCache = { of: books, size: books.length, days: J.bulkDays(books.flatMap((b) => W.readsView(b).reads || [])) };
-  return bulkCache.days;
-}
+// Worked out on each drawing, not kept: a date changed on one book can make or unmake a bulk day,
+// and each book's reads are worked out once per version of it already (W.readsView). Review of 3.18.0, 3.2.
+const bulkOfShelf = () => J.bulkDays(books.flatMap((b) => W.readsView(b).reads || []));
 
 /** The first sentence of a review, as plain text, cut at about 160 characters. */
 function firstSentence(text) {
@@ -6304,13 +6351,15 @@ function coverViewer(book, again, ed = W.mainEdition(book)) {
       const keys = ['cover', 'thumb', 'coverRatio', 'coverSource', 'coverFull', 'coverPhoto', 'coverOriginal', 'coverCrop'];
       const before = Object.fromEntries(keys.map((key) => [key, ed[key]]));
       Object.assign(ed, coverFields(choice));
-      saveBook(book);
-      keepCover(ed, choice, book);
-      if (openedBook === book && bookPageOpen()) again();
-      toast(t('Cover replaced'), {
-        action: t('Undo'),
-        onAction: () => { Object.assign(ed, before); saveBook(book); if (openedBook === book && bookPageOpen()) again(); },
-      });
+      // Only once stored: a refused write has put the cover back (writeBooks), and the page shows it.
+      saveBook(book).then(() => {
+        keepCover(ed, choice, book);
+        if (openedBook === book && bookPageOpen()) again();
+        toast(t('Cover replaced'), {
+          action: t('Undo'),
+          onAction: () => { Object.assign(ed, before); saveBook(book); if (openedBook === book && bookPageOpen()) again(); },
+        });
+      }, () => { if (openedBook === book && bookPageOpen()) again(); });
     },
   });
   const el = h('button', { class: 'cover-view', type: 'button', title: t('The cover, large'), 'aria-label': t('The cover, large'), onclick: open }, coverEl(look(book, ed), true));
@@ -6673,8 +6722,10 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
     ownership && h('div', { class: 'sheet-section form-have' }, h('h3', { text: t('This copy') }), ownership.el,
       h('p', { class: 'sheet-note', text: t('Gone: given away, sold or lost. It stays on your shelf with its reads, and comes off where it stood.') })),
     !isNew && h('div', { class: 'edition-actions' },
-      open && W.mainEdition(book) !== ed && quiet('book-open', t('I’m reading this one'), async () => {
-        book.main = ed.id;
+      // As Another one in the progress box does (R.switchEdition): the book's edition and the read's
+      // together (review of 3.18.0, 2.3).
+      open && W.editionOf(book, R.editionReading(book)) !== ed && quiet('book-open', t('I’m reading this one'), async () => {
+        R.switchEdition(book, ed.id);
         await saveBook(book);
         back();
         toast(t('Reading this edition'));
@@ -6872,7 +6923,7 @@ function openAdd(inScanner = false, { into = null, back = null } = {}) {
       assistant && way('sparkles', t('Describe it'), t('A title, an author, a series, in your own words: the assistant finds the book.'),
         go(() => closeLayersThen(() => openDescribe()))),
       !inScanner && way('keyboard', t('Type the ISBN'), t('The digits above the barcode or on the copyright page.'),
-        go(() => closeLayersThen(() => { openScanner('barcode', { camera: false }); openIsbnSheet(); }))),
+        go(() => closeLayersThen(() => { openScanner('barcode', { camera: false }); openIsbnSheet({ alone: true }); }))),
       way('pencil', t('Fill it in by hand'), t('For a book no catalogue knows.'), into
         ? () => openEditionForm(into, null, { back: home, from: W.mainEdition(into), onSaved: home })
         : () => { if (!inScanner) scanner.target = addTarget(); manualEntry(inScanner ? scanner.pendingIsbn : ''); }))));
@@ -7030,9 +7081,10 @@ function detachable(book, edition, before, flat) {
       await saveBook(book);
       settle(piece);
       books.unshift(guarded(piece));
+      const was = dirtyOf([piece]);
       touch(piece.id, piece);
       renderLibrary();
-      await DB.put(piece).catch(storageFailed);
+      await writeBooks([piece], was);
       return piece;
     },
   };
@@ -7152,8 +7204,9 @@ async function splitOff(book, edition, back) {
   await saveBook(book);
   settle(piece);
   books.unshift(guarded(piece));
+  const was = dirtyOf([piece]);
   touch(piece.id, piece);
-  await DB.put(piece).catch(storageFailed);
+  await writeBooks([piece], was);
   renderLibrary();
   openBook(piece, null);
   toast(t('“{title}” is a book of its own now', { title: displayTitle(piece) }), {
@@ -8168,7 +8221,7 @@ async function openAddressedBook(retry = true) {
 function editionRow(book, e, again) {
   const reads = R.reviewsOf(book).filter((r) => r.ed === e.id && r.date).sort((x, y) => (x.date < y.date ? -1 : 1))
     .map((r) => new Date(`${r.date}T12:00:00`).toLocaleDateString(LOCALE, { month: 'short', year: 'numeric' }));
-  const reading = W.OPEN.includes(R.readingList(book)) && W.mainEdition(book) === e;
+  const reading = W.OPEN.includes(R.readingList(book)) && (W.editionOf(book, R.editionReading(book)) || W.mainEdition(book)) === e;
   const tags = listsOf({ ...book, lists: {}, reads: [] }, e).map(({ list, note }) => (note ? `${listName(list)}: ${note}` : listName(list)));
   return h(VISITING ? 'div' : 'button', VISITING ? { class: 'edition-row' } : { class: 'edition-row', type: 'button', onclick: () => openEditionForm(book, e, { back: again }) },
     coverEl(look(book, e)),
@@ -8218,6 +8271,9 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
   // stays with the read until that is finished, when Mark as read gives it its date (publish.py
   // holds such a review back from the booklog as well).
   const midway = !finish && R.readingList(book) === 'reading' && !review?.date;
+  // The read going on as the form opened: if it ends elsewhere while the form is open (another tab
+  // marks the book as read), what is saved goes into it as ended, with its day (review of 3.18.0, 2.1).
+  const goingId = midway ? R.readGoingOn(book)?.id ?? null : null;
   // A read remembered by its year says only that (case 2 of docs/plans/app-on-reads-plan.md): the
   // field takes a whole day, or with Only the year, a year.
   const opened = from ? from.date : base.date;
@@ -8265,7 +8321,14 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
   async function submit(e) {
     e.preventDefault();
     const stars = rating.value.trim() === '' ? null : Math.round(Number(rating.value));
-    const data = { date: (!midway && dateValue()) || '', rating: stars, text: text.value.replace(/\r\n?/g, '\n').trim(), ed: current().id };
+    // Begun while reading, and the read ended since (in another tab, say): no longer midway. It keeps
+    // the day it ended, and the words are a finished review of it, not words begun.
+    const endedMeanwhile = goingId && (() => {
+      const read = R.readById(books.find((b) => b.id === book.id) || book, goingId);
+      return read && (read.state === 'finished' || read.state === 'abandoned') ? read : null;
+    })();
+    const midwayNow = midway && !endedMeanwhile;
+    const data = { date: endedMeanwhile ? endedMeanwhile.date || '' : (!midway && dateValue()) || '', rating: stars, text: text.value.replace(/\r\n?/g, '\n').trim(), ed: current().id };
     const fail = (message, input) => { error.className = 'field-error'; error.textContent = message; error.hidden = false; input.focus(); };
     if (stars != null && !(stars >= 0 && stars <= 10)) return fail(t('A rating goes from 0 to 10.'), rating);
     if (yearOnly && data.date && !(/^\d{4}$/.test(data.date) && data.date >= '1900' && data.date <= today.slice(0, 4))) return fail(t('A year, such as {year}.', { year: today.slice(0, 4) - 10 }), year);
@@ -8278,11 +8341,13 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
     if (review && !R.reviewById(live, review.id)) R.putBackIn(live, { ...review });
     // Read, not when (only its list said it): what is given here is that read's, words alone too.
     const notWhen = dateless && W.readsOfBook(live).find((r) => r.listed && r.state === 'finished' && !r.date && !r.review);
-    const id = review?.id || notWhen?.id || (blank ? null : newId());
+    const id = endedMeanwhile ? endedMeanwhile.id : review?.id || notWhen?.id || (blank ? null : newId());
     // Saved undated while reading: the review begun for this read, which Mark as read finishes as it is.
-    const target = id ? R.editReading(live, id, data, { midway }) : null;
+    const target = id ? R.editReading(live, id, data, { midway: midwayNow }) : null;
     if (finish) R.finishReading(live, { review: target?.id ?? null, day: data.date, group: readingGroup() });
-    await saveBook(live);
+    // Refused by the storage: the book is as it was stored (writeBooks), the words stay in the form.
+    const fine = await saveBook(live).then(() => true, () => false);
+    if (!fine) return fail(t('That didn’t save: your text is still here, and kept on this device. Try Save again, or copy it somewhere safe.'), text);
     // Read back from the shelf: only once text, date and rating are there as typed is the draft let go
     // (the edition may be settled to another one of the same book, works.js).
     const saved = target && (await DB.get(live.id).catch(() => null));
@@ -8292,14 +8357,15 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
     }
     reviewDraft.drop(draftKey);
     back();
+    if (endedMeanwhile) toast(t('It was marked as read meanwhile: your review is with that read.'), { ms: 6000 });
   }
 
-  function remove() {
+  async function remove() {
     // A read with a page on the booklog stays until that page is taken off (below); the booklog holds what you read.
     if (review.boeken) { onTheBooklog(again, 1); return; }
     const before = structuredClone(book);
     binReview(book, review);
-    saveBook(book);
+    await saveBook(book);
     back();
     toast(t('Review in the Trash'), { action: t('Undo'), onAction: async () => { await putBack(book, before); if (sheet.isOpen) back(); } });
   }
@@ -9250,9 +9316,10 @@ async function forgetTerm(id) {
 
 /** Saves books whose people were rewritten (terms.js rewrite), and offers to undo it. */
 async function saveRewritten(changed, message, undoTerms) {
+  const was = dirtyOf(changed.map(({ book }) => book));
   for (const { book } of changed) touch(book.id, book);
   renderLibrary();
-  await Promise.all(changed.map(({ book }) => DB.put(book))).catch(storageFailed);
+  await writeBooks(changed.map(({ book }) => book), was);
   const undo = async () => {
     for (const { book, before } of changed) for (const e of editionsOf(book)) if (e.id in before) e.people = before[e.id];
     await undoTerms?.();
@@ -10128,9 +10195,10 @@ const tagsToTidy = () => tagSuggestionsNow().length + (aiMerges?.length || 0);
 
 /** Saves books whose tags or categories were rewritten (terms.js rewriteList), and offers to undo it. */
 async function saveListed(changed, key, message, undoTerms, again) {
+  const was = dirtyOf(changed.map(({ book }) => book));
   for (const { book } of changed) touch(book.id, book);
   renderLibrary();
-  await Promise.all(changed.map(({ book }) => DB.put(book))).catch(storageFailed);
+  await writeBooks(changed.map(({ book }) => book), was);
   if (!message) return;
   again?.();
   toast(message, {
@@ -10868,7 +10936,7 @@ async function onIsbn(isbn) {
       return;
     }
     for (const id of missing) putOn(existing, edition, id);
-    saveBook(existing);
+    if (!(await saveBook(existing).then(() => true, () => false))) { showCard(null); return; }
     const undo = () => putBack(existing, before);
     showCard(card({
       status: t('Put on {lists}', { lists: listNames(missing) }), tone: 'ok', statusIcon: 'check', book: existing, edition,
@@ -10937,7 +11005,14 @@ function manualEntry(isbn = '') {
   });
 }
 
-function openIsbnSheet() {
+/**
+ * The sheet to type an ISBN in, over the scanner. `alone`: opened by itself (Type the ISBN, the
+ * scanner opened without its camera only to show what is found): closed without looking anything
+ * up, it closes that scanner too, so Back lands where you were (review of 3.18.0, 2.4). From a
+ * scanner with its camera, closing it goes back to scanning.
+ */
+function openIsbnSheet({ alone = false } = {}) {
+  let looked = false;
   const input = h('input', { name: 'isbn', inputmode: 'numeric', autocomplete: 'off', placeholder: '978…', enterkeyhint: 'search' });
   const error = h('p', { class: 'field-error', hidden: true, text: t('That isn’t a valid ISBN — check the digits.') });
   // A ten-digit ISBN can end in X (a check digit of 10), and the number pad has no X key.
@@ -10958,6 +11033,7 @@ function openIsbnSheet() {
       e.preventDefault();
       const isbn = toIsbn13(input.value);
       if (!isbn) { error.hidden = false; input.focus(); return; }
+      looked = true;
       sheet.close();
       onIsbn(isbn);
     },
@@ -10967,7 +11043,10 @@ function openIsbnSheet() {
     error,
     h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, icon('search'), t('Look up')));
   input.addEventListener('input', () => { error.hidden = true; });
-  sheet.open(form);
+  // Closed by Back, × or a tap beside: the scanner under it goes as well, once this step back has
+  // landed (two at once can go a page too far: closeLayersThen).
+  const left = () => { if (alone && !looked && scanner.open && scanner.typing) setTimeout(() => { if (scanner.open && scanner.typing) closeLayer(); }, 0); };
+  sheet.open(form, left);
   input.focus();
 }
 

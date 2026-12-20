@@ -47,6 +47,13 @@ answered by the test, so it needs no internet; it takes about half a minute. It 
 the server's Python by itself, or by `CHROME` and `PYTHON`; `FOLIO_DB` points the server at its
 own database, so the shelf in `server/` is left alone. The deploy runs it after both suites.
 
+`node tests/e2e/regressions.mjs` (review of 3.18.0, 5) is lighter: signed out, the app served by
+a small static server of its own, no Python. Two tabs of one browser context share the storage.
+It covers the edition chosen in an edition's sheet, a review saved in one tab after the other
+marked the book as read, a write the storage refuses (an aborted transaction), and Back from
+*Type the ISBN*. Each was a bug the unit suites couldn't see; add the next such one here. The
+deploy runs it after the journey.
+
 Opening the app with `?guard=1` makes reading a field that moved into the editions
 off a book itself say so in the console, with where.
 
@@ -125,6 +132,20 @@ take over what it waits to send to the server, and redraw an open book page unle
 typed in it. Lists and words are not covered yet. A restore (`putRecord`, `dropRecord`) writes
 to the device before it changes memory or marks anything for the server, so a write the storage
 refuses changes nothing and is reported (`settleRecords` returns `{done, failed}`).
+
+Since 3.18.1 every other write of a book does the same (review of 3.18.0, 2.2). `saveBook`,
+`saveBooks`, `addBook`, the Trash and the rewrites of people, tags and categories write through
+`writeBooks(list, was)`, with `was` the sync marks from `dirtyOf` taken before `touch`. A write
+the storage refuses puts the book in memory back as stored (`asStored`: `DB.get`, else `seen`;
+on the shelf or in the Trash as stored, gone if it never was), puts its sync mark back, redraws,
+says so (`storageFailed`) and throws `StorageRefused`. That stops whatever the caller does next,
+such as a toast that it saved or closing a form. A caller that has something to keep (the review
+form's text) catches it; one that doesn't lets it go, and an `unhandledrejection` listener keeps it
+out of the console, since it has been said. `stamps` keeps the last twenty per book.
+
+A form open while another tab changes the book reads the book as it is on save, not as it
+opened: the review form begun while reading (`midway`) whose read ended meanwhile writes into
+that read, with its day, as a finished review (`goingId`, `endedMeanwhile`).
 
 Exports decide what may go out before they format it: `exported(picked)` for the lists chosen
 (every format), `exportable(drafts)`, `exportRating` and `exportNote` for a review begun while

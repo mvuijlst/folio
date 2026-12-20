@@ -191,6 +191,9 @@ export function whenKnown(read, bulk = new Set()) {
 
 const KIND_ORDER = { finished: 0, abandoned: 1, started: 2, reading: 3 };
 
+/** Whether 'YYYY-MM-DD' is a day that exists: '2023-02-29' isn't. */
+const isDay = (day) => { const d = new Date(`${day}T12:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === day; };
+
 /**
  * The years in which `monthDay` ('MM-DD') had something, newest first: [{year, events}], each event
  * {kind: finished|abandoned|started|reading, book, read, rating, from?, to?}. Only days before
@@ -222,6 +225,7 @@ export function onThisDay(books, monthDay, { today = localDay(), span = null, ke
       if (how === 'span' && read.state !== 'reading') {
         for (let y = Number(started.slice(0, 4)); y <= Number(read.date.slice(0, 4)); y += 1) {
           const day = at(y);
+          if (!isDay(day)) continue;   // 29 February of a year without one (review of 3.18.0, 3.1)
           if (day > started && day < read.date && day < today && day.slice(5) === monthDay) add(y, { kind: 'reading', book, read, rating: null, from: started, to: read.date });
         }
       }
