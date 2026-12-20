@@ -53,7 +53,8 @@ It covers the edition chosen in an edition's sheet, a review saved in one tab af
 marked the book as read, a write the storage refuses (an aborted transaction), Back from
 *Type the ISBN*, Around this date (the journal at a read, its calendar, Back to the book), and
 from the review of 3.19.0: an edition switched in one tab while the review is open in the other,
-a Delete for good the storage refuses, and a journal on *Started* opened at the day a read ended.
+a Delete for good the storage refuses, a journal on *Started* opened at the day a read ended,
+and the calendar's hollow dots (also under a search).
 Each was a bug the unit suites couldn't see; add the next such one here. The
 deploy runs it after the journey.
 
@@ -248,8 +249,11 @@ read; take them from the whole shelf, not the books shown. So:
 - a book with no read says nothing: not unread, not unloved.
 
 On this date (`onThisDay`) asks it. The journal, calendar, year deck and Over the years kept
-their own tests of the same thing (the calendar still shows a read ending on a bulk day as a
-dot on that day); a new feature asks `whenKnown`.
+their own tests of the same thing; a new feature asks `whenKnown`. Since 3.20.0 the calendar
+draws a read with only its end on a bulk day as a hollow dot, *possibly logged afterwards*
+(`bulkCounts`, the days with how many, from the whole shelf like `bulkDays`): five on one day is
+evidence, not proof, so the day itself is never changed or hidden (the reviewer's reply on the
+retest of 3.19.0).
 
 Around this date (`app.js aroundRead`) is the journal at one read: `view.at` is
 `book|read|day` in the address (`#/?at=…`, read by `readRoute`, so a reload or Back lands there),

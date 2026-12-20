@@ -156,13 +156,18 @@ export function longest(periods) {
  * wrapped.js makes them ({date, dnf, yearOnly}); only those finished on a whole day count.
  */
 export function bulkDays(reads, floor = 5) {
+  return new Set(bulkCounts(reads, floor).keys());
+}
+
+/** The same days, each with how many reads were finished on it (the calendar says so: review of 3.19.0). */
+export function bulkCounts(reads, floor = 5) {
   const n = new Map();
   for (const r of reads || []) {
     if (!r || r.dnf || r.yearOnly || (r.state && r.state !== 'finished')) continue;
     const day = String(r.date || '').slice(0, 10);
     if (FULL.test(day)) n.set(day, (n.get(day) || 0) + 1);
   }
-  return new Set([...n].filter(([, k]) => k >= floor).map(([day]) => day));
+  return new Map([...n].filter(([, k]) => k >= floor));
 }
 
 /**

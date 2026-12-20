@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.19.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.20.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -4892,6 +4892,8 @@ function journalEvents(rows, within) {
 // Worked out on each drawing, not kept: a date changed on one book can make or unmake a bulk day,
 // and each book's reads are worked out once per version of it already (W.readsView). Review of 3.18.0, 3.2.
 const bulkOfShelf = () => J.bulkDays(books.flatMap((b) => W.readsView(b).reads || []));
+/** The same, with how many were finished on each (the calendar's hollow dots). */
+const bulkCountsOfShelf = () => J.bulkCounts(books.flatMap((b) => W.readsView(b).reads || []));
 
 /** The first sentence of a review, as plain text, cut at about 160 characters. */
 function firstSentence(text) {
@@ -4956,7 +4958,12 @@ function readingCalendar(rows, within = {}) {
   const { placed: dots, lanes: dotLanes } = J.lanesOf(periods.filter((p) => !p.known), year, 6);
   const start = Date.UTC(year, 0, 1), length = Date.UTC(year + 1, 0, 1) - start;
   const pos = (day, after = 0) => Math.max(0, Math.min(100, ((Date.parse(`${day}T00:00:00Z`) + after * 86400000) - start) / length * 100));
-  const known = spans, marks = dots.length;
+  // A read with only its end, on a day five or more were marked as read (counted on the whole shelf,
+  // whatever the filters show): possibly logged afterwards, its day kept as recorded but drawn
+  // hollow and said so (review of 3.19.0, the reviewer's reply). Evidence, not proof.
+  const bulk = bulkCountsOfShelf();
+  const logged = (p) => !p.known && bulk.has(p.to);
+  const known = spans, marks = dots.filter((p) => !logged(p)).length, maybeLater = dots.length - marks;
   const most = J.mostAtOnce(known), long = J.longest(known);
   const when = (p) => (p.known ? (p.open ? t('Reading since {day}', { day: longDate(p.from) }) : p.from === p.to ? longDate(p.to) : dayRange(p.from, p.to)) : longDate(p.to));
   const LANE = 24, DOT = 14;
@@ -4975,12 +4982,14 @@ function readingCalendar(rows, within = {}) {
   const bars = new Map();
   const about = (p) => {
     const days = p.known ? J.daysBetween(p.from, p.to) + 1 : 0;
-    return [when(p), p.known && plural(days, 'day'), p.read.state === 'abandoned' && t('Did not finish'), !p.known && t('Started: not known')].filter(Boolean).join(' · ');
+    return [when(p), p.known && plural(days, 'day'), p.read.state === 'abandoned' && t('Did not finish'),
+      logged(p) ? t('Possibly logged afterwards') : !p.known && t('Started: not known')].filter(Boolean).join(' · ');
   };
+  const why = (p) => logged(p) && t('On this day {n} books were marked as read. It may have been read on another day.', { n: bulk.get(p.to) });
   const bar = (p) => {
     const left = pos(p.known ? p.from : p.to), right = pos(p.to, 1);
-    const said = `${displayTitle(p.book)} · ${about(p)}`;
-    const cls = ['cal-period', p.known ? 'known' : 'mark', p.read.state === 'abandoned' && 'abandoned', p.open && 'open',
+    const said = [`${displayTitle(p.book)} · ${about(p)}`, why(p)].filter(Boolean).join('. ');
+    const cls = ['cal-period', p.known ? 'known' : 'mark', logged(p) && 'logged', p.read.state === 'abandoned' && 'abandoned', p.open && 'open',
       p.known && p.from < `${year}-01-01` && 'from-before', p.to > `${year}-12-31` && 'goes-on', inMonth(p) && 'in-month'].filter(Boolean).join(' ');
     const el = h('button', {
       class: cls, type: 'button', title: said, 'aria-label': said, onclick: () => openBook(p.book),
@@ -5008,7 +5017,7 @@ function readingCalendar(rows, within = {}) {
     h('div', { class: 'cal-inner' }, band,
       h('div', { class: 'cal-months' }, months),
       lanes > 0 && h('div', { class: 'cal-lanes', style: `height:${lanes * LANE}px` }, spans.map(bar)),
-      marks > 0 && h('div', { class: 'cal-lanes cal-marks', style: `height:${dotLanes * DOT}px` }, dots.map(bar))));
+      dots.length > 0 && h('div', { class: 'cal-lanes cal-marks', style: `height:${dotLanes * DOT}px` }, dots.map(bar))));
   // Narrow, it scrolls: to the month chosen, else to the latest month with a read, in the middle.
   const shown = month || latest;
   const shownFirst = shown && `${shown}-01`;
@@ -5018,6 +5027,9 @@ function readingCalendar(rows, within = {}) {
   });
   const chosen = month ? [...spans, ...dots].filter(inMonth).sort((a, b) => ((a.from || a.to) < (b.from || b.to) ? -1 : (a.from || a.to) > (b.from || b.to) ? 1 : 0)) : [];
   const light = (p, on) => () => bars.get(p)?.classList.toggle('lit', on);
+  // Why a day's reads are hollow is said once, under the first of them in the list.
+  const toldOf = new Set();
+  const whyOnce = (p) => { const w = why(p); if (!w || toldOf.has(p.to)) return null; toldOf.add(p.to); return w; };
   const detail = month && h('section', { class: 'cal-detail' },
     h('h3', { class: 'day', text: monthName(month) }),
     h('ol', { class: 'cal-reads' }, chosen.map((p) => h('li', null, h('button', {
@@ -5027,7 +5039,8 @@ function readingCalendar(rows, within = {}) {
     h('span', { class: 'cal-read-what' },
       h('span', { class: 'journal-title', text: displayTitle(p.book) }),
       p.book.author && h('small', { text: authorsOf(p.book).join(', ') }),
-      h('small', { class: 'cal-read-when', text: about(p) })))))));
+      h('small', { class: 'cal-read-when', text: about(p) }),
+      ((w) => w && h('small', { class: 'cal-read-why', text: w }))(whyOnce(p))))))));
   // The year at the top, and the way to the others: only the years with reads, within Year read when
   // it is set. One year only: no way to go; and none at all when Year read chose it, since the filter
   // already says which (Michel, 3.8.1).
@@ -5045,7 +5058,8 @@ function readingCalendar(rows, within = {}) {
     h('p', { class: 'cal-key' },
       h('span', { class: 'cal-key-item' }, h('i', { class: 'cal-swatch known' }), t('Read, from the day it started to the day it ended')),
       h('span', { class: 'cal-key-item' }, h('i', { class: 'cal-swatch known abandoned' }), t('Did not finish')),
-      marks > 0 && h('span', { class: 'cal-key-item' }, h('i', { class: 'cal-swatch mark' }), t('Ended that day; when it started is not known ({n})', { n: marks }))));
+      marks > 0 && h('span', { class: 'cal-key-item' }, h('i', { class: 'cal-swatch mark' }), t('Ended that day; when it started is not known ({n})', { n: marks })),
+      maybeLater > 0 && h('span', { class: 'cal-key-item' }, h('i', { class: 'cal-swatch mark logged' }), t('Possibly logged afterwards: five or more books marked as read that day ({n})', { n: maybeLater }))));
 }
 
 /**

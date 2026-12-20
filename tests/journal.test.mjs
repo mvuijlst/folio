@@ -1,7 +1,7 @@
 // The reading journal and calendar (journal.js): what happened when, and reads side by side in a year.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventsOf, byMonth, periodsOf, lanesOf, mostAtOnce, longest, yearsOf, daysBetween, whenKnown, bulkDays, onThisDay, nextMonthDay } from '../journal.js';
+import { eventsOf, byMonth, periodsOf, lanesOf, mostAtOnce, longest, yearsOf, daysBetween, whenKnown, bulkDays, bulkCounts, onThisDay, nextMonthDay } from '../journal.js';
 import { readsView } from '../works.js';
 
 const book = (id, reviews, lists = { read: { at: '2026-12-01T10:00:00.000Z' } }) =>
@@ -179,4 +179,11 @@ test('On this date: a read begun and ended on the day is one entry, under either
   assert.deepEqual(day.events.map((e) => [e.kind, !!e.begun]), [['finished', true]]);
   assert.equal(onThisDay([oneDay], '04-04', { today: '2026-12-20', kinds: ['started'] })[0].events.length, 1);
   assert.equal(onThisDay([oneDay], '04-04', { today: '2026-12-20', kinds: ['abandoned'] }).length, 0);
+});
+
+test('Bulk counts: the days with five or more finished reads, each with how many (review of 3.19.0)', () => {
+  const reads = [...Array(7)].map((_, i) => ({ state: 'finished', date: '2011-12-24' }))
+    .concat([...Array(4)].map(() => ({ state: 'finished', date: '2012-01-02' })), [{ state: 'abandoned', date: '2011-12-24' }]);
+  assert.deepEqual([...bulkCounts(reads)], [['2011-12-24', 7]]);
+  assert.deepEqual([...bulkDays(reads)], ['2011-12-24']);
 });

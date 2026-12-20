@@ -278,7 +278,11 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   each started to the day it ended, so reads that overlapped stand one above the other, with
   how many ran at once at most and the longest. A read that only says when it ended is a dot
   on that day in a row of its own, never a span made up for it; one still going (on *Reading*)
-  fades out at today and is left out of the counts. A read that says only a year or a month is
+  fades out at today and is left out of the counts. A dot is hollow when five or more books
+  were marked as read that day (counted on your whole shelf, whatever the filters show): it was
+  *possibly logged afterwards* (*mogelijk achteraf geregistreerd*), and may have been read on
+  another day. The day stays as you recorded it; pointing at the dot, or the month's list,
+  says how many were marked as read that day. A read that says only a year or a month is
   in the journal under it, but not in the calendar. Tapping a month's name in the calendar lists
   the books read in it under the year, with their covers, days and how long they took, and holds
   back the bars of the other months; pointing at a book in the list lights its bar. On a phone,

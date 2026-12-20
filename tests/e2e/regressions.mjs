@@ -178,6 +178,13 @@ const BOOKS = [
   { id: 'spanned', v: 2, title: 'Spanned Book', author: 'Hal Tester', added: '2023-02-01T10:00:00.000Z', lists: {}, modified: at,
     editions: [{ id: 'e1', format: 'paper', publisher: 'Span Press', pages: 400, added: '2023-02-01T10:00:00.000Z' }],
     reads: [{ id: 'sp', ed: 'e1', state: 'finished', started: '2023-02-20', date: '2023-04-04', review: { text: 'Long.', rating: 7 } }] },
+  // Five marked as read on one day, and one on a day of its own: hollow dots and a solid one (9).
+  ...[1, 2, 3, 4, 5].map((n) => ({ id: `bulk${n}`, v: 2, title: `Caught Up ${n}`, author: 'Ike Tester', added: '2011-12-24T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', publisher: 'Log Press', pages: 100, added: '2011-12-24T10:00:00.000Z' }],
+    reads: [{ id: 'b', ed: 'e1', state: 'finished', date: '2011-12-24' }] })),
+  { id: 'ownday', v: 2, title: 'Own Day', author: 'Jo Tester', added: '2011-12-01T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', publisher: 'Day Press', pages: 100, added: '2011-12-01T10:00:00.000Z' }],
+    reads: [{ id: 'o', ed: 'e1', state: 'finished', date: '2011-12-10' }] },
 ];
 
 let failed = false;
@@ -355,8 +362,23 @@ try {
   await until('[A] the journal at One Day Book', () => a.eval(`!!document.querySelector('.journal-event.opened-at')`));
   log('8. a journal set to Started went to the day the address named; Started chosen afterwards stayed');
 
+  // 9. The calendar on December 2011: the five reads of a day with five or more are hollow dots
+  // that say why, the read on a day of its own a solid one; narrowed by a search to one of the
+  // five, it stays hollow (the count is the whole shelf's).
+  await a.load(`${ORIGIN}/#/?at=bulk1%7Cb%7C2011-12-24`);
+  await a.click('.journal-to-calendar', 'In the calendar');
+  await until('[A] the calendar on December 2011', () => a.eval(`document.querySelectorAll('.cal-period.mark').length === 6`));
+  check((await a.eval(`document.querySelectorAll('.cal-period.mark.logged').length`)) === 5, '[A] the five of 24 December should be hollow');
+  check(await a.eval(`[...document.querySelectorAll('.cal-period.mark:not(.logged)')].every((d) => d.title.includes('Own Day'))`), '[A] the read on a day of its own should stay solid');
+  check(await a.eval(`document.querySelector('.cal-key').innerText.includes('Possibly logged afterwards') && document.querySelector('.cal-key').innerText.includes('(5)')`), '[A] the legend should name the hollow dots');
+  check(await a.eval(`document.querySelector('.cal-detail').innerText.includes('On this day 5 books were marked as read')`), '[A] the month list should say why');
+  await a.eval(`(() => { const s = document.getElementById('search'); s.value = 'Caught Up 3'; s.dispatchEvent(new Event('input')); })()`);
+  await until('[A] one dot left', () => a.eval(`document.querySelectorAll('.cal-period.mark').length === 1`));
+  check(await a.eval(`document.querySelector('.cal-period.mark').classList.contains('logged')`), '[A] narrowed to one, it should stay hollow');
+  log('9. the calendar drew the reads of a day of five or more hollow, said why, and kept them hollow under a search');
+
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
-  console.log('ok: the regressions of the reviews of 3.18.0 and 3.19.0 stay fixed, and Around this date works');
+  console.log('ok: the regressions of the reviews of 3.18.0 and 3.19.0 stay fixed, and Around this date and the hollow dots work');
 } catch (err) {
   failed = true;
   console.error('FAILED:', err.message);

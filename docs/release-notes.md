@@ -12,6 +12,14 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.20.0 · 2026-12-20
+
+- **Hollow dots in the calendar.** A read that says only the day it ended, on a day you marked
+  five or more books as read, is a hollow dot: *possibly logged afterwards*. Pointing at it, or
+  the month's list, says how many were marked as read that day and that it may have been read
+  on another day. The day stays as you recorded it, and a dot stays hollow however the filters
+  narrow the books shown. (The outside reviewer's suggestion.)
+
 ## 3.19.1 · 2026-12-20
 
 What a retest of 3.19.0 by the outside reviewer found:
