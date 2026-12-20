@@ -1,7 +1,8 @@
 // The reading journal and calendar (journal.js): what happened when, and reads side by side in a year.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventsOf, byMonth, periodsOf, lanesOf, mostAtOnce, longest, yearsOf, daysBetween } from '../journal.js';
+import { eventsOf, byMonth, periodsOf, lanesOf, mostAtOnce, longest, yearsOf, daysBetween, whenKnown, bulkDays, onThisDay, nextMonthDay } from '../journal.js';
+import { readsView } from '../works.js';
 
 const book = (id, reviews, lists = { read: { at: '2026-12-01T10:00:00.000Z' } }) =>
   ({ id, v: 2, title: id, editions: [{ id: 'e1' }], main: 'e1', reviews, lists });
@@ -78,4 +79,90 @@ test('Year read and the filters of a copy hold for single reads, as in the chart
   const keep = (b, read) => read.ed === 'e2';   // say, Format: audiobook
   assert.deepEqual(eventsOf([twice], { keep }).map((e) => e.read.id), ['b', 'b']);
   assert.deepEqual(periodsOf([twice], '2026-12-18', { keep }).map((p) => p.read.id), ['b']);
+});
+
+/* What is known of when, and On this date (docs/plans/marginalia-and-on-this-date-plan.md). */
+
+const readsOfAll = (books) => books.flatMap((b) => readsView(b).reads);
+
+test('what a read says of when: a span, a day, a month, a year, a logged day, nothing', () => {
+  const bulk = new Set(['2012-05-01']);
+  const of = (r) => whenKnown({ state: 'finished', ...r }, bulk);
+  assert.equal(of({ date: '2004-03-17', started: '2004-03-02' }), 'span');
+  assert.equal(of({ date: '2004-03-17' }), 'day');
+  assert.equal(of({ date: '2004-03-17', started: '2004-04-01' }), 'day');   // a start after the end says nothing
+  assert.equal(of({ date: '2004-03' }), 'month');
+  assert.equal(of({ date: '2004' }), 'year');
+  assert.equal(of({ date: '2012-05-01', started: '2012-04-20' }), 'logged');
+  assert.equal(of({ date: '' }), 'undated');
+  assert.equal(whenKnown({ state: 'reading', started: '2026-12-10' }), 'span');
+  assert.equal(whenKnown({ state: 'reading' }), 'undated');
+  assert.equal(whenKnown({ state: 'planned' }), 'undated');
+});
+
+test('bulk days: five reads finished on one day, given-up and year-only reads not counted', () => {
+  const five = Array.from({ length: 5 }, (_, i) => ({ date: '2012-05-01', state: 'finished', id: i }));
+  assert.deepEqual([...bulkDays(five)], ['2012-05-01']);
+  assert.deepEqual([...bulkDays([...five.slice(1), { date: '2012-05-01', state: 'abandoned' }])], []);
+  // As wrapped.js makes them too.
+  assert.deepEqual([...bulkDays(five.map((r) => ({ date: r.date, dnf: false })))], ['2012-05-01']);
+  assert.deepEqual([...bulkDays(five.map((r) => ({ date: '2012', yearOnly: true })))], []);
+});
+
+const fires = book('fires', [{ id: 'f', ed: 'e1', date: '2013-12-20', rating: 8, text: 'Weer een dikke.' }]);
+const outlaw = book('outlaw', [{ id: 'o', ed: 'e1', date: '2021-12-20', rating: 5, text: '', started: '2021-12-12' }]);
+const long = book('long', [{ id: 'l', ed: 'e1', date: '2019-01-10', rating: 7, text: '', started: '2018-12-01' }]);
+const yearOnly = book('year-only', [{ id: 'y', ed: 'e1', date: '2015', rating: 6, text: '' }]);
+const left = book('left', [{ id: 'd', ed: 'e1', date: '2016-12-20', rating: null, text: '', dnf: true }], { abandoned: { at: '2016-12-20T10:00:00.000Z' } });
+const begun = book('begun', [{ id: 'b', ed: 'e1', date: '2022-12-25', rating: 7, text: '', started: '2022-12-20' }]);
+const leap = book('leap', [{ id: 'p', ed: 'e1', date: '2020-02-29', rating: 7, text: '' }]);
+const going = book('going', [], { reading: { at: '2025-11-01T08:00:00.000Z', started: '2025-11-01' } });
+
+test('On this date: finished, given up, started and going on through the day, newest year first', () => {
+  const shelf = [fires, outlaw, long, yearOnly, left, begun, going];
+  const days = onThisDay(shelf, '12-20', { today: '2026-12-20' });
+  assert.deepEqual(days.map((d) => [d.year, d.events.map((e) => `${e.kind} ${e.book.id}`)]), [
+    [2022, ['started begun']],
+    [2021, ['finished outlaw']],
+    [2018, ['reading long']],
+    [2016, ['abandoned left']],
+    [2013, ['finished fires']],
+  ]);   // a year-only read is on no day; a read still going on stands on no day but the one it began
+  assert.equal(days[1].events[0].rating, 5);
+  assert.deepEqual([days[2].events[0].from, days[2].events[0].to], ['2018-12-01', '2019-01-10']);
+});
+
+test('On this date: a read going on stands on the days between its start and its end only', () => {
+  assert.deepEqual(onThisDay([outlaw], '12-12', { today: '2026-12-20' }).map((d) => d.events.map((e) => e.kind)), [['started']]);
+  assert.deepEqual(onThisDay([outlaw], '12-15', { today: '2026-12-20' }).map((d) => d.events.map((e) => e.kind)), [['reading']]);
+  assert.deepEqual(onThisDay([outlaw], '12-21', { today: '2026-12-20' }), []);
+  // Across the new year: 2018 on 1 December's anniversary, 2019 on 5 January's.
+  assert.deepEqual(onThisDay([long], '01-05', { today: '2026-12-20' }).map((d) => [d.year, d.events[0].kind]), [[2019, 'reading']]);
+});
+
+test('On this date: never a bulk day, never today, a filter and a span narrow it', () => {
+  const caughtUp = Array.from({ length: 5 }, (_, i) => book(`c${i}`, [{ id: `c${i}`, ed: 'e1', date: '2012-12-20', rating: 6, text: '' }]));
+  const shelf = [fires, outlaw, ...caughtUp];
+  const bulk = bulkDays(readsOfAll(shelf));
+  assert.deepEqual([...bulk], ['2012-12-20']);
+  assert.deepEqual(onThisDay(shelf, '12-20', { today: '2026-12-20', bulk }).map((d) => d.year), [2021, 2013]);
+  assert.equal(onThisDay(shelf, '12-20', { today: '2026-12-20' }).some((d) => d.year === 2012), true);   // without the bulk days, it would
+  // Something finished today is the journal's, not an earlier year's.
+  const todayToo = book('today', [{ id: 't', ed: 'e1', date: '2026-12-20', rating: 9, text: '' }]);
+  assert.deepEqual(onThisDay([todayToo, fires], '12-20', { today: '2026-12-20' }).map((d) => d.year), [2013]);
+  // Earlier this year counts as another year would.
+  assert.deepEqual(onThisDay([todayToo], '12-20', { today: '2026-12-21' }).map((d) => d.year), [2026]);
+  assert.deepEqual(onThisDay(shelf, '12-20', { today: '2026-12-20', bulk, span: [2014, 2025] }).map((d) => d.year), [2021]);
+  assert.deepEqual(onThisDay(shelf, '12-20', { today: '2026-12-20', bulk, keep: (b) => b.id !== 'outlaw' }).map((d) => d.year), [2013]);
+  assert.deepEqual(onThisDay([outlaw, begun], '12-20', { today: '2026-12-20', kinds: ['finished'] }).map((d) => d.year), [2021]);
+});
+
+test('On this date: 29 February only on 29 February; the days go round the year', () => {
+  assert.deepEqual(onThisDay([leap], '02-29', { today: '2026-12-20' }).map((d) => d.year), [2020]);
+  assert.deepEqual(onThisDay([leap], '02-28', { today: '2026-12-20' }), []);
+  assert.deepEqual(onThisDay([leap], '03-01', { today: '2026-12-20' }), []);
+  assert.equal(nextMonthDay('02-28', 1), '02-29');
+  assert.equal(nextMonthDay('02-29', 1), '03-01');
+  assert.equal(nextMonthDay('12-31', 1), '01-01');
+  assert.equal(nextMonthDay('01-01', -1), '12-31');
 });

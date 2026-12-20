@@ -12,6 +12,17 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.18.0 · 2026-12-20
+
+- **On this date.** At the top of the journal (Statistics → Journal): what you finished, gave
+  up, started or were in the middle of on this day in other years, newest first, with the
+  first sentence of what you wrote. Move to another day with the arrows. It names only days
+  your reads said: a read you were in the middle of shows only when both its days are known,
+  and a day on which five or more books were marked as read (the day the log was caught up) is
+  left out. It follows the filters and search, as the journal does.
+- Underneath, one rule for what Folio may say about when, written down in development.md:
+  `whenKnown` in journal.js, which new features ask.
+
 ## 3.17.0 · 2026-12-20
 
 Five things wrong, found by an outside review of 3.16.1, and one thing missing:

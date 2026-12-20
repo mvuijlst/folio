@@ -286,6 +286,15 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   the read, as the charts do: with *Year read* on 2020, a book read in 2020 and again in 2026 shows
   only what happened in 2020, and the calendar only the years of the span (on a single year,
   just that year, without a title or arrows).
+- **On this date** (*Op deze dag*) is at the top of the journal: what you finished, gave up,
+  started or were in the middle of on this day in other years, newest year first, each book
+  with its cover, rating and the first sentence of what you wrote; tapping one opens it. The
+  arrows move to another day and *Today* comes back (the day isn't remembered: it opens on
+  today). It follows the place, filters and search, and the journal's choice of *Everything*
+  or one kind; with nothing on today, it isn't there. It only names a day a read said: a read
+  you were in the middle of shows only when both its days are known, a read that says only a
+  year or a month is on no day, and neither is a day on which five or more books were marked
+  as read (the day the log was caught up, not the days they were read).
 - **Over the years** (*Door de jaren*) is the fourth choice in Statistics, offered when the reads
   shown span ten years or more and hold a hundred books (comics apart). It says what your whole
   log says that no year does, each discovery a sentence and a small picture, how you rate first:

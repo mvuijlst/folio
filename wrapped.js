@@ -17,6 +17,9 @@
  * rule gives nothing, or one card. A card is { kind, family, score, ...what its words need }.
  */
 import { editionOf, mainEdition, readsOfBook } from './works.js';
+import { bulkDays } from './journal.js';
+
+export { bulkDays };
 
 const DAY = 86400000;
 const dayOf = (date) => Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / DAY;
@@ -76,10 +79,8 @@ export function readsOf(books, { years: byYear = false } = {}) {
   return out.sort((a, b) => a.day - b.day || a.title.localeCompare(b.title));
 }
 
-/** Days on which so many reads were finished that they were logged in one go (or were comics): no rhythm is read from them. */
-export function bulkDays(reads, floor = 5) {
-  return new Set([...tally(reads.filter((r) => !r.dnf && !r.yearOnly).map((r) => r.date))].filter(([, n]) => n >= floor).map(([d]) => d));
-}
+// bulkDays (the days on which so many reads were finished that they were logged in one go, or were
+// comics: no rhythm is read from them) is journal.js's, where every feature that says when finds it.
 
 /* ───────────────────────── The pictures ───────────────────────── */
 

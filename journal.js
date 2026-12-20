@@ -143,3 +143,96 @@ export function longest(periods) {
   }
   return best;
 }
+
+/* ───────────────────────── What is known of when ─────────────────────────
+   One rule for every feature that says *when* (docs/plans/marginalia-and-on-this-date-plan.md):
+   a day is named only when the read said that day and it is not a day the log was caught up on;
+   a period only when both its days were said. A year or a month stays a year or a month, a read
+   with no day has none, and a book with no read says nothing at all. */
+
+/**
+ * The days on which so many reads were finished (`floor`, five) that the day is the day they were
+ * logged, not the days they were read. Reads as journal.js takes them ({date, state}) or as
+ * wrapped.js makes them ({date, dnf, yearOnly}); only those finished on a whole day count.
+ */
+export function bulkDays(reads, floor = 5) {
+  const n = new Map();
+  for (const r of reads || []) {
+    if (!r || r.dnf || r.yearOnly || (r.state && r.state !== 'finished')) continue;
+    const day = String(r.date || '').slice(0, 10);
+    if (FULL.test(day)) n.set(day, (n.get(day) || 0) + 1);
+  }
+  return new Set([...n].filter(([, k]) => k >= floor).map(([day]) => day));
+}
+
+/**
+ * How much a read says of when: 'span' (both days said; or started and still going on), 'day' (the
+ * day it ended), 'month', 'year', 'logged' (it ended on a bulk day: read before it, no day of its
+ * own) or 'undated'. A read started and not ended that said its day is a 'span' still open.
+ */
+export function whenKnown(read, bulk = new Set()) {
+  const date = String(read?.date || '');
+  const started = FULL.test(read?.started || '') ? read.started : null;
+  const ended = read?.state === 'finished' || read?.state === 'abandoned';
+  if (!ended) return read?.state === 'reading' && started ? 'span' : 'undated';
+  if (FULL.test(date)) {
+    if (bulk.has(date)) return 'logged';
+    return started && started <= date ? 'span' : 'day';
+  }
+  if (/^\d{4}-\d{2}$/.test(date)) return 'month';
+  if (/^\d{4}$/.test(date)) return 'year';
+  return 'undated';
+}
+
+/* ───────────────────────── On this date ─────────────────────────
+   What was read on this day in other years: finished, given up or started on it, or going on
+   through it, the latter only when both its days are known. Never from a bulk day, never a read
+   placed on a day it didn't say. */
+
+const KIND_ORDER = { finished: 0, abandoned: 1, started: 2, reading: 3 };
+
+/**
+ * The years in which `monthDay` ('MM-DD') had something, newest first: [{year, events}], each event
+ * {kind: finished|abandoned|started|reading, book, read, rating, from?, to?}. Only days before
+ * `today` (today's own are the journal's); `span` and `keep` as eventsOf takes them; `bulk` the
+ * bulk days of the whole shelf (bulkDays); `kinds` narrows what is shown ('reading' is the read
+ * going on through the day).
+ */
+export function onThisDay(books, monthDay, { today = localDay(), span = null, keep = null, bulk = new Set(), kinds = null } = {}) {
+  const at = (year) => `${year}-${monthDay}`;
+  const byYear = new Map();
+  const add = (year, e) => {
+    if (kinds && !kinds.includes(e.kind)) return;
+    if (span && (year < span[0] || year > span[1])) return;
+    if (!byYear.has(year)) byYear.set(year, []);
+    byYear.get(year).push(e);
+  };
+  for (const book of books) {
+    for (const { read } of readsOf(book, keep)) {
+      const how = whenKnown(read, bulk);
+      const started = FULL.test(read.started || '') ? read.started : null;
+      // Its start, when it said it.
+      if (started && started.slice(5) === monthDay && started < today) add(Number(started.slice(0, 4)), { kind: 'started', book, read, rating: null });
+      // Its end, on a day known.
+      if ((how === 'day' || how === 'span') && read.state !== 'reading' && read.date.slice(5) === monthDay && read.date < today) {
+        add(Number(read.date.slice(0, 4)), { kind: read.state, book, read, rating: read.review?.rating ?? null });
+      }
+      // Going on through the day: both days known, and the day strictly between them. A read still
+      // going on isn't: it would stand on every day since it began.
+      if (how === 'span' && read.state !== 'reading') {
+        for (let y = Number(started.slice(0, 4)); y <= Number(read.date.slice(0, 4)); y += 1) {
+          const day = at(y);
+          if (day > started && day < read.date && day < today && day.slice(5) === monthDay) add(y, { kind: 'reading', book, read, rating: null, from: started, to: read.date });
+        }
+      }
+    }
+  }
+  return [...byYear].sort((a, b) => b[0] - a[0])
+    .map(([year, events]) => ({ year, events: events.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]) }));
+}
+
+/** The day `n` days from 'MM-DD', through the 366 days of a leap year ('02-29' included). */
+export function nextMonthDay(monthDay, n) {
+  const d = new Date(Date.UTC(2024, Number(monthDay.slice(0, 2)) - 1, Number(monthDay.slice(3)) + n));
+  return `${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}

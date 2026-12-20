@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.17.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.18.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -4423,7 +4423,7 @@ function statsOf(rows, faces, facets) {
    of reads as periods side by side, so reads that overlapped stand one above the other; a read that
    only says when it ended is a mark on that day, never a span made up for it. journal.js works it out. */
 const STATS_FORMS = ['charts', 'events', 'calendar', 'years'];
-const journal = { form: STATS_FORMS.includes(store.get('statsForm', 'charts')) ? store.get('statsForm', 'charts') : 'charts', kind: store.get('journalKind', 'all'), shown: 300, year: null };
+const journal = { form: STATS_FORMS.includes(store.get('statsForm', 'charts')) ? store.get('statsForm', 'charts') : 'charts', kind: store.get('journalKind', 'all'), shown: 300, year: null, day: null };
 const EVENT_TEXT = () => ({ started: t('Started'), finished: t('Finished it'), abandoned: t('Did not finish') });
 
 /**
@@ -4703,6 +4703,7 @@ const monthName = (key) => (key.length === 7
 function journalEvents(rows, within) {
   const all = J.eventsOf(rows, within).filter((e) => journal.kind === 'all' || e.kind === journal.kind);
   if (!all.length) return h('p', { class: 'no-results', text: t('Nothing in the journal for these books yet: it fills as you start and finish books.') });
+  const band = onThisDate(rows, within);
   const kinds = EVENT_TEXT();
   const groups = J.byMonth(all.slice(0, journal.shown)).map((g) => h('section', { class: 'journal-month' },
     h('h2', { class: 'day', text: monthName(g.key) }),
@@ -4712,9 +4713,67 @@ function journalEvents(rows, within) {
       h('button', { class: 'journal-book', type: 'button', onclick: () => openBook(e.book) },
         h('span', { class: 'journal-title', text: displayTitle(e.book) }),
         e.book.author && h('small', { text: authorsOf(e.book).join(', ') })))))));
-  return h('div', { class: 'journal-list' }, groups,
+  return h('div', { class: 'journal-list' }, band, groups,
     all.length > journal.shown && h('button', { class: 'btn btn-outline journal-more', type: 'button', text: t('Show {n} more', { n: Math.min(300, all.length - journal.shown) }),
       onclick: () => { journal.shown += 300; renderLibrary(); } }));
+}
+
+/* On this date (docs/plans/marginalia-and-on-this-date-plan.md): at the top of the journal, what
+   was finished, given up, started or going on on this day in other years, of the books shown, as
+   journal.js onThisDay finds it: only days the reads said, never a day the log was caught up on
+   (bulk days, of the whole shelf). The day moves with ‹ › and comes back to today on its own;
+   hidden on today when there is nothing. */
+let bulkCache = { of: null, size: -1, days: new Set() };
+function bulkOfShelf() {
+  if (bulkCache.of !== books || bulkCache.size !== books.length) bulkCache = { of: books, size: books.length, days: J.bulkDays(books.flatMap((b) => W.readsView(b).reads || [])) };
+  return bulkCache.days;
+}
+
+/** The first sentence of a review, as plain text, cut at about 160 characters. */
+function firstSentence(text) {
+  const plain = String(text || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_>#`]/g, '').replace(/\s+/g, ' ').trim();
+  const one = plain.match(/^.+?[.!?…](?=\s|$)/)?.[0] || plain;
+  return one.length > 160 ? `${one.slice(0, 159).replace(/\s+\S*$/, '')}…` : one;
+}
+
+function onThisDate(rows, within) {
+  const today = W.localDay();
+  const day = journal.day || today.slice(5);
+  const kinds = journal.kind === 'all' ? null : [journal.kind];
+  const years = J.onThisDay(rows, day, { today, span: within.span, keep: within.keep, bulk: bulkOfShelf(), kinds });
+  if (!years.length && !journal.day) return null;
+  const go = (to) => () => { journal.day = to === today.slice(5) ? null : to; renderLibrary(); };
+  const name = new Date(`2024-${day}T12:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' });
+  const kindsText = EVENT_TEXT();
+  const thisYear = Number(today.slice(0, 4));
+  const ago = (year) => (year === thisYear ? t('This year') : year === thisYear - 1 ? t('A year ago') : t('{n} years ago', { n: thisYear - year }));
+  const what = (e) => {
+    if (e.kind === 'reading') return t('Reading: {days}', { days: dayRange(e.from, e.to) });
+    return [kindsText[e.kind], e.rating != null && `★ ${e.rating}`].filter(Boolean).join(' · ');
+  };
+  return h('section', { class: 'on-this-date', 'aria-label': t('On this date') },
+    h('div', { class: 'otd-head' },
+      h('h2', { class: 'day', text: t('On this date') }),
+      // Today on the left, so the arrows stay where they are when it comes and goes.
+      h('div', { class: 'otd-day' },
+        journal.day && h('button', { class: 'link-btn', type: 'button', text: t('Today'), onclick: go(today.slice(5)) }),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Day before'), onclick: go(J.nextMonthDay(day, -1)) }, icon('back')),
+        h('span', { class: 'otd-name', text: name }),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Day after'), onclick: go(J.nextMonthDay(day, 1)) }, icon('forward')))),
+    years.length
+      ? years.map(({ year, events }) => h('div', { class: 'otd-year' },
+        h('h3', null, String(year), h('small', { text: ago(year) })),
+        h('ol', { class: 'cal-reads' }, events.map((e) => {
+          const said = e.kind === 'finished' ? firstSentence(e.read.review?.text) : '';
+          return h('li', null, h('button', { class: 'cal-read', type: 'button', onclick: () => openBook(e.book) },
+            coverEl(look(e.book, W.editionOf(e.book, e.read.ed))),
+            h('span', { class: 'cal-read-what' },
+              h('span', { class: 'journal-title', text: displayTitle(e.book) }),
+              e.book.author && h('small', { text: authorsOf(e.book).join(', ') }),
+              h('small', { class: 'cal-read-when', text: what(e) }),
+              said && h('span', { class: 'otd-said', text: said }))));
+        }))))
+      : h('p', { class: 'sheet-note', text: t('Nothing on this day in other years.') }));
 }
 
 function readingCalendar(rows, within = {}) {

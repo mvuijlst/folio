@@ -1720,6 +1720,17 @@ div.list-name { cursor: default; }
 .journal-title { font-family: var(--serif); font-weight: 600; }
 .journal-book small { display: block; color: var(--muted); font-size: .84rem; }
 .journal-more { margin: 18px auto 0; display: block; }
+/* On this date, at the top of the journal: other years of this day, each year a heading over its reads. */
+.on-this-date { margin: 0 0 30px; }
+.otd-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.otd-head h2 { margin: 0; }
+.otd-day { display: flex; align-items: center; gap: 4px; }
+.otd-name { width: 9em; text-align: center; font-variant-numeric: tabular-nums; }
+.otd-day .link-btn { margin-right: 6px; }
+.otd-year h3 { margin: 12px 0 0; font-family: var(--serif); font-size: 1.05rem; display: flex; align-items: baseline; gap: 10px; }
+.otd-year h3 small { color: var(--faint); font-family: var(--sans); font-size: .8rem; font-weight: 400; }
+.otd-said { display: block; margin-top: 3px; color: var(--muted); font-size: .88rem; font-style: italic; }
+.on-this-date > .sheet-note { margin: 10px 0 4px; }
 @media (max-width: 520px) {
   .journal-event { grid-template-columns: 2em 1fr; }
   .journal-book { grid-column: 2; }
