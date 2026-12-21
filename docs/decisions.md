@@ -210,6 +210,7 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-188](#f-188) | 2026-12-20 | In one go: series read straight through | in force |
 | [F-189](#f-189) | 2026-12-20 | Four "how you read" questions: no card earned | not built |
 | [F-190](#f-190) | 2026-12-21 | An audiobook's length: 20h 27m in English, stored as the booklog has it | in force |
+| [F-191](#f-191) | 2026-12-21 | A decision log, kept current with every decision | in force |
 
 ---
 
@@ -2150,3 +2151,12 @@ It is stored as "20u 27m", shown in the app's language, and can be typed as 20:2
 
 - **In his words:** "In English, the duration of an audiobook should be xxh yym -- entry should also work as hh:mm."
 - **Sources:** 7e83490
+
+<a id="f-191"></a>
+### F-191 · 2026-12-21 · A decision log, kept current with every decision
+**Status:** in force · **Version:** —
+
+This log was rebuilt from the commits, plans, reviews, the booklog's log and his own messages in the sessions, so his thinking over the project can be looked up, reversals included. From now on CLAUDE.md asks for each new decision to get its entry in the same commit as the change, and for the entry it changes to point to it.
+
+- **In his words:** "recreate a list of ADRs in chronological order. This should allow me to refer to past decisions (including reverted ones) to have a log of my thinking over the development time." "add a CLAUDE.md rule to keep the decision log current"
+- **Sources:** c3b7e97, cf74035

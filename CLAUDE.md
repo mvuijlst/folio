@@ -14,3 +14,20 @@ Before pushing, bump the version in `app.js` (`APP_VERSION`) and `index.html`
 With the version, add an entry to `docs/release-notes.md` and bring the docs along in the
 same commit: `docs/using.md` for what the app does, `docs/server.md`, `docs/booklog.md` and
 `docs/development.md` for their side of it, and the README's feature list for anything new.
+
+## Decision log
+
+`docs/decisions.md` records what was decided, when and why, including what was later
+reversed or dropped. Keep it current: when Michel makes a decision, add the next F-entry at
+the end in the same commit as the change. That covers a choice between options, a rule he
+states, something he turns down or drops, and a reversal; a plain bug fix is not a decision.
+A decision that changes nothing in the code (a plan dropped, a "no") gets a commit of its
+own, with no version.
+
+Follow the entries already there: the date, a title that states the decision, the status
+and version, a short paragraph on what and why, then what was rejected, his words quoted
+exactly, and the commits. Mark a choice that was yours rather than his as *Claude's call*.
+Add its row to the index. When it changes an earlier decision, set that entry's status (and
+its index row) to point to the new one. The booklog keeps its own log
+(`boeken/docs/decisions.md`); a booklog decision Folio makes or causes is noted here with its
+D-number.
