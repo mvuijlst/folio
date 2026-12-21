@@ -93,6 +93,19 @@ nginx serves the static app from `/home/django/folio-yusupov` and passes `/api/`
 sync server (see [Updating](#updating)); the deploy user `django` may restart only that unit
 (`/etc/sudoers.d/folio-deploy`).
 
+The server's own configuration is kept in `server/vps/` as it stands there, so it can be put back
+or read without signing in: the nginx site (`nginx-site-folio-yusupov`, in
+`/etc/nginx/sites-available/`), its two rate limits (`folio-public.conf` and `folio-admin.conf`, in
+`/etc/nginx/conf.d/`), the gunicorn unit (`folio-yusupov.service`) and the booklog's unit and
+timer (`folio-boeken.service`, `folio-boeken.timer`, in `/etc/systemd/system/`). The other timers
+are written by their `setup-*.sh`. A change made on the server is copied back into that folder in
+the same commit that describes it.
+
+The site file holds three things the app counts on: `/server/` answers 404, so the sync server's
+source is never served; the admin's sign-in page (`/admin/login/`) takes ten requests at once and
+then one a minute per address (the app's own sign-in limits itself); and text is compressed at
+gzip level 6.
+
 A public library (`/u/<name>`, see [the plan](plans/public-library-plan.md)) is the app's page as
 Django sends it, with a `<base>` and a request not to be indexed, so nginx passes `/u/` on as
 well. Its data comes from `/api/public/<name>`, open to anyone, which is limited per address.

@@ -1,0 +1,13 @@
+[Unit]
+Description=Folio: publish to the booklog (boeken.tsuk.org) and import from it
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=django
+Group=django
+WorkingDirectory=/home/django/folio-yusupov/server
+EnvironmentFile=/home/django/folio-yusupov/server/.env
+ExecStart=/home/django/folio-yusupov/server/venv/bin/python manage.py sync_boeken --user mvuijlst
+TimeoutStartSec=600

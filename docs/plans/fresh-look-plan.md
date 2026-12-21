@@ -4,7 +4,11 @@
 look at the project: "Are there opportunities for refactoring? Should I be concerned about the
 huge app.js and the very large css file? Do you have input about the UX/UI? Any ideas for
 features?" Michel answered the ten questions the same evening; his answers are at the end, and
-the three rules of stage 4 are in `CLAUDE.md`. Nothing is built yet.
+the three rules of stage 4 are in `CLAUDE.md`. The VPS visit of answer 7 was made the same evening,
+and production was looked at (answer 6): no book has two reads under one id, 18 reads carry the
+id `<book>-open` (17 planned, one being read) and are the ones stage 0 protects; the book with
+original language `myz` is right (a Mandaean text), so only the name of the language is missing.
+Nothing in the app is built yet.
 
 ## How this was made
 
@@ -147,7 +151,7 @@ Each is a few lines. They can go in two or three ordinary releases.
 | `putBack` can put a book in the wrong array when its Trash state differs from the copy | `app.js:435` | |
 | *All on To read* in the series window redraws the library once per volume | `wantVolumes`, `app.js:3820` | One `saveBooks` and one redraw. |
 | One dead function | `fromOpenLibrarySearch`, `app.js:2123` | |
-| Languages the browser has no Dutch name for show as codes: GRC, ANG, NON | `MAIN_NAMES`, `app.js:1998` | One book has `myz` (Classical Mandaic): look at it on production. |
+| Languages the browser has no Dutch name for show as codes: GRC, ANG, NON | `MAIN_NAMES`, `app.js:1998` | `myz` (Classical Mandaic) is right for its one book, and needs a name too. |
 | Counts are *3563* in the chrome and *3.563* in Statistics | `plural`, `app.js:115` | Check the selection bar and the sidebar in Dutch afterwards. |
 
 **In the stylesheet**, fixed where they stand, with no rule moved:
@@ -172,30 +176,31 @@ Each is a few lines. They can go in two or three ordinary releases.
 
 **On the server**
 
-- One point about signing in, a line of nginx configuration on the VPS. This repository is
-  public, so it was told to Michel in the session and is not described here until it is closed.
+- *Done 2026-12-21:* the admin's sign-in page had no limit on attempts and went round the one on
+  the app's own sign-in. nginx now gives it ten requests at once, then one a minute per address.
 - The two-minute booklog job, on a run with nothing to publish, parses every post's YAML twice
   in the pure-Python loader and walks every book through `has_old_books`, which guards a
   conversion that ran once on 2026-11-16. Three one-line changes.
-- The booklog timer and service, the nginx site and the gunicorn unit exist only on the VPS. The
-  other four timers each have a `setup-*.sh`. The nginx rule that keeps `/server/` from being
-  served is written down nowhere.
+- *Done 2026-12-21:* the booklog timer and service, the nginx site and the gunicorn unit existed
+  only on the VPS. They are in `server/vps/` now, and `docs/server.md` says what the site file
+  holds, the rule that keeps `/server/` from being served among it.
 - `requirements.txt` has lower bounds only and the deploy never upgrades, so CI tests one set of
   versions and production runs another. Pin what CI passes with.
 - A backslash in a public library's title makes its page answer 500 (`views.py:478`: the title
   is used as a `re.sub` replacement).
 - The public library never gets a 304: nginx makes the ETag weak and the view compares it
   exactly, so every visit downloads 1.43 MB. nginx also adds `no-store` there.
-- The deploy removes nothing: three tesseract language files taken out of the repository on
-  2026-11-16 (4.9 MB) and `CLAUDE.md` are still served. `.gitignore` lacks `Folio-*.md` and
+- The deploy removes nothing. *Done 2026-12-21:* three tesseract language files taken out of
+  the repository on 2026-11-16 (4.9 MB) and `CLAUDE.md` were still served; they are removed, and
+  the deploy leaves `CLAUDE.md` out. Still open: `.gitignore` lacks `Folio-*.md` and
   `.claude/worktrees/`.
 - Three quarters of the server test time is password hashing (504 s against 131 s with a fast
   hasher for tests, measured on this PC).
 - Five management commands are finished one-offs (`to_works`, `list_to_have`,
   `mark_cover_photos`, `drop_thumbs`, `fill_started`), with three test files that exist only for
   them. Each writes through `Book.data`, the path of stage 0.
-- nginx compresses at gzip level 1: 46 KB more per `app.js` download than level 6. One line, when
-  someone is on the VPS for the above.
+- *Done 2026-12-21:* nginx compressed at gzip level 1; at level 6 `app.js` is 208 KB on the wire
+  instead of 254 KB.
 
 **Speed**, all measured on 3,563 books:
 
