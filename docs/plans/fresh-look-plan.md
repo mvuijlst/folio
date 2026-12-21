@@ -3,7 +3,8 @@
 **Status, 2026-12-21:** written on Michel's "Write the plan first", after he asked for a fresh
 look at the project: "Are there opportunities for refactoring? Should I be concerned about the
 huge app.js and the very large css file? Do you have input about the UX/UI? Any ideas for
-features?" Nothing is built. Questions for Michel at the end.
+features?" Michel answered the ten questions the same evening; his answers are at the end, and
+the three rules of stage 4 are in `CLAUDE.md`. Nothing is built yet.
 
 ## How this was made
 
@@ -110,7 +111,7 @@ No app code changes in this stage.
 - The Dutch dictionary: every literal `t()` key has an entry, no key twice, no entry unused.
   Today 6 keys are there twice, two of them with different Dutch (`Type the ISBN`: *ISBN typen*
   and *Typ het ISBN*; `Looking…`: *Aan het zoeken…* and *Zoeken…*), and about 25 are used
-  nowhere. Which Dutch wins is Michel's call.
+  nowhere.
 
 **In the browser scripts** (`tests/e2e`):
 
@@ -418,24 +419,34 @@ and 3 can follow in any order; stage 3 is the one he will notice every day. Stag
 releases that can be spread between other work. Stages 5 and 6 are lists to choose from. As with
 earlier plans: one stage at a time, each on his word.
 
-## Questions for Michel
+## Michel's answers
 
-1. **The answer on size:** leave both files whole, and move rules out one at a time?
-2. **The rule for new work** (stage 4): into `CLAUDE.md`, in your words or these?
-3. **The dead CSS declarations:** delete all eight, or make the two visible ones work (tinted
-   active filter chips; a narrow Number field beside Series)?
-4. **Statistics:** should tapping another place leave it, or only a fresh start?
-5. **Dutch wording:** which word for each idea in the table? Which of the two Dutch texts for
-   *Type the ISBN* and for *Looking…*?
-6. **Production, read only:** may a session look for books that already have two reads with one
-   id (stage 0), and at the one book with original language `myz`?
-7. **The VPS:** the sign-in point, gzip level, removing the three old language files
-   and `CLAUDE.md` from the site, and copying the booklog unit and the nginx site into the
-   repository. On your go-ahead, in one visit?
-8. **Features:** which of the list, if any, beyond stage 3?
-9. **The light theme's faint text** (3.2 to 3.9 to 1): darken it, or leave it since you use
-   dark?
-10. **The desktop's width:** let covers, cards and statistics grow beyond 1,020 px?
+Given on 2026-12-21, to the ten questions this plan ended with.
+
+1. **The answer on size:** yes. Both files stay whole; rules move out one at a time (stage 4).
+2. **The rule for new work:** "add all three as written". They are in `CLAUDE.md`, under
+   *New work*.
+3. **The dead CSS declarations:** "delete all". The screen stays as it is.
+4. **Statistics:** "only fresh start". A fresh start opens the list, covers or cards; tapping
+   another place stays in Statistics.
+5. **Dutch wording.** He named five:
+   - booklog: ***boeklog***, a word of his own, in place of both *boekenlog* and *booklog*
+   - save: ***opslaan***
+   - edition: ***kopie***, so the three *uitgave* and the one *editie* go
+   - `Length` as an order: ***Lengte***, with a key of its own (*Duur* stays for an audiobook)
+   - `Reads` as a heading: ***Gelezen*** stays; *Lezingen* was turned down
+
+   Not yet answered: review (*bespreking* or *recensie*), series (*reeks* or *serie*), shelf,
+   rating, a book's page, *Laten zo*, *Niet gezegd*, *Niet misschien hetzelfde boek*, and the
+   two Dutch texts each for *Type the ISBN* and *Looking…*.
+6. **Production, read only:** yes.
+7. **The VPS:** yes, in one visit.
+8. **Features:** "all three" of those recommended beyond stage 3: Needs attention learns series
+   slips and translations held twice; "Already on your shelf" says what he has; the Goodreads
+   export sends his half stars.
+9. **The light theme's faint text:** "darken light text" (`#6a6495`).
+10. **The desktop's width:** yes. Covers, cards and statistics may grow beyond 1,020 px; the
+    list keeps its column. To be shown at 1,920 px before it goes to `main`.
 
 ## Where the detail is
 

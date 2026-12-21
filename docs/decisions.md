@@ -211,7 +211,9 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-189](#f-189) | 2026-12-20 | Four "how you read" questions: no card earned | not built |
 | [F-190](#f-190) | 2026-12-21 | An audiobook's length: 20h 27m in English, stored as the booklog has it | in force |
 | [F-191](#f-191) | 2026-12-21 | A decision log, kept current with every decision | in force |
-| [F-192](#f-192) | 2026-12-21 | A fresh look at 3.21.2: the plan first, nothing fixed yet | done; the plan awaits his answers |
+| [F-192](#f-192) | 2026-12-21 | A fresh look at 3.21.2: the plan first, nothing fixed yet | done; answered in [F-193](#f-193) |
+| [F-193](#f-193) | 2026-12-21 | The fresh look answered: both big files stay whole | in force; nothing built yet |
+| [F-194](#f-194) | 2026-12-21 | New work: rules in tested modules, compound selectors, development.md as it is now | in force |
 
 ---
 
@@ -2164,10 +2166,40 @@ This log was rebuilt from the commits, plans, reviews, the booklog's log and his
 
 <a id="f-192"></a>
 ### F-192 · 2026-12-21 · A fresh look at 3.21.2: the plan first, nothing fixed yet
-**Status:** done; the plan awaits his answers · **Version:** —
+**Status:** done; answered in [F-193](#f-193) · **Version:** —
 
-Michel asked for a fresh look at the whole project. Thirty-one readers went over 3.21.2 and every finding was checked by a second one. Offered the fix of the one data bug found (a reread can end up with two reads under one id, and lose the earlier review) or the plan, he took the plan (plans/fresh-look-plan.md). Nothing in it is decided: its answer on size (do not split `app.js` or `styles.css`; move rules into tested modules one at a time), its order of work and its lists of UX points and features are Claude's recommendations, with ten questions for him at the end.
+Michel asked for a fresh look at the whole project. Thirty-one readers went over 3.21.2 and every finding was checked by a second one. Offered the fix of the one data bug found (a reread can end up with two reads under one id, and lose the earlier review) or the plan, he took the plan (plans/fresh-look-plan.md). Nothing in it was decided at that point: its answer on size (do not split `app.js` or `styles.css`; move rules into tested modules one at a time), its order of work and its lists of UX points and features were Claude's recommendations, with ten questions for him at the end.
 
 - **Set aside for now:** fixing the reread bug first; it is stage 0 of the plan.
 - **In his words:** "Take a fresh look at this project. Are there opportunities for refactoring? Should I be concerned about the huge app.js and the very large css file? Do you have input about the UX/UI? Any ideas for features?" "Write the plan first"
 - **Sources:** plans/fresh-look-plan.md
+
+<a id="f-193"></a>
+### F-193 · 2026-12-21 · The fresh look answered: both big files stay whole
+**Status:** in force; nothing built yet · **Version:** —
+
+His answers to the ten questions of the plan (plans/fresh-look-plan.md):
+
+1. `app.js` and `styles.css` are not split. Rules move out into tested modules one at a time. Not splitting was Claude's recommendation, weighed from three assigned positions; he agreed.
+2. The three rules for new work go into CLAUDE.md ([F-194](#f-194)).
+3. The eight CSS declarations that never applied are deleted, so the screen stays as it is.
+4. Statistics is dropped only on a fresh start; tapping another place stays in Statistics.
+5. Dutch wording: *boeklog* (his own word, for both *boekenlog* and *booklog*), *opslaan*, *kopie*, *Lengte* for the order, and *Gelezen* stays as the heading over a book's reads. The other pairs are not answered yet.
+6. A session may look at production, read only, for books with two reads under one id and for the book with original language `myz`.
+7. The VPS visit is cleared, in one go.
+8. Three features beyond the search of stage 3: Needs attention learns series slips and translations held twice; "Already on your shelf" says what he has; the Goodreads export sends half stars, which he chose in [F-156](#f-156).
+9. The light theme's faint text is darkened.
+10. On a desktop, covers, cards and statistics may grow wider; the list keeps its column.
+
+- **Rejected:** making the two visible dead declarations work (tinted active filter chips, a narrow Number field); leaving Statistics when another place is tapped; *boekenlog* and *booklog*; *bewaren*; *Omvang*; *Lezingen*; leaving the light theme as it is.
+- **In his words:** "1. yes" "2. add all three as written" "3. delete all" "4. only fresh start" "5. booklog: boeklog; save: opslaan; edition: kopie; length: lengte; reads: gelezen" "6. yes" "7. yes" "8. all three" "9. darken light text" "10. yes"
+- **Sources:** plans/fresh-look-plan.md
+
+<a id="f-194"></a>
+### F-194 · 2026-12-21 · New work: rules in tested modules, compound selectors, development.md as it is now
+**Status:** in force · **Version:** —
+
+Three rules in CLAUDE.md, proposed by the fresh look to hold the growth of `app.js` without splitting it. A rule that decides what is stored, sent, published, exported or listed is written in a module with a node test and called from `app.js`, never inside a sheet's closure. A CSS modifier that must beat its component is written as a compound selector under that component's banner, not at the end of the file. `docs/development.md` says how things are now, never since when. The wording is Claude's; he took it as written.
+
+- **In his words:** "add all three as written"
+- **Sources:** plans/fresh-look-plan.md, stage 4

@@ -15,6 +15,16 @@ With the version, add an entry to `docs/release-notes.md` and bring the docs alo
 same commit: `docs/using.md` for what the app does, `docs/server.md`, `docs/booklog.md` and
 `docs/development.md` for their side of it, and the README's feature list for anything new.
 
+## New work
+
+A rule that decides what is stored, sent, published, exported or listed is written in a module
+with a node test and called from `app.js`, never inside a sheet's closure.
+
+A CSS modifier that must beat its component is written as a compound selector under that
+component's banner, not at the end of the file.
+
+`docs/development.md` says how things are now, never since when.
+
 ## Decision log
 
 `docs/decisions.md` records what was decided, when and why, including what was later
