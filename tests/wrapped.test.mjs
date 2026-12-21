@@ -26,6 +26,9 @@ test('readsOf: a read takes the facts of its own edition; audiobooks give minute
   assert.equal(r.published, null);
   assert.equal(r.year, 2025);
   assert.equal(W.minutesOf('3h 5m'), 185);
+  assert.equal(W.minutesOf('3:05'), 185);
+  assert.equal(W.minutesOf('20:27'), 1227);
+  assert.equal(W.minutesOf('3:75'), 0);
 });
 
 test('readsOf leaves out trashed books and reads without a full date', () => {

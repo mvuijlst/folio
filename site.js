@@ -210,7 +210,7 @@ export const WORDS = {
   read: 'Read', reading: 'Reading', 'to-read': 'To read', 'did-not-finish': 'Did not finish',
   readOn: 'Read {date}', gaveUp: 'Stopped {date}', since: 'Since {date}', added: 'Added {date}',
   reads: 'Read', note: 'Note', editions: 'Editions', mainEdition: 'The edition shown',
-  publisher: 'Publisher', published: 'Published', pageCount: 'Pages', length: 'Length', isbn: 'ISBN',
+  publisher: 'Publisher', published: 'Published', pageCount: 'Pages', length: 'Length', hour: 'h', isbn: 'ISBN',
   language: 'Language', format: 'Format', originalTitle: 'Original title', originalLanguage: 'Original language',
   pagesCount: '{n} pages', by: 'by', made: 'Made with Folio, {date}',
   paper: 'Paper', ebook: 'E-book', audiobook: 'Audiobook',
@@ -652,7 +652,7 @@ ${(b.editions || []).some((e) => e.publisher || e.year || e.pages || e.duration 
 ${(b.editions || []).map((e) => {
           const facts = [
             [w.format, w[e.format] || ''], [w.publisher, e.publisher], [w.published, e.year],
-            [e.format === 'audiobook' ? w.length : w.pageCount, e.format === 'audiobook' ? e.duration : e.pages],
+            [e.format === 'audiobook' ? w.length : w.pageCount, e.format === 'audiobook' ? String(e.duration || '').replace(/(\d)\s*u\b/, `$1${w.hour}`) : e.pages],
             [w.isbn, e.isbn], [w.language, e.language],
           ].filter(([, v]) => v !== '' && v != null);
           return `<div class="edition">${e.cover && (e.cover.file || e.cover.link) ? `<span class="cover">${picture(root, { title: e.title || b.title }, e.cover)}</span>` : ''}<dl>

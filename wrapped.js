@@ -28,8 +28,10 @@ const tally = (items) => { const m = new Map(); for (const x of items) m.set(x, 
 const top = (map) => [...map].sort((a, b) => b[1] - a[1])[0];
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
 
-/** "11u 36m", "11h 36m", "36 min" → minutes, or 0. */
+/** "11u 36m", "11h 36m", "11:36", "36 min" → minutes, or 0. */
 export function minutesOf(text) {
+  const clock = String(text || '').trim().match(/^(\d+):([0-5]\d)$/);
+  if (clock) return Number(clock[1]) * 60 + Number(clock[2]);
   const m = String(text || '').trim().toLowerCase().match(/^(?:(\d+)\s*(?:u|h|uur|uren))?\s*(?:(\d+)\s*(?:m|min))?$/);
   return m && (m[1] || m[2]) ? Number(m[1] || 0) * 60 + Number(m[2] || 0) : 0;
 }

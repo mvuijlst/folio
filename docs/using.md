@@ -73,7 +73,7 @@ Every book can be on any number of lists. The app starts with *Library*, *To rea
     rating and a review, all optional; a review you already wrote while reading is simply finished,
     dated today, with Undo; the book's sentence opens in the form, to make it your review or leave
     it) or **Did not finish**. Progress is the page reached (for
-    an audiobook: the time left) or a percentage. The two fields follow each other through the
+    an audiobook: the time left, as *3h 12m* or *3:12*) or a percentage. The two fields follow each other through the
     book's length, and the one you typed in is the one that read goes by from then on: it comes
     first, and its figure is kept exactly as typed. The booklog always gets pages or time left;
     a percentage for a book without a page count stays in Folio.
@@ -396,7 +396,9 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   sheet is tinted.
 - **Paper, e-book or audiobook.** Each edition says what format it is in: *Format* in a book's
   details, or on an edition's sheet. An audiobook is measured in time (a length such as
-  `11u 36m`, and its progress in time left); the others in pages. A book scanned or
+  *11h 36m*, and its progress in time left); the others in pages. A length is said in the
+  app's language (*11h 36m* in English, *11u 36m* in Dutch) and kept as the booklog has it
+  (`11u 36m`); it can be typed either way, or as *11:36*. A book scanned or
   photographed is a paper book. In the booklog a post says so under `format`; a post that
   doesn't is an audiobook if it has a length, and otherwise isn't said to be anything. A comic
   run in the booklog that gives its `issues` (*84 × 28 blz.*) is counted as the issues times the
@@ -601,7 +603,7 @@ With more than one edition:
 
 - **The book's page** shows the book (its title, writers, series, reading status, progress)
   with the cover and details of its **main edition**, and a section **Editions**: a row per
-  edition with its cover, a line about it (*Audiobook · 11u 36m · Audible · 2018 · stem: Roy
+  edition with its cover, a line about it (*Audiobook · 11h 36m · Audible · 2018 · stem: Roy
   Dotrice*; its own title and language first when it has another title), the lists it is on
   and when it was read. While the book is on *To read* or *Reading*, the edition being read
   says *reading this one*. Each read on the page shows its edition's cover and line.

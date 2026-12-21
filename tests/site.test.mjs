@@ -200,7 +200,8 @@ test('website: a book page has everything, linked', () => {
   assert.ok(page.indexOf('Read on 2026-08-10') < page.indexOf('Read on 2025-03-01'));
   assert.match(page, /Read on 2026-08-10 · <span class="stars" title="7\/10">★★★½☆<\/span> · Audiobook, Luisterrijk, 2019/);
   assert.match(page, /<div class="review"><p>Goed, <em>heel<\/em> goed\.<\/p><\/div>/);
-  assert.match(page, /<dt>Length<\/dt><dd>25u<\/dd>/);
+  assert.match(page, /<dt>Length<\/dt><dd>25h<\/dd>/);   // kept as the booklog's 25u, said in the site's language
+  assert.match(byPath(S.htmlSite(shelf(), { lists: LISTS, words: { hour: 'u' } })).get('book/de-historicus.html'), /<dt>Length<\/dt><dd>25u<\/dd>/);
   assert.match(page, /<dt>ISBN<\/dt><dd>9789021015996<\/dd>/);
   assert.match(page, /<link rel="stylesheet" href="\.\.\/style\.css">/);
   assert.match(page, /<a class="site" href="\.\.\/index\.html">Books<\/a>/);

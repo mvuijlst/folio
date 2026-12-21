@@ -70,7 +70,10 @@ export default {
   'Time left': 'Nog te gaan',
   'Which page are you on?': 'Op welke bladzijde ben je?',
   'That is past the last page ({n}).': 'Dat is voorbij de laatste bladzijde ({n}).',
-  'Give the time left like 3u 12m.': 'Geef de resterende tijd als 3u 12m.',
+  'Give the time left like 3h 12m or 3:12.': 'Geef de resterende tijd als 3u 12m of 3:12.',
+  'h': 'u',
+  '3h 12m': '3u 12m',
+  '11h 36m': '11u 36m',
   'Percentage read': 'Percentage gelezen',
   'Give a percentage from 0 to 100.': 'Geef een percentage van 0 tot 100.',
   'That is more than the whole book ({n}).': 'Dat is meer dan het hele boek ({n}).',
@@ -237,7 +240,7 @@ export default {
   'E-book': 'E-boek',
   'Format': 'Formaat',
   'Length': 'Duur',
-  'Give the length like 11u 36m.': 'Geef de duur als 11u 36m.',
+  'Give the length like 11h 36m or 11:36.': 'Geef de duur als 11u 36m of 11:36.',
 
   // Series
   'Series': 'Series',

@@ -10,6 +10,7 @@
 // 3. A save the device's storage refuses says so, not "Progress saved"; what is shown and what
 //    waits to sync are as stored, and a reload shows the same (2.2).
 // 4. Back from Type the ISBN leaves no empty scanner behind (2.4).
+// (5–9 below; 10: an audiobook's lengths in English, and the time left typed as h:mm.)
 //
 // Needs Chrome (CHROME=path, else the usual places). The app is served from this checkout by a
 // small static server; a throwaway browser profile is made in the temp folder and removed.
@@ -190,6 +191,10 @@ const BOOKS = [
   { id: 'ownday', v: 2, title: 'Own Day', author: 'Jo Tester', added: '2011-12-01T10:00:00.000Z', lists: {}, modified: at,
     editions: [{ id: 'e1', format: 'paper', publisher: 'Day Press', pages: 100, added: '2011-12-01T10:00:00.000Z' }],
     reads: [{ id: 'o', ed: 'e1', state: 'finished', date: '2011-12-10' }] },
+  // An audiobook under way, its lengths kept as the booklog has them (10).
+  { id: 'heard', v: 2, title: 'Heard Book', author: 'Lou Tester', added: '2026-12-01T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'audiobook', publisher: 'Ear Press', duration: '20u 27m', added: '2026-12-01T10:00:00.000Z' }],
+    reads: [{ id: 'h', ed: 'e1', state: 'reading', started: '2026-12-10', date: '', listed: { at }, progress: { durationLeft: '16u 35m' } }] },
 ];
 
 let failed = false;
@@ -381,6 +386,19 @@ try {
   await until('[A] one dot left', () => a.eval(`document.querySelectorAll('.cal-period.mark').length === 1`));
   check(await a.eval(`document.querySelector('.cal-period.mark').classList.contains('logged')`), '[A] narrowed to one, it should stay hollow');
   log('9. the calendar drew the reads of a day of five or more hollow, said why, and kept them hollow under a search');
+
+  // 10. An audiobook in English: its lengths said in hours (h), kept as the booklog has them (u);
+  // the time left can be typed as 10:05 too.
+  await a.load(`${ORIGIN}/#/?book=heard`);
+  await a.see('Audiobook · 20h 27m');
+  check((await a.eval(`document.querySelector('input[name="left"]').value`)) === '16h 35m', '[A] the time left should be said as 16h 35m');
+  await a.type('input[name="left"]', '10:05', { replace: true });
+  check((await a.eval(`document.querySelector('input[name="percent"]').value`)) === '51', '[A] 10:05 left of 20h 27m should follow as 51%');
+  await a.click('.progress-form button[type="submit"]', 'Save');
+  await until('[A] the time left stored', async () => (await a.stored('heard')).reads[0].progress?.durationLeft === '10u 5m');
+  check((await a.stored('heard')).editions[0].duration === '20u 27m', '[A] the length should stay kept as 20u 27m');
+  await until('[A] the time left shown as 10h 5m', () => a.eval(`document.querySelector('input[name="left"]')?.value === '10h 5m'`));
+  log('10. an audiobook said its length and time left in hours, took 10:05, and kept them as the booklog does');
 
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
   console.log('ok: the regressions of the reviews of 3.18.0 and 3.19.0 stay fixed, and Around this date and the hollow dots work');

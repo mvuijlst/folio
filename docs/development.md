@@ -54,7 +54,8 @@ marked the book as read, a write the storage refuses (an aborted transaction), B
 *Type the ISBN*, Around this date (the journal at a read, its calendar, Back to the book), and
 from the review of 3.19.0: an edition switched in one tab while the review is open in the other,
 a Delete for good the storage refuses, a journal on *Started* opened at the day a read ended,
-and the calendar's hollow dots (also under a search).
+and the calendar's hollow dots (also under a search); and an audiobook's lengths said in English
+(*20h 27m*) but kept as the booklog's `20u 27m`, with the time left typed as *10:05*.
 Each was a bug the unit suites couldn't see; add the next such one here. The
 deploy runs it after the journey.
 

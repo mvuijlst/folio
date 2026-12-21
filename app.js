@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.21.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.21.2'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -1972,7 +1972,7 @@ const issuesOf = (x) => (Number(x.issues) > 1 ? Number(x.issues) : 1);
 /** How long it is, said the way its format is measured: "Audiobook · 11u 36m", "E-book · 320 pp", "320 pp", "84 × 28 pp". */
 function extentOf(x) {
   const format = formatOf(x);
-  if (format === 'audiobook') return [t('Audiobook'), x.duration].filter(Boolean).join(' · ');
+  if (format === 'audiobook') return [t('Audiobook'), x.duration && spanText(x.duration)].filter(Boolean).join(' · ');
   const pages = x.pages && (issuesOf(x) > 1 ? t('{issues} × {n} pp', { issues: issuesOf(x), n: x.pages }) : t('{n} pp', { n: x.pages }));
   return [format === 'ebook' && t('E-book'), pages].filter(Boolean).join(' · ');
 }
@@ -6597,7 +6597,7 @@ function editionFields(src, { format: initialFormat } = {}) {
     publisher: input('publisher', { autocapitalize: 'words' }),
     date: input('date', { placeholder: t('e.g. 1998'), inputmode: 'numeric' }),
     pages: input('pages', { inputmode: 'numeric', pattern: '[0-9]*' }),
-    duration: input('duration', { placeholder: '11u 36m' }),
+    duration: input('duration', { value: src.duration ? spanText(src.duration) : '', placeholder: t('11h 36m') }),
     // ISBN / ASIN: one field, showing the ISBN, else the ASIN (Audible, Kindle). Stored apart.
     isbn: input('isbn', { value: src.isbn || src.asin || '', autocapitalize: 'characters', spellcheck: 'false' }),
     // The exception: a publication line in words, for what publisher, year and pages can't say
@@ -6637,9 +6637,9 @@ function editionFields(src, { format: initialFormat } = {}) {
         publication: v('publication'),
       };
       // An audiobook has a length and no pages; said to be paper or an e-book, pages and no length.
-      if (format.value === 'audiobook') Object.assign(data, { pages: null, duration: v('duration').toLowerCase().replace(/h/g, 'u') });
+      if (format.value === 'audiobook') Object.assign(data, { pages: null, duration: minutesOf(v('duration')) == null ? v('duration') : spanOf(minutesOf(v('duration'))) });
       else data.duration = format.value ? '' : v('duration');
-      if (format.value === 'audiobook' && data.duration && minutesOf(data.duration) == null) { f.duration.focus(); return t('Give the length like 11u 36m.'); }
+      if (format.value === 'audiobook' && data.duration && minutesOf(data.duration) == null) { f.duration.focus(); return t('Give the length like 11h 36m or 11:36.'); }
       return data;
     },
   };
@@ -8040,12 +8040,18 @@ function confirmDrop(book) {
    (`progressUnit: 'percent'`, with the figure itself in `percentRead`; nothing for the
    other), until the other one is typed in. */
 
-/** Minutes in the booklog's "3u 12m" ("3h 12m" is fine too); null if it isn't a length of time. */
+/** Minutes in the booklog's "3u 12m" ("3h 12m" and "3:12" are fine too); null if it isn't a length of time. */
 function minutesOf(text) {
-  const m = String(text || '').trim().toLowerCase().match(/^(?:(\d+)\s*(?:u|h|uur|uren))?\s*(?:(\d+)\s*(?:m|min))?$/);
+  const said = String(text || '').trim().toLowerCase();
+  const clock = said.match(/^(\d+):([0-5]\d)$/);
+  if (clock) return Number(clock[1]) * 60 + Number(clock[2]);
+  const m = said.match(/^(?:(\d+)\s*(?:u|h|uur|uren))?\s*(?:(\d+)\s*(?:m|min))?$/);
   return m && (m[1] || m[2]) ? Number(m[1] || 0) * 60 + Number(m[2] || 0) : null;
 }
-const spanOf = (minutes) => { const hours = Math.floor(minutes / 60), rest = minutes % 60; return hours && rest ? `${hours}u ${rest}m` : hours ? `${hours}u` : `${rest}m`; };
+/** Minutes as the booklog keeps them: "3u 12m" (`hour` says the hours another way: "3h 12m"). */
+const spanOf = (minutes, hour = 'u') => { const hours = Math.floor(minutes / 60), rest = minutes % 60; return hours && rest ? `${hours}${hour} ${rest}m` : hours ? `${hours}${hour}` : `${rest}m`; };
+/** A length kept as "3u 12m", said in the chosen language: "3h 12m" in English; what isn't a length as it is. */
+const spanText = (kept) => (minutesOf(kept) == null ? kept : spanOf(minutesOf(kept), t('h')));
 
 /** Pages read (audiobook: minutes listened) at `percent` of `total`. */
 const doneAt = (percent, total) => Math.round((total * percent) / 100);
@@ -8081,7 +8087,7 @@ function progressBox(book, again) {
     t('Reading: {edition}', { edition: editionLine(reading, book) || formatName(formatOf({ ...reading, boeken: book.boeken })) || t('this edition') }), ' ',
     h('button', { class: 'link-btn', type: 'button', text: t('Another one'), onclick: () => chooseEdition(book, reading, async (e) => { R.switchEdition(book, e.id); await saveBook(book); again(); }, again) }));
   const amount = audio
-    ? h('input', { name: 'left', value: got.durationLeft || '', placeholder: '3u 12m', autocomplete: 'off' })
+    ? h('input', { name: 'left', value: got.durationLeft ? spanText(got.durationLeft) : '', placeholder: t('3h 12m'), autocomplete: 'off' })
     : h('input', { name: 'page', type: 'number', min: 0, max: total, inputmode: 'numeric', value: got.pagesRead ?? '' });
   const share = h('input', { name: 'percent', type: 'number', min: 0, max: 100, inputmode: 'numeric', value: percent ?? '', 'aria-label': t('Percentage read') });
   const error = h('p', { class: 'field-error', hidden: true });
@@ -8105,7 +8111,7 @@ function progressBox(book, again) {
     if (!total) return;
     const p = shareOf();
     if (!(p >= 0 && p <= 100)) amount.value = '';
-    else amount.value = audio ? spanOf(total - doneAt(p, total)) : doneAt(p, total);
+    else amount.value = audio ? spanOf(total - doneAt(p, total), t('h')) : doneAt(p, total);
   });
 
   const fields = [
@@ -8125,8 +8131,8 @@ function progressBox(book, again) {
       } else {
         if (audio) {
           const left = minutesOf(amount.value);
-          if (left == null) return fail(amount, t('Give the time left like 3u 12m.'));
-          if (total && left > total) return fail(amount, t('That is more than the whole book ({n}).', { n: reading.duration }));
+          if (left == null) return fail(amount, t('Give the time left like 3h 12m or 3:12.'));
+          if (total && left > total) return fail(amount, t('That is more than the whole book ({n}).', { n: spanText(reading.duration) }));
           R.updateProgress(book, { left: spanOf(left) });
         } else {
           const page = pageOf();
@@ -8149,7 +8155,7 @@ function progressBox(book, again) {
 function progressLine(book) {
   const { audio, total, done, percent } = progressOf(book);
   const left = R.progressOf(book).durationLeft;
-  const amount = audio ? (left && t('{time} to go', { time: left }))
+  const amount = audio ? (left && t('{time} to go', { time: spanText(left) }))
     : done != null && (total ? t('Page {page} of {n}', { page: done, n: total }) : t('Page {page}', { page: done }));
   const said = [amount, percent != null && `${percent}%`].filter(Boolean).join(' · ');
   return said ? h('p', { class: 'sheet-note progress-line' }, icon('book-open'), said) : null;
@@ -9104,7 +9110,7 @@ async function makeSite(target, chosen, { picked, reviews, drafts = false, cover
         read: t('Read'), reading: t('Reading'), 'to-read': t('To read'), 'did-not-finish': t('Did not finish'),
         readOn: t('Read {date}'), gaveUp: t('Stopped {date}'), since: t('Since {date}'), added: t('Added {date}'),
         reads: t('Read'), note: t('Note'), editions: t('Edition details'),
-        publisher: t('Publisher'), published: t('Published'), pageCount: t('Pages'), length: t('Length'), isbn: 'ISBN',
+        publisher: t('Publisher'), published: t('Published'), pageCount: t('Pages'), length: t('Length'), hour: t('h'), isbn: 'ISBN',
         language: t('Language'), format: t('Format'), originalTitle: t('Original title'), originalLanguage: t('Original language'),
         pagesCount: t('{n} pages'), by: t('by'), made: t('Made with Folio, {date}'),
         paper: t('Paper'), ebook: t('E-book'), audiobook: t('Audiobook'),

@@ -12,6 +12,12 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.21.2 · 2026-12-21
+
+- **An audiobook's length in English is 20h 27m**, not the booklog's Dutch *20u 27m*: on its
+  page, its editions, the time left and the public website. It is still kept as the booklog has
+  it. The length and the time left can be typed as *20h 27m*, *20u 27m* or *20:27*.
+
 ## 3.21.1 · 2026-12-20
 
 - **In one go says where the runs fall**, not when a habit began (the reviewer's wording): "23 of
