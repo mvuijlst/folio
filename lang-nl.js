@@ -141,7 +141,6 @@ export default {
   'A title, an author, a series, in your own words. One book or several.': 'Een titel, een auteur, een serie, in je eigen woorden. Eén boek of meerdere.',
   'Put them on': 'Zet ze op',
   'Find': 'Zoeken',
-  'Looking…': 'Aan het zoeken…',
   'Describe the book first.': 'Beschrijf eerst het boek.',
   'No books recognised in that.': 'Daar zijn geen boeken in herkend.',
   'Also add to {host}': 'Ook toevoegen aan {host}',
@@ -205,13 +204,7 @@ export default {
   'Looking for the edges of the books: {n} to go.': 'De randen van de boeken zoeken: nog {n}.',
   'Ticked where the edges were found. Tap a cover to tick or untick it; the others stay as they are.': 'Aangevinkt waar de randen gevonden zijn. Tik op een cover om hem aan of uit te vinken; de andere blijven zoals ze zijn.',
   'A picture can also be pasted or dropped here.': 'Je kan hier ook een afbeelding plakken of naartoe slepen.',
-  'Delete this book?': 'Dit boek verwijderen?',
-  'Also delete it from {host}': 'Ook verwijderen van {host}',
-  'All {n} of its pages there go, one for each read. The booklog’s history keeps a copy.': 'Al zijn {n} pagina’s daar verdwijnen, één per lezing. De geschiedenis van het boekenlog bewaart een kopie.',
-  'Its page there goes. The booklog’s history keeps a copy.': 'Zijn pagina daar verdwijnt. De geschiedenis van het boekenlog bewaart een kopie.',
   'Delete': 'Verwijderen',
-  'Book removed, also from {host}': 'Boek verwijderd, ook van {host}',
-  'Review removed, also from {host}': 'Bespreking verwijderd, ook van {host}',
 
   // Changing a cover
   'Change the cover': 'Cover wijzigen',
@@ -229,8 +222,6 @@ export default {
   'Marked as read': 'Gemarkeerd als gelezen',
   'Drop': 'Schrappen',
   'Drop this book?': 'Dit boek schrappen?',
-  'It is removed from your shelf, and its page on {host} is deleted.': 'Het verdwijnt uit je boekenkast, en zijn pagina op {host} wordt verwijderd.',
-  'It is removed from your shelf.': 'Het verdwijnt uit je boekenkast.',
   'Book dropped': 'Boek geschrapt',
 
   // Editions
@@ -252,18 +243,12 @@ export default {
   'Number {n} is not on the shelf': 'Nummer {n} staat niet in de boekenkast',
   'Numbers {from}–{to} are not on the shelf': 'Nummers {from}–{to} staan niet in de boekenkast',
   '{n} in the series': '{n} in de reeks',
-  'How many books in the series?': 'Hoeveel boeken in de reeks?',
-  'The number of its last book': 'Het nummer van het laatste boek',
-  'The series then shows how many books you don’t have after your last one. Leave it empty when you don’t know.':
-    'De reeks toont dan hoeveel boeken je niet hebt na je laatste. Laat het leeg als je het niet weet.',
   'No series match that search.': 'Geen series gevonden.',
   'No books in a series yet. Give a book a series in its details.': 'Nog geen boeken in een serie. Geef een boek een serie bij zijn gegevens.',
   'Number': 'Nummer',
 
   // A book's page and its reviews
-  'Reviews': 'Besprekingen',
   'Add review': 'Bespreking toevoegen',
-  'No reviews yet.': 'Nog geen besprekingen.',
   'No reads logged.': 'Geen lezingen bijgehouden.',
   'Read, but not when: give the read its day first (Add review), then add it.': 'Gelezen, maar niet wanneer: geef de lezing eerst haar dag (Bespreking toevoegen), voeg het dan toe.',
   'Reads': 'Gelezen',
@@ -276,7 +261,6 @@ export default {
   'Throw away what you wrote?': 'Weggooien wat je schreef?',
   'Keep writing': 'Verder schrijven',
   'Throw away': 'Weggooien',
-  'Review removed': 'Bespreking verwijderd',
   'Review': 'Bespreking',
   'Read on': 'Gelezen op',
   'Reference work': 'Naslagwerk',
@@ -307,7 +291,6 @@ export default {
   // Book form
   'New book': 'Nieuw boek',
   'Edit book': 'Boek bewerken',
-  'Title': 'Titel',
   'Author': 'Auteur',
   'Authors and others': 'Auteurs en anderen',
   'role, if any': 'rol, als die er is',
@@ -326,7 +309,6 @@ export default {
   'Save': 'Opslaan',
   'A book needs at least a title.': 'Een boek heeft minstens een titel nodig.',
   'Say which language it is in.': 'Zeg in welke taal het is.',
-  'Book removed': 'Boek verwijderd',
   'Undo': 'Ongedaan maken',
 
   // Managing lists
@@ -388,7 +370,6 @@ export default {
   'Optional': 'Optioneel',
   'Lookups ask Open Library and Google Books. Google’s shared, keyless quota often runs dry; a free key of your own (Google Cloud console → Books API) makes it dependable. It is stored only on this device.':
     'Opzoekingen gaan naar Open Library en Google Books. Het gedeelde quotum van Google zonder sleutel is vaak op; met een eigen, gratis sleutel (Google Cloud console → Books API) werkt het betrouwbaar. De sleutel wordt alleen op dit toestel bewaard.',
-  'About · version {version}': 'Over · versie {version}',
   'Your shelf is stored on this device, and on the server too while you’re signed in. Back it up now and then to keep a copy of your own (Settings → As a file). Book data comes from Open Library and Google Books.':
     'Je boekenkast staat op dit toestel, en ook op de server zolang je aangemeld bent. Maak af en toe een back-up om zelf een kopie te hebben (Instellingen → Als bestand). De boekgegevens komen van Open Library en Google Books.',
   'This browser keeps your shelf even when space runs low.': 'Deze browser bewaart je boekenkast, ook als de ruimte opraakt.',
@@ -483,18 +464,15 @@ export default {
   'No match found for ISBN {isbn}': 'Niets gevonden voor ISBN {isbn}',
   'No match': 'Niets gevonden',
   'This ISBN isn’t in the catalogues': 'Dit ISBN staat niet in de catalogi',
-  '{isbn} · Try a photo of the front cover.': '{isbn} · Probeer een foto van de voorkant.',
   // Which catalogues knew a scanned ISBN, and which didn't answer (national catalogues: KB, BnF)
   '{some} and {last}': '{some} en {last}',
   'No answer from {names}': 'Geen antwoord van {names}',
   '{isbn} · Not in {names}. Try again, or photograph the front cover.': '{isbn} · Niet in {names}. Probeer opnieuw, of fotografeer de voorkant.',
   '{isbn} · Not in {names}. Try a photo of the front cover.': '{isbn} · Niet in {names}. Probeer een foto van de voorkant.',
-  'Photograph the cover': 'Cover fotograferen',
   'Saved the ISBN — details follow when you’re online': 'ISBN bewaard — de gegevens volgen zodra je online bent',
   'Saved for later': 'Bewaard voor later',
   'No connection right now. The details will be filled in when you’re back online.': 'Nu geen verbinding. De gegevens worden ingevuld zodra je weer online bent.',
   'Added to your shelf': 'Toegevoegd aan je boekenkast',
-  'Type the ISBN': 'Typ het ISBN',
   'Add X (check digit)': 'X toevoegen (controlecijfer)',
   'The 10 or 13 digits printed above the barcode or on the copyright page.': 'De 10 of 13 cijfers boven de streepjescode of op de copyrightpagina.',
   'That isn’t a valid ISBN — check the digits.': 'Dat is geen geldig ISBN — kijk de cijfers na.',
@@ -609,12 +587,8 @@ export default {
   'Edit this edition': 'Deze kopie bewerken',
   'Which edition?': 'Welke kopie?',
   'Edition added': 'Kopie toegevoegd',
-  'Edition removed': 'Kopie verwijderd',
-  'Edition removed, also from {host}': 'Kopie verwijderd, ook van {host}',
   'Delete edition': 'Kopie verwijderen',
   'Delete this edition?': 'Deze kopie verwijderen?',
-  'What was read of it goes too: {n}, and their pages on {host}. The booklog’s history keeps them.': 'Wat ervan gelezen werd, verdwijnt mee: {n}, met hun pagina’s op {host}. De geschiedenis van het boekenlog bewaart ze.',
-  'What was read of it goes too: {n}.': 'Wat ervan gelezen werd, verdwijnt mee: {n}.',
   'This book has more than one edition. Which one is this the cover of?': 'Dit boek heeft meer dan één kopie. Van welke is dit de cover?',
   'Another edition of “{title}” on your shelf': 'Nog een kopie van “{title}” in je boekenkast',
   'Not after all': 'Toch niet',
@@ -694,7 +668,6 @@ export default {
   'Lists, categories, tags and roles': 'Lijsten, categorieën, tags en rollen',
   'Roles': 'Rollen',
   '{n} to sort out': '{n} uit te zoeken',
-  'written differently on {n}': 'anders geschreven op {n}',
   'English': 'Engels',
   'Dutch': 'Nederlands',
   'Undone': 'Ongedaan gemaakt',
@@ -743,11 +716,8 @@ export default {
   'Add role': 'Rol toevoegen',
 
   // The language a book was first written in
-  'Written in': 'Geschreven in',
   'Original title': 'Oorspronkelijke titel',
   'Only if it differs': 'Alleen als die anders is',
-  'Another language': 'Een andere taal',
-  'Another language…': 'Een andere taal…',
   'Written in {language}': 'Geschreven in het {language}',
   '{language}, translated from {original}': '{language}, vertaald uit het {original}',
 
@@ -1035,7 +1005,6 @@ export default {
   'Choose on Wikidata': 'Kiezen op Wikidata',
   'Not asked on Wikidata: you said none of its items is this series.': 'Niet gevraagd op Wikidata: volgens jou is geen van de items daar deze reeks.',
   'Which item on Wikidata?': 'Welk item op Wikidata?',
-  '{n} numbered': '{n} genummerd',
   'now': 'nu',
   'Wikidata finds nothing by that name.': 'Wikidata vindt niets met die naam.',
   'Wikidata didn’t answer. Try again later.': 'Wikidata antwoordde niet. Probeer het later opnieuw.',
@@ -1178,7 +1147,6 @@ export default {
   'Published without trouble': 'Zonder problemen gepubliceerd',
   'Review begun': 'Recensie begonnen',
   'No review begun': 'Geen recensie begonnen',
-  'Without a cover': 'Zonder cover',
   'Go through them, or say no cover exists': 'Overloop ze, of zeg dat er geen cover bestaat',
   'Without a page count': 'Zonder aantal bladzijden',
   'Paper and e-book copies': 'Papieren kopieën en e-books',

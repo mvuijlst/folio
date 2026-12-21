@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.21.4 · 2026-12-22
+
+- **Under the bonnet: more is tested before a version goes out.** Among other things the whole
+  app is walked through in Dutch, on a phone, on a phone with enlarged text and on a desktop.
+- In Dutch *Type the ISBN* is **ISBN typen** everywhere (it was *Typ het ISBN*), and 25 sentences
+  the app no longer says are out of the dictionary.
+
 ## 3.21.3 · 2026-12-21
 
 - **Reading a book again can't cost you the review of the first time.** When one of the server's

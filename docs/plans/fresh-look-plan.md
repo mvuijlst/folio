@@ -8,7 +8,7 @@ the three rules of stage 4 are in `CLAUDE.md`. The VPS visit of answer 7 was mad
 and production was looked at (answer 6): no book has two reads under one id, 18 reads carry the
 id `<book>-open` (17 planned, one being read) and are the ones stage 0 protects; the book with
 original language `myz` is right (a Mandaean text), so only the name of the language is missing.
-Stage 0 is built (3.21.3); the rest is not.
+Stages 0 (3.21.3) and 1 (3.21.4) are built; the rest is not.
 
 The same evening an outside reviewer read the plan against 3.21.2 and endorsed it, with
 amendments. Each was checked against the code. The ones that sharpen a stage are folded into
@@ -145,7 +145,23 @@ To do, both sides in one release:
 
 ## Stage 1: nets, before anything moves
 
-No app code changes in this stage.
+**Built as 3.21.4, 2026-12-22.** No app code changed but the dictionary, which had to pass its own
+test: six doubled entries and 25 unused ones are out, and `Type the ISBN` has the Dutch decided for
+it (F-195). Each check was seen to fail on a copy of the app broken on purpose. Different from what
+is written below, or found:
+
+- The walk also looks for English left standing where there is Dutch for it, and what it knows to
+  be wrong is in its list `KNOWN`, which must shrink: an entry that no longer happens fails it.
+- **Found, for stage 2:** buttons that don't fit beside one another in Dutch. At 375 px with
+  ordinary text the bulk sheet is 92 px too wide: *Vervangen*, of *Toevoegen / Verwijderen /
+  Vervangen*, is off the screen. At 360 px with the text at 125% also: the Filter sheet's *Toon
+  1244 boeken*, *Niet uitgelezen* and *Schrappen* on a book's page, *Weggooien* when a form is
+  left, *Exporteren voor Goodreads…*, and the Statistics tabs known already.
+- **Confirmed, for stage 5:** a save refused says why below what is on screen (a book without a
+  title, also on the desktop; a review with nothing in it).
+- Not done: the test run on every branch, which was only *if* wanted.
+
+What follows is the stage as it was written.
 
 **In the node tests** (`tests/page.test.mjs`, and a new `tests/lang.test.mjs`):
 

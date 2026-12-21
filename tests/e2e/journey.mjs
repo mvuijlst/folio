@@ -118,7 +118,7 @@ async function device(name) {
   const { browserContextId } = await cdp('Target.createBrowserContext');
   const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', browserContextId });
   const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
-  const dev = { name, sessionId, workers: new Set(), offline: false };
+  const dev = { name, sessionId, workers: new Set(), offline: false, errors: [] };
   const send = (method, params) => cdp(method, params, sessionId);
   listeners.push(async (msg) => {
     if (msg.method === 'Fetch.requestPaused' && dev.fetchSessions?.has(msg.sessionId)) {
@@ -141,7 +141,7 @@ async function device(name) {
     if (msg.method === 'Runtime.consoleAPICalled' && msg.sessionId === sessionId && ['warning', 'error'].includes(msg.params.type)) {
       console.error(`  [${name}] console.${msg.params.type}:`, msg.params.args.map((x) => x.value ?? x.description).join(' '));
     }
-    if (msg.method === 'Runtime.exceptionThrown' && msg.sessionId === sessionId) console.error(`  [${name}] page error:`, msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
+    if (msg.method === 'Runtime.exceptionThrown' && msg.sessionId === sessionId) dev.errors.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
   });
   dev.fetchSessions = new Set();
   async function watch(s) {
@@ -392,6 +392,7 @@ try {
   await a.load();
   if ((await a.text()).includes(TITLE)) throw new Error('[A] reloaded, the deleted book came back');
   log('A: retried and reloaded, the book stays gone');
+  for (const dev of devices) if (dev.errors.length) throw new Error(`[${dev.name}] page errors: ${dev.errors.join(' | ')}`);
   console.log('ok: the journey works end to end');
 } catch (err) {
   failed = true;
@@ -400,6 +401,7 @@ try {
     const text = await Promise.race([dev.text().catch(() => '(no page)'), sleep(2000).then(() => '(no answer)')]);
     console.error(`--- what device ${dev.name} shows ---
 ${String(text).slice(0, 1500)}`);
+    if (dev.errors.length) console.error(`--- page errors on ${dev.name} ---\n${dev.errors.join('\n')}`);
   }
   console.error('--- server log (last lines) ---\n' + serverLog.split('\n').slice(-30).join('\n'));
 } finally {

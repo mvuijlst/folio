@@ -9,7 +9,7 @@
 | `sync.js` | syncing's order of things: what goes up in which batch, what counts as kept by the server (and what it refused), and when a cursor may move; the app does the talking, saving and drawing. Tested with a fake server and a fake device in `tests/sync.test.mjs` |
 | `merge.js` | a book changed on two devices, put together against the copy both started from (`merge3`); where both changed the same thing, says so. Tested in `tests/merge.test.mjs` |
 | `terms.js` | words kept in two languages (for now the roles of people on a book): the standard ones, yours on top, and how a role is stored, shown and tidied |
-| `tests/` | the app's tests (`node --test "tests/*.test.mjs"`, Node 22: books and editions, syncing, backup, national catalogues, the website export and its zip, corner finding, roles, that the page and the script are of one version, and that the service worker caches every module), `tests/fixtures/works/`: old records and what each must become, which the server is tested against too, `tests/fixtures/goodreads/`: a Goodreads book page (trimmed to the data the server reads from it, `server/shelf/test_intake.py`), and `tests/e2e/journey.mjs`: a reader's journey end to end in Chrome |
+| `tests/` | the app's tests (`node --test "tests/*.test.mjs"`, Node 22: books and editions, syncing, backup, national catalogues, the website export and its zip, corner finding, roles, that every script parses, imports what it calls and is cached by the service worker, that the page, the script and the release notes are of one version, and that the Dutch dictionary has everything the app says, once, and nothing more; `tests/source.mjs` reads the source for those), `tests/fixtures/works/`: old records and what each must become, which the server is tested against too, `tests/fixtures/goodreads/`: a Goodreads book page (trimmed to the data the server reads from it, `server/shelf/test_intake.py`), and `tests/e2e/`: three scripts in Chrome, `journey.mjs`, `regressions.mjs` and `walk.mjs` (see below) |
 | `backup.js` | the backup file: what it holds, and how a restore compares it with the device before anything is written |
 | `national.js` | the national catalogues (KB for 978-90/94, BnF for 978-2 and 979-10): the URLs, reading their answers, and how their facts merge with Open Library's and Google Books'; `server/shelf/national.py` does the same on the server |
 | `site.js` | the export as a website: a page per read as Markdown for Hugo or Eleventy, or a whole HTML website (a page per book, author, series, list, category and tag, and pages of covers), and the zip they go in; the app hands it the books and the covers |
@@ -45,10 +45,12 @@ offline (from the service worker; the server must not be asked), back online (th
 up and synced), and a second device signing in and finding the book. The catalogues are
 answered by the test, so it needs no internet; it takes about half a minute. It finds Chrome and
 the server's Python by itself, or by `CHROME` and `PYTHON`; `FOLIO_DB` points the server at its
-own database, so the shelf in `server/` is left alone. The deploy runs it after both suites.
+own database, so the shelf in `server/` is left alone. An error in the page fails it. The deploy
+runs it after both suites.
 
 `node tests/e2e/regressions.mjs` (review of 3.18.0, 5) is lighter: signed out, the app served by
-a small static server of its own, no Python. Two tabs of one browser context share the storage.
+a small static server of its own, no Python (`tests/e2e/chrome.mjs`, which drives Chrome for it and
+for the walk). Two tabs of one browser context share the storage.
 It covers the edition chosen in an edition's sheet, a review saved in one tab after the other
 marked the book as read, a write the storage refuses (an aborted transaction), Back from
 *Type the ISBN*, Around this date (the journal at a read, its calendar, Back to the book), and
@@ -56,8 +58,20 @@ from the review of 3.19.0: an edition switched in one tab while the review is op
 a Delete for good the storage refuses, a journal on *Started* opened at the day a read ended,
 and the calendar's hollow dots (also under a search); and an audiobook's lengths said in English
 (*20h 27m*) but kept as the booklog's `20u 27m`, with the time left typed as *10:05*.
-Each was a bug the unit suites couldn't see; add the next such one here. The
-deploy runs it after the journey.
+Each was a bug the unit suites couldn't see; add the next such one here. It takes about twenty
+seconds. The deploy runs it after the journey.
+
+`node tests/e2e/walk.mjs` opens every place in every layout and every sheet of the app, in Dutch, on
+a shelf of 1,244 books, in three settings side by side: 375 by 812, 360 by 800 with the text at
+125%, and 1,920 by 1,080. After each step: no page error, nothing wider than the window, the
+sheet's main button on screen, no English that has its Dutch. On the way: a filter chosen and one
+left out count what the books say, a tag on two books and its Undo, Export up to the file, a
+refused save that stores nothing and says so, and Back to the place, the search and the scroll it
+left. Settings is walked by its rows, so a new page there is looked at by itself; a new sheet
+elsewhere gets a line in the script. What is known to be wrong is in `KNOWN`, with the stage of the
+plan that mends it: it doesn't fail the walk, but an entry that no longer happens does. One setting
+alone: `walk.mjs phone` (`large`, `desktop`); `SHOTS=folder` keeps a picture of each step. It takes
+about a minute, and runs last in the deploy.
 
 Opening the app with `?guard=1` makes reading a field that moved into the editions
 off a book itself say so in the console, with where.
@@ -309,7 +323,7 @@ Run the tests, add the version to [release-notes.md](release-notes.md), and bump
 shown at the bottom of the settings sheet, so you can tell which build is running, and a page
 whose version is not the script's is reloaded once (an old page from the cache next to a new
 script, while a new version's service worker takes over). `tests/page.test.mjs` and the deploy
-both refuse the two apart. The deploy runs both test suites and the end-to-end journey first
+both refuse the two apart. The deploy runs both test suites and the three browser scripts first
 and copies nothing when one fails; it also refuses a script that doesn't parse (`node --check`
 on each `.js` at the top, as a module): it would stop the whole app. How a push reaches the
 server, and installed copies, is under [Updating](server.md#updating).
