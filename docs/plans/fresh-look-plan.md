@@ -12,8 +12,9 @@ Nothing in the app is built yet.
 
 The same evening an outside reviewer read the plan against 3.21.2 and endorsed it, with
 amendments. Each was checked against the code. The ones that sharpen a stage are folded into
-it, marked *(review)*. The ones that change what comes first, or are a choice of words or features, are
-questions for Michel, under *Questions from the review* at the end.
+it, marked *(review)*. The ones that change what comes first, or are a choice of words or features, were
+questions for Michel, under *Questions from the review* at the end; he answered them the same
+evening.
 
 ## How this was made
 
@@ -293,8 +294,8 @@ widen what a saved search of several words finds. To be said in the release note
   searched today already, and tags and categories widen it further: *Asimov* finds his books,
   books about him, an anthology, and a novel whose review names him. The order stays the one he
   chose (place, filters, order); a row found only through its review, a note or a tag says so in
-  its meta line, *in bespreking*, *in notitie*. Ordering by relevance instead would override
-  the Order button; that is question 4 at the end.
+  its meta line, *in bespreking*, *in notitie*. Ordering by relevance would have overridden
+  the Order button; he chose the mark (answer 4 of the review's questions).
 
 ## Stage 4: rules into tested modules
 
@@ -375,8 +376,8 @@ Confirmed and worth doing:
   never after the end; posts carry `started:` since 3.1.0, and an import must not undo it.
   *(review)* It can also be cleared: a start day Folio inferred (from the day the book went to
   Reading, from Goodreads, from `fill_started`) and got wrong must be removable, and stay
-  removed through an import, which today would put the list entry's day back. The reviewer would
-  do this early in the stage; question 2.
+  removed through an import, which today would put the list entry's day back. First of stage 5
+  (his answer 2 to the review's questions).
 - **Another edition filled in by hand** starts with the other edition's ISBN, publisher, year
   and pages and saves them as typed by him, which also locks them against every later lookup.
   This brings back the borrowed ISBNs that were cleaned up before.
@@ -438,7 +439,7 @@ Scored by the judge for value to one user against cost and against a quiet app.
 | 8 | A tag as a place | S, stage 3 |
 | 7 | Needs attention learns series slips (7 slots held by two books, 17 books without a number in a numbered series, 3 names split by an apostrophe or a dot) and translations held as two books (10 pairs that `twins` misses, found through the original title) | M |
 | 7 | "Already on your shelf" says what he has: where the copy stands and its format, "only on To read: no copy yet", Can go, Gone. 114 of his 118 To read books have no copy, and they are the wishlist. | S |
-| 6 | Export what the view shows. Since Can go became a mark, the pile cannot be exported alone. *(review)* The scope said in the sheet: the whole shelf, what is on screen now (place, filters, search, or the selection), or chosen lists, which Export already offers. The reviewer would rank it higher; question 2. | S |
+| 6 | Export what the view shows. Since Can go became a mark, the pile cannot be exported alone. *(review)* The scope said in the sheet: the whole shelf, what is on screen now (place, filters, search, or the selection), or chosen lists, which Export already offers. The reviewer would rank it higher; he kept it here. | S |
 | 6 | What the server's timers did, in About. A booklog timer left stopped is silent today. | M |
 | 6 | Goodreads export with his half stars: today a 7 goes out as 4, against his choice of 2026-12-17. Worth fixing even if the "only what changed" file is not built. | S |
 | 6 | Scan onto Can go or Gone; and a gone copy put back on a place stops being gone | S |
@@ -495,7 +496,8 @@ and 3 can follow in any order; stage 3 is the one he will notice every day. Stag
 releases that can be spread between other work. Stages 5 and 6 are lists to choose from. As with
 earlier plans: one stage at a time, each on his word.
 
-*(review)* The reviewer's order, which this plan would take if he agrees (question 1):
+*(review)* The order since his answer 1 to the review's questions, which replaces the paragraph
+above:
 
 1. Stage 0, with the look back through earlier versions.
 2. Stage 1, with the three Dutch settings.
@@ -523,9 +525,8 @@ Given on 2026-12-21, to the ten questions this plan ended with.
    - `Length` as an order: ***Lengte***, with a key of its own (*Duur* stays for an audiobook)
    - `Reads` as a heading: ***Gelezen*** stays; *Lezingen* was turned down
 
-   Not yet answered: review (*bespreking* or *recensie*), series (*reeks* or *serie*), shelf,
-   rating, a book's page, *Laten zo*, *Niet gezegd*, *Niet misschien hetzelfde boek*, and the
-   two Dutch texts each for *Type the ISBN* and *Looking…*.
+   The other pairs were answered later the same evening, with the reviewer's words (*Questions
+   from the review*, answer 3).
 6. **Production, read only:** yes.
 7. **The VPS:** yes, in one visit.
 8. **Features:** "all three" of those recommended beyond stage 3: Needs attention learns series
@@ -537,7 +538,8 @@ Given on 2026-12-21, to the ten questions this plan ended with.
 
 ## Questions from the review
 
-Each was checked against 3.21.2 before being put here. None is answered yet.
+Each was checked against 3.21.2 before being put here. His answers, given on 2026-12-21, follow
+the questions.
 
 1. **Order.** The reviewer's sequence under *Order*: stage 5's four points before his three
    features, and stage 4 done piece by piece before the change that needs it, not as six
@@ -569,6 +571,15 @@ Each was checked against 3.21.2 before being put here. None is answered yet.
 4. **A search that reaches reviews and tags: mark why, or order by relevance?** Recommended:
    mark why a row was found where the page cannot show it, and keep his Order. Relevance would
    replace the order he picked whenever something is typed.
+
+His answers:
+
+1. **Order:** the reviewer's. It is the order under *Order* now.
+2. **Moved up:** the start day only, first of stage 5. Exporting what the view shows stays in
+   stage 6 at its rank.
+3. **Dutch words:** all ten as the reviewer proposes. With answer 5 above, every pair in the
+   stage 5 table is decided; *kopie* stands.
+4. **Search:** a row found only through its review, a note or a tag says why; his Order stays.
 
 ## Where the detail is
 
