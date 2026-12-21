@@ -211,6 +211,7 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-189](#f-189) | 2026-12-20 | Four "how you read" questions: no card earned | not built |
 | [F-190](#f-190) | 2026-12-21 | An audiobook's length: 20h 27m in English, stored as the booklog has it | in force |
 | [F-191](#f-191) | 2026-12-21 | A decision log, kept current with every decision | in force |
+| [F-192](#f-192) | 2026-12-21 | A fresh look at 3.21.2: the plan first, nothing fixed yet | done; the plan awaits his answers |
 
 ---
 
@@ -2160,3 +2161,13 @@ This log was rebuilt from the commits, plans, reviews, the booklog's log and his
 
 - **In his words:** "recreate a list of ADRs in chronological order. This should allow me to refer to past decisions (including reverted ones) to have a log of my thinking over the development time." "add a CLAUDE.md rule to keep the decision log current"
 - **Sources:** c3b7e97, cf74035
+
+<a id="f-192"></a>
+### F-192 · 2026-12-21 · A fresh look at 3.21.2: the plan first, nothing fixed yet
+**Status:** done; the plan awaits his answers · **Version:** —
+
+Michel asked for a fresh look at the whole project. Thirty-one readers went over 3.21.2 and every finding was checked by a second one. Offered the fix of the one data bug found (a reread can end up with two reads under one id, and lose the earlier review) or the plan, he took the plan (plans/fresh-look-plan.md). Nothing in it is decided: its answer on size (do not split `app.js` or `styles.css`; move rules into tested modules one at a time), its order of work and its lists of UX points and features are Claude's recommendations, with ten questions for him at the end.
+
+- **Set aside for now:** fixing the reread bug first; it is stage 0 of the plan.
+- **In his words:** "Take a fresh look at this project. Are there opportunities for refactoring? Should I be concerned about the huge app.js and the very large css file? Do you have input about the UX/UI? Any ideas for features?" "Write the plan first"
+- **Sources:** plans/fresh-look-plan.md
