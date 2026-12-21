@@ -111,6 +111,8 @@ HTTPS. The sync server is a small Django app in [`server/`](server).
 - [Working on Folio](docs/development.md): layout of the repository, translations, the icon and
   its colours, releasing
 - [Release notes](docs/release-notes.md): what each version changed, from 1.0 on
+- [Decision log](docs/decisions.md): what was decided, when and why, including what was later
+  reversed or dropped
 - Design notes in `docs/plans/`, written before and during the work and kept as a record, not
   kept up to date:
   [books and their editions](docs/plans/work-edition-plan.md) and
