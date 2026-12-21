@@ -10,6 +10,11 @@ id `<book>-open` (17 planned, one being read) and are the ones stage 0 protects;
 original language `myz` is right (a Mandaean text), so only the name of the language is missing.
 Nothing in the app is built yet.
 
+The same evening an outside reviewer read the plan against 3.21.2 and endorsed it, with
+amendments. Each was checked against the code. The ones that sharpen a stage are folded into
+it, marked *(review)*. The ones that change what comes first, or are a choice of words or features, are
+questions for Michel, under *Questions from the review* at the end.
+
 ## How this was made
 
 Thirty-one readers went over 3.21.2 (commit 7e83490): six read `app.js` range by range, the
@@ -47,9 +52,11 @@ A split by feature is possible in plain ES modules and is still the wrong trade 
   release notes, `lang-nl.js` and the shared git index, not `app.js` as a file.
 - It would be about thirteen releases with nothing to see or use.
 
-Think again when one of these holds: a second developer; `app.js` past about 15,000 lines with
-features still born inside it; or a session breaking an unrelated page because of the shared
-scope. Stages 1 and 4 below are what a split would need first in any case.
+Think again when one of these holds: a second developer; a change to one feature that keeps
+needing several unrelated parts of `app.js` understood first; or a session breaking an unrelated
+page because of the shared scope. (A line count was given here first; the reviewer's sign is the
+better one, since length alone costs nothing.) Stages 1 and 4 below are what a split would need
+first in any case.
 
 **What is worth being concerned about** is narrower, and each part has a cheap remedy:
 
@@ -82,19 +89,40 @@ taken from `app.js`; the first two by three readers independently.)
 It needs a book finished in Folio since 3.16.1 and then started again or put back on To read,
 so it is rare today and becomes less rare with every reread.
 
+*(review)* The reviewer reproduced it independently with Folio's own functions and `intoPlace`:
+start, review, finish, start again; after the round trip both reads are `test-open`, are one
+object, and the review is gone. They also found a quieter case with no collision at all. An
+open read with no review is not kept as a read in the stored shape, only as its list entry, so
+the way back names it `<book>-open` again. A reread's open read `s2` comes back as `test-open`.
+Its id changes under a job that touched only a cover (read in `toReads`: the open read is
+rebuilt whenever no review carries it). Since 3.19.0 that id is part of an address:
+*Rond deze datum* puts `book|read|day` in the URL (`aroundRead`). So the fix must keep ids,
+not only make them unique. Three invariants:
+
+- every read of a book has an id no other read of it has;
+- a read keeps its id through any change that is not about it;
+- a change to a cover, a tag, a category or an edition leaves the reads exactly as they were.
+
 To do, both sides in one release:
 
 - `toReads` / `to_reads` take `<book>-open` (and `<book>-<status>`) only when no read has that
-  id, as `freeId` does.
+  id, as `freeId` does; and an open read's id survives the way back (kept on its list entry, as
+  `started` is), so it is not renamed.
 - Server jobs that change only editions write `stored['editions']` and leave the reads alone;
   `covers.adopt` first. Better still, `Book.save` and `BookQuerySet.update` lay a change onto the
   stored reads (`works.onto_reads`) instead of rebuilding them.
 - `applyRemote` and `intoPlace` hand each local read out once, so a duplicate id can never make
   two reads one object. `W.settle` gives a second read with a taken id a new one.
-- A server test that runs a job write over a reread and counts the ids; the JS invariant "no two
-  reads share an id" gets its twin in `test_works.py`.
+- A server test that runs a job write over a reread and checks all three invariants; the JS
+  invariants get their twins in `test_works.py`, and a node test runs the round trip for a
+  reread, a reread with no review yet, and a book on To read after a finished read.
 - Look on production for books that already have two reads with one id. Read only, on his
-  go-ahead.
+  go-ahead. *Done 2026-12-21:* none today.
+- *(review)* Look back as well, because a lost review leaves no duplicate behind once it has
+  been overwritten. The server keeps a book's last 20 versions and every one of the last 30
+  days (`BookVersion`), and the nightly copies on his PC go further. In each, find a finished
+  read whose review has words in one version and none, or another read's, in the next. Read
+  only. What it finds is shown to him before anything is put back.
 
 ## Stage 1: nets, before anything moves
 
@@ -127,6 +155,13 @@ No app code changes in this stage.
   Settings page). In it: choose one filter value and one left-out value and check the counts,
   apply a tag to two selected books and undo it, press Continue in Export for JSON and for
   Goodreads. After each step: no page error, and nothing wider than the window.
+- *(review)* The same walk in three settings: Dutch at 375 by 812 (a phone), Dutch at 360 by
+  800 with the text enlarged (the tightest), and Dutch at 1,920 by 1,080 (the desktop answer 10
+  widens). After each step, besides the two checks above: the sheet's main button is on screen;
+  a refused save shows its message on screen; Back returns to the place, the search and the
+  scroll it left. Two more checks wait for the stage 5 fix they test: focus enters a sheet and
+  comes back on close, and enlarged text hides no control. Written before that fix, they would
+  only fail.
 - `journey.mjs` fails on a page error; today it only prints it.
 - If session branches are to get the test run: `deploy.yml` on every branch with the deploy job
   on `main` only. The workflow's concurrency group must then move to the deploy job, or branch
@@ -163,7 +198,10 @@ Each is a few lines. They can go in two or three ordinary releases.
   worked: active filter chips tinted, and Series / Number as `1fr 96px` instead of half and half.
   Each was already dead in the commit that added it, so the screen as it is, is the look he has
   approved by use. Default: delete the dead declarations. To make one live, write it as a
-  compound selector (`.chip.active-filter`).
+  compound selector (`.chip.active-filter`). *(review)* Declarations, not rules: most of these
+  selectors also carry properties that do apply (`.active-filter` its layout), and those stay.
+  Screenshots before and after, in both themes at a phone and a desktop width, must not differ
+  by a pixel.
 - The logo's shadow lands on the calendar's legend dot (`.mark`, 177, on `cal-swatch mark`).
 - In the phone's *Meer* sheet the last row is styled as *Edit lists* whatever it is (331): a
   visitor's *Series*, or the last saved search. The place you are on is not marked there either.
@@ -172,6 +210,8 @@ Each is a few lines. They can go in two or three ordinary releases.
 - About 20 dead lines: `.edition-cover`, `.original-picker`, what is left of the old list strip.
 - In the light theme `--faint` is 3.2 to 3.9 to 1 on its three grounds, and it is the colour of
   every row's meta line. `#6a6495` would clear 4.5 on all three. His call; dark is untouched.
+  *(review, recalculated)* 5.43 on white, 4.98 on the page, 4.54 on `--surface-2`: the last is
+  close, so no opacity may be laid over faint text there.
 - The Statistics tabs overflow the page in Dutch at 320 px, and at 360 px from 115% text size.
 
 **On the server**
@@ -239,11 +279,31 @@ filter in `renderLibrary`, the empty line, the count):
 Saved searches store what was typed and run through the same test: words in any order can only
 widen what a saved search of several words finds. To be said in the release notes.
 
+*(review)* Three more, all of them in the same forty lines:
+
+- **The search cache must follow the terms.** `searchText` keeps its text per book while
+  `book.modified` is the same. Once tags and categories are searched in both languages, renaming
+  a tag or its Dutch name changes what should be found without changing a book.
+  `termsChanged()` clears the search cache too.
+- **Saved searches before and after.** A test runs every saved search on a copy of his shelf
+  with the old search and the new one, and lists every book that comes in or goes out, with
+  searches of several words, hyphens, apostrophes and quotes among them. What changes is shown
+  to him in the release, not only said.
+- **Why a book was found**, where the page cannot show it. Reviews and lending notes are
+  searched today already, and tags and categories widen it further: *Asimov* finds his books,
+  books about him, an anthology, and a novel whose review names him. The order stays the one he
+  chose (place, filters, order); a row found only through its review, a note or a tag says so in
+  its meta line, *in bespreking*, *in notitie*. Ordering by relevance instead would override
+  the Order button; that is question 4 at the end.
+
 ## Stage 4: rules into tested modules
 
 One extraction per release, never with a change in behaviour, the function keeping its name
-through an import or a one-line wrapper so that another session's patch still applies. In order
-of bug history:
+through an import or a one-line wrapper so that another session's patch still applies.
+*(review)* Not six releases in a row: each is done just before the first change that touches
+its code, so it has a purpose and a test to serve (the review form's save decision before the
+start-day field, the export policy before exporting what the view shows, `intoPlace` with
+stage 0). Ranked by bug history, for when nothing else decides:
 
 1. **ISBN and date parsing** into `isbn.js`: `isbn13Valid`, `toIsbn13`, `normDate`, `parseIsbn`,
    `findPrintedIsbn`, `readingPlan`. Every scan, typed ISBN and OCR read goes through them and no
@@ -292,12 +352,19 @@ What needs no change, in the readers' words: places, filters and order; scanning
 per book; one tap with Undo for every status change; never losing typed text; Statistics
 following the place, the filters and the search. Leave those.
 
+*(review)* A caution for this whole stage: that he has used a screen for months shows it is
+familiar, not that each detail of it was chosen. This plan argued that way once (the dead CSS
+"approved by use"). Where a detail was never decided, ask; [decisions.md](../decisions.md) says
+which ones were.
+
 Confirmed and worth doing:
 
 - **Statistics sticks.** After a look at the journal, a cold start opens *Alle boeken* in
   Statistics with no rows, and a tap on *Lezende* shows the statistics of eight books being
   read. Remember only list, covers or cards as the device's layout; Statistics is where you are
-  now. Whether tapping another place leaves Statistics is his call.
+  now. Whether tapping another place leaves Statistics is his call. *(review)* An address that
+  names the journal (a bookmarked *Rond deze datum*) still opens it on a fresh start: the rule
+  is about the remembered layout, not about where an address points.
 - **The Order button on the Series index** does nothing there and writes its choice to *Alle
   boeken* (`renderLibrary` returns before the button is hidden). Hide it, or give the index
   orders of its own.
@@ -306,6 +373,10 @@ Confirmed and worth doing:
 - **A read's start day cannot be set or corrected anywhere in the app**, while the calendar, the
   journal, On this date and In one go all read it. A second, optional date in the review form,
   never after the end; posts carry `started:` since 3.1.0, and an import must not undo it.
+  *(review)* It can also be cleared: a start day Folio inferred (from the day the book went to
+  Reading, from Goodreads, from `fill_started`) and got wrong must be removable, and stay
+  removed through an import, which today would put the list entry's day back. The reviewer would
+  do this early in the stage; question 2.
 - **Another edition filled in by hand** starts with the other edition's ISBN, publisher, year
   and pages and saves them as typed by him, which also locks them against every later lookup.
   This brings back the borrowed ISBNs that were cleaned up before.
@@ -367,7 +438,7 @@ Scored by the judge for value to one user against cost and against a quiet app.
 | 8 | A tag as a place | S, stage 3 |
 | 7 | Needs attention learns series slips (7 slots held by two books, 17 books without a number in a numbered series, 3 names split by an apostrophe or a dot) and translations held as two books (10 pairs that `twins` misses, found through the original title) | M |
 | 7 | "Already on your shelf" says what he has: where the copy stands and its format, "only on To read: no copy yet", Can go, Gone. 114 of his 118 To read books have no copy, and they are the wishlist. | S |
-| 6 | Export what the view shows. Since Can go became a mark, the pile cannot be exported alone. | S |
+| 6 | Export what the view shows. Since Can go became a mark, the pile cannot be exported alone. *(review)* The scope said in the sheet: the whole shelf, what is on screen now (place, filters, search, or the selection), or chosen lists, which Export already offers. The reviewer would rank it higher; question 2. | S |
 | 6 | What the server's timers did, in About. A booklog timer left stopped is silent today. | M |
 | 6 | Goodreads export with his half stars: today a 7 goes out as 4, against his choice of 2026-12-17. Worth fixing even if the "only what changed" file is not built. | S |
 | 6 | Scan onto Can go or Gone; and a gone copy put back on a place stops being gone | S |
@@ -424,6 +495,17 @@ and 3 can follow in any order; stage 3 is the one he will notice every day. Stag
 releases that can be spread between other work. Stages 5 and 6 are lists to choose from. As with
 earlier plans: one stage at a time, each on his word.
 
+*(review)* The reviewer's order, which this plan would take if he agrees (question 1):
+
+1. Stage 0, with the look back through earlier versions.
+2. Stage 1, with the three Dutch settings.
+3. Stage 2, lost data, lost typing and speed first.
+4. Stage 3, the search.
+5. From stage 5: the start day, error messages on screen, focus in sheets, another edition by
+   hand.
+6. His three features (answer 8).
+7. Stage 4 throughout, each extraction before the change that needs it.
+
 ## Michel's answers
 
 Given on 2026-12-21, to the ten questions this plan ended with.
@@ -452,6 +534,41 @@ Given on 2026-12-21, to the ten questions this plan ended with.
 9. **The light theme's faint text:** "darken light text" (`#6a6495`).
 10. **The desktop's width:** yes. Covers, cards and statistics may grow beyond 1,020 px; the
     list keeps its column. To be shown at 1,920 px before it goes to `main`.
+
+## Questions from the review
+
+Each was checked against 3.21.2 before being put here. None is answered yet.
+
+1. **Order.** The reviewer's sequence under *Order*: stage 5's four points before his three
+   features, and stage 4 done piece by piece before the change that needs it, not as six
+   releases. Recommended: yes.
+2. **Two features moved up.** Correcting and clearing a read's start day, early in stage 5; and
+   exporting what the view shows, with the scope said (whole shelf, what is on screen, chosen
+   lists). Recommended: yes to both. The start day feeds the calendar, the journal, *Rond deze
+   datum* and *In één ruk*, and has no way to be fixed.
+3. **The Dutch words not yet answered.** The reviewer's choices:
+
+   | Idea | Reviewer |
+   | --- | --- |
+   | review | *bespreking* |
+   | series | *reeks* |
+   | shelf | *boekenkast* |
+   | rating | *score* |
+   | a book's page | *bladzijde*; *pagina* only for a page of the app |
+   | `Leave it` | *Zo laten* |
+   | `Not possibly the same book` | *Geen dubbel* |
+   | `Not said` | *Onbekend*; or *Niet ingevuld* where Folio lacks what is known elsewhere, and *Onbekend* where it cannot be known |
+   | `Type the ISBN` | *ISBN typen* |
+   | `Looking…` | *Zoeken…* |
+
+   *bespreking*, *reeks*, *boekenkast* and *score* are the majority in `lang-nl.js` today;
+   *bladzijde*, *ISBN typen* and *Zoeken…* are one of the two forms there now; *Zo laten*,
+   *Geen dubbel* and *Onbekend* are new. The reviewer would rather have had *exemplaar* than *kopie* for an edition
+   ("*Kopie* suggests a reproduction"), and respects his choice; answer 5 stands unless he
+   reopens it.
+4. **A search that reaches reviews and tags: mark why, or order by relevance?** Recommended:
+   mark why a row was found where the page cannot show it, and keep his Order. Relevance would
+   replace the order he picked whenever something is typed.
 
 ## Where the detail is
 
