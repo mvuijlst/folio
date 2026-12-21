@@ -1,4 +1,4 @@
-// The four invariants of the outside review of 3.14.0 (section 4), as properties: random sequences of
+// The invariants of a book's reads (the first four: outside review of 3.14.0, section 4), as properties: random sequences of
 // what the app does to a book (reading.js, as app.js calls it), from every book of
 // tests/readops-cases.mjs, each invariant checked after every step. A failure says the seed and the
 // shortest sequence that still breaks it (the steps are shrunk one by one).
@@ -8,13 +8,15 @@
 //   3. A review begun becomes one that can be published only by an intended completion of it, on
 //      one device or across two (merge.js).
 //   4. What is done to the read going on never changes an earlier read.
+//   5. Every read keeps its id through the shape a book was kept in before, there and back (a server
+//      job's change to something else took that way, and a reread lost its earlier review by it).
 //
 // Seeded, so a run is the same every time; FOLIO_PROPERTY_RUNS=20000 node --test tests/invariants.test.mjs
 // looks further.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../reading.js';
-import { toReads } from '../works.js';
+import { toReads, fromReads, settle } from '../works.js';
 import { merge3 } from '../merge.js';
 import { readFileSync } from 'node:fs';
 import { BOOKS, GROUP, NOT_KEPT } from './readops-cases.mjs';
@@ -123,7 +125,7 @@ const recorded = (r) => !!(r.date || (r.review && !r.review.draft) || POST.some(
 const byId = (b) => new Map((b.reads || []).filter((r) => !r.sentence).map((r) => [r.id, r]));
 
 /**
- * The four invariants between `before` and `after` a step that said `did`. → every one broken, each
+ * The invariants between `before` and `after` a step that said `did`. → every one broken, each
  * as a sentence.
  */
 function broken(before, after, step, did) {
@@ -191,6 +193,11 @@ function broken(before, after, step, did) {
     if (!now.has(id)) out.push(`4: earlier read ${id} is gone after '${step}'`);
     else if (JSON.stringify(core(r)) !== JSON.stringify(core(now.get(id)))) out.push(`4: earlier read ${id} changed after '${step}': ${JSON.stringify(core(r))} → ${JSON.stringify(core(now.get(id)))}`);
   }
+
+  // 5. The way back and forth names no read anew, and leaves out none (as the book is stored: settled).
+  const there = (b) => (b.reads || []).map((r) => `${r.id} ${r.state} ${r.date}`).sort().join(', ');
+  const kept = settle(structuredClone(after)), back = toReads(fromReads(kept));
+  if (there(back) !== there(kept)) out.push(`5: reads after '${step}' [${there(kept)}] came back as [${there(back)}]`);
   return out;
 }
 
@@ -256,6 +263,7 @@ property('invariant 1: a read recorded survives every change of the reading list
 property('invariant 2: a read keeps its identity and its edition from start to end', 1402, '2');
 property('invariant 3: a review begun is completed only by finishing, giving up or writing it as a review', 1403, '3');
 property('invariant 4: what is done to the read going on leaves the earlier reads as they were', 1404, '4');
+property('invariant 5: every read keeps its id through the shape kept before', 1406, '5');
 
 for (const [name, seed] of Object.entries(KNOWN).map(([k], i) => [k, 1410 + i])) {
   test(`known: ${name}`, { todo: 'found by the invariants: to decide' }, () => {

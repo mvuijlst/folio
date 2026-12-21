@@ -4,13 +4,14 @@ import copy
 import json
 from io import StringIO
 from pathlib import Path
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
-from shelf import works
+from shelf import covers, works
 from shelf.models import Book
 
 FIXTURES = Path(__file__).resolve().parents[2] / 'tests' / 'fixtures' / 'reads'
@@ -122,6 +123,84 @@ class StoredAsReadsTests(TestCase):
         self.assertEqual([v['book'] for v in res['versions']], [self.kept])
         res = self.client.post('/api/history', json.dumps({'id': 'b', 'at': self.t.isoformat()}), content_type='application/json').json()
         self.assertEqual(res['book'], self.kept)
+
+
+class ReadsKeepTheirIdsTests(TestCase):
+    """Stage 0 of docs/plans/fresh-look-plan.md: every read has an id of its own and keeps it, and what
+    a job does to a cover, a tag, a category or an edition leaves the reads exactly as they were. Until
+    3.21.2 a reread came out of any such job with the first read's id, and the devices then wrote it
+    over the first read's review."""
+
+    LISTED = {'at': '2026-12-18T19:00:00.000Z'}
+    FIRST = {'id': 'b-open', 'ed': 'e1', 'state': 'finished', 'started': '2026-11-01', 'date': '2026-11-20', 'review': {'text': 'The first time.', 'rating': 8}}
+    HISTORIES = {
+        'a reread, nothing written yet': [FIRST, {'id': 's2', 'ed': 'e1', 'state': 'reading', 'date': '', 'started': '2026-12-18', 'listed': LISTED, 'progress': {'pagesRead': 40}}],
+        'a reread with its review begun': [FIRST, {'id': 's2', 'ed': 'e1', 'state': 'reading', 'date': '', 'started': '2026-12-18', 'listed': LISTED, 'review': {'text': 'Again', 'rating': None, 'draft': True}}],
+        'back on To read': [FIRST, {'id': 's2', 'ed': 'e2', 'state': 'planned', 'date': '', 'listed': LISTED}],
+        'read for the first time': [{'id': 's2', 'ed': 'e1', 'state': 'reading', 'date': '', 'started': '2026-12-18', 'listed': LISTED}],
+        'read twice, no day known': [{'id': 'b-read', 'ed': 'e1', 'state': 'finished', 'date': ''}, {'id': 'b-open', 'ed': 'e2', 'state': 'finished', 'date': '', 'started': '2026-12-01', 'listed': {**LISTED, 'started': '2026-12-01'}}],
+    }
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('reader')
+
+    def make(self, reads):
+        t = timezone.now()
+        Book.objects.all().delete()
+        Book.objects.create(user=self.user, uid='b', title='X', modified=t, changed=t, data={
+            'id': 'b', 'v': 2, 'title': 'X', **({'main': reads[-1]['ed']} if reads[-1]['state'] in ('reading', 'planned') else {}), 'lists': {}, 'synopsis': 'What it is about.', 'synopsisRef': {'id': 'b-sentence', 'ed': 'e1', 'at': 0}, 'reads': copy.deepcopy(reads),
+            'editions': [{'id': 'e1', 'format': 'paper', 'cover': 'https://covers.openlibrary.org/b/id/1-L.jpg'}, {'id': 'e2', 'format': 'ebook'}]})
+        return Book.objects.get(uid='b')
+
+    def stored(self):
+        return Book.objects.values_list('stored', flat=True).get(uid='b')
+
+    def test_a_job_that_changes_something_else_leaves_the_reads_as_they_were(self):
+        def in_place(row):   # fill_pages, fill_languages, fill_from_national
+            row.data['editions'][0]['pages'] = 300
+            row.save(update_fields=['data', 'changed'])
+
+        def tagged(row):     # add_tags, set_categories, apply_fixes, fill_original
+            self.assertTrue(row.store_unedited(data={**copy.deepcopy(row.data), 'tags': ['new'], 'categories': ['fiction']}))
+
+        def settled(row):
+            row.data = works.settle(copy.deepcopy(row.data))
+            row.data['tags'] = ['new']
+            row.save()
+
+        def covered(row):
+            with mock.patch('shelf.covers.keep', return_value=('covers/x.webp', 0.66, None)):
+                self.assertEqual(len(covers.adopt(self.user)), 1)
+        for name, reads in self.HISTORIES.items():
+            for job in (in_place, tagged, settled, covered):
+                with self.subTest(name, job=job.__name__):
+                    row = self.make(reads)
+                    before = copy.deepcopy(self.stored())
+                    job(row)
+                    after = self.stored()
+                    self.assertNotEqual(after, before)
+                    self.assertEqual(after['reads'], reads)
+                    self.assertEqual(after['synopsis'], before['synopsis'])
+                    self.assertEqual([k for k in after if k in before], [k for k in before if k in after])   # no new text for the same
+                    self.assertEqual(works.from_reads(after), Book.objects.get(uid='b').data)
+
+    def test_a_job_that_changes_the_reading_renames_no_read(self):
+        for name, reads in self.HISTORIES.items():
+            with self.subTest(name):
+                row = self.make(reads)
+                data = copy.deepcopy(row.data)
+                data.setdefault('reviews', []).append({'id': 'old', 'ed': 'e1', 'date': '2001-01-01', 'rating': 6, 'text': ''})
+                self.assertTrue(row.store_unedited(data=data))
+                stored = self.stored()['reads']
+                self.assertEqual(len(stored), len(reads) + 1)
+                found = {r['id']: (r['ed'], r['state'], r['date'], r.get('review'), r.get('listed')) for r in stored}
+                for r in reads:
+                    self.assertEqual(found[r['id']], (r['ed'], r['state'], r['date'], r.get('review'), r.get('listed')))
+
+    def test_a_second_read_with_a_taken_id_gets_its_own(self):
+        book = works.settle({'id': 'b', 'v': 2, 'lists': {}, 'editions': [{'id': 'e1'}], 'reads': copy.deepcopy(
+            [self.FIRST, {'id': 'b-open', 'ed': 'e1', 'state': 'reading', 'date': '', 'listed': self.LISTED}, {'id': 'b-open-2', 'ed': 'e1', 'state': 'finished', 'date': '2025-01-01'}])})
+        self.assertEqual([r['id'] for r in book['reads']], ['b-open', 'b-open-3', 'b-open-2'])
 
 
 class FillStartedTests(TestCase):

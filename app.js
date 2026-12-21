@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.21.2'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.21.3'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -256,7 +256,7 @@ DB.put = (book) => {
     merged = true;
     return both;
   }).then((written) => {
-    if (merged) intoPlace(book, written);
+    if (merged) W.intoPlace(book, written);
     seen.set(book.id, JSON.stringify(written));
     shelfChannel?.postMessage({ id: book.id, modified: written.modified, dirty: sync.dirty[book.id] || null });
     return written;
@@ -266,23 +266,6 @@ DB.del = (id) => rawBooks.del(id).then(() => {
   seen.delete(id);
   shelfChannel?.postMessage({ id, deleted: true, dirty: sync.dirty[id] || null });
 });
-/** `book` (in memory, perhaps held by an open form) becomes `row`, keeping its own objects for the editions and reads that stay. */
-function intoPlace(book, row) {
-  const copy = structuredClone(row);
-  for (const key of ['editions', 'reads']) {
-    const mine = new Map((book[key] || []).filter((x) => x && x.id).map((x) => [x.id, x]));
-    if (Array.isArray(copy[key])) {
-      copy[key] = copy[key].map((x) => {
-        const kept = x && mine.get(x.id);
-        if (!kept) return x;
-        for (const k of Object.keys(kept)) delete kept[k];
-        return Object.assign(kept, x);
-      });
-    }
-  }
-  for (const k of Object.keys(book)) delete book[k];
-  Object.assign(book, copy);
-}
 /** Another tab wrote book `id` (or deleted it): this tab takes it as it is kept now. */
 async function otherTabWrote({ id, deleted, dirty }) {
   if (!id) return;
@@ -301,7 +284,7 @@ async function otherTabWrote({ id, deleted, dirty }) {
   } else {
     if (local && time(local.modified) >= time(row.modified)) return;
     const book = local || guarded(ours(row));
-    if (local) intoPlace(local, ours(row));
+    if (local) W.intoPlace(local, ours(row));
     seen.set(id, JSON.stringify(row));
     books = books.filter((b) => b !== book);
     trash = trash.filter((b) => b !== book);
@@ -413,7 +396,7 @@ async function asStored(book) {
   books = books.filter((b) => b !== book);
   trash = trash.filter((b) => b !== book);
   if (!stored) return;
-  intoPlace(book, stored);
+  W.intoPlace(book, stored);
   if (book.trashed) trash = [book, ...trash].sort(byTrashed); else { books.push(book); sortBooks(); }
 }
 
@@ -1282,22 +1265,7 @@ async function applyRemote(changes, overruled = new Set()) {
     } else {
       // A server that has not converted the shelf yet sends books in the old shape: made new here.
       const book = ours(W.upgrade({ ...c.book, id: c.id, modified: c.modified }, statusIds()));
-      if (local) {
-        // Keep the same objects: an open form may hold the book, one of its editions or a read.
-        for (const key of ['editions', 'reads']) {
-          const mine = new Map((local[key] || []).filter((x) => x && x.id).map((x) => [x.id, x]));
-          if (Array.isArray(book[key])) {
-            book[key] = book[key].map((x) => {
-              const kept = x && mine.get(x.id);
-              if (!kept) return x;
-              for (const k of Object.keys(kept)) delete kept[k];
-              return Object.assign(kept, x);
-            });
-          }
-        }
-        for (const k of Object.keys(local)) delete local[k];
-        Object.assign(local, book);
-      }
+      if (local) W.intoPlace(local, book);   // the same objects: an open form may hold the book, one of its editions or a read
       // In the Trash or on the shelf, as the other device left it.
       const kept = local || book;
       books = books.filter((b) => b !== kept);

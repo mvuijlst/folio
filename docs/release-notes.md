@@ -12,6 +12,17 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.21.3 · 2026-12-21
+
+- **Reading a book again can't cost you the review of the first time.** When one of the server's
+  own jobs (a cover brought in, tags, page counts) saved a book you had finished and started
+  again in Folio, both reads could end up with one id, and the devices then wrote the second over
+  the first, review and all. Every read now has an id of its own and keeps it, and a job that
+  changes something else leaves your reads exactly as they were. No book on the shelf had been
+  hit: every earlier version the server keeps was checked, and no review was lost.
+- **Read twice, neither day known**, stays two reads on the server too; a reread with a rating but
+  no day no longer gets an empty read beside it.
+
 ## 3.21.2 · 2026-12-21
 
 - **An audiobook's length in English is 20h 27m**, not the booklog's Dutch *20u 27m*: on its

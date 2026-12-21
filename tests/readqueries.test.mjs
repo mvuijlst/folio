@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import * as R from '../reading.js';
 import { toReads, fromReads } from '../works.js';
 import * as W from '../works.js';
-import { BOOKS, STEPS } from './readops-cases.mjs';
+import { BOOKS, STEPS, oneName } from './readops-cases.mjs';
 import * as K from './kept-reading.mjs';
 
 process.env.TZ = 'Europe/Brussels';
@@ -45,7 +45,7 @@ const unsaid = (seq) => seq.indexOf('Mark as read, nothing said') > -1 && seq.in
 // A read only its list spoke of has no id in the shape kept before: it is named after that list there
 // (`<book>-read`), while on reads it keeps the one it had (`<book>-open`, 3.15.2). One name for both.
 // Nor does it hold the edition of such a read.
-const named = (x, id) => JSON.parse(JSON.stringify(x).replaceAll(new RegExp(`"${id}-(open|read|abandoned)"`, 'g'), `"${id}-list"`),
+const named = (x, id) => JSON.parse(JSON.stringify(oneName(x, id)),
   (k, v) => (v && typeof v === 'object' && v.id === `${id}-list` && !v.text && v.rating == null ? (({ ed, ...rest }) => rest)(v) : v));
 for (const [name, book] of BOOKS) {
   test(`readqueries: ${name}, the steps on reads give the same book`, () => {
@@ -84,7 +84,7 @@ for (const [name, book] of BOOKS) {
         assert.equal(R.readingList(reads), id);
         assert.deepEqual(R.ownLists(reads)[id], ENTRY);
         const shown = (b) => { const a = ask(b); for (const k of ['byId', 'sorted']) a[k].sort((x, y) => (x.id < y.id ? -1 : 1)); delete a.progress; return a; };
-        assert.deepEqual(shown(reads), shown(toReads(kept)), `${seq.join(' > ') || 'as it is'}, then ${id}`);
+        assert.deepEqual(oneName(shown(reads), book.id), oneName(shown(toReads(kept)), book.id), `${seq.join(' > ') || 'as it is'}, then ${id}`);
       }
     }
   });

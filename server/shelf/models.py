@@ -84,13 +84,20 @@ class Book(Record):
         return self._kept
 
     def _set_data(self, value):
-        from .works import as_reads
-        self.stored = as_reads(value)
+        from .works import onto_stored
+        self.stored = onto_stored(self.stored, value)   # its reads as they are, where the change isn't about them
         # Data that had reads already (a 3.0 copy's) is read back as kept now when asked for.
         self._kept, self._kept_of = (value, self.stored) if self.stored is not value else (None, None)
 
     data = property(_get_data, _set_data)   # in place of the abstract Record's field
 
+
+    def store_unedited(self, **fields):
+        """As Record's; `data` is laid onto the reads as stored, as by save()."""
+        if 'data' in fields:
+            from .works import onto_stored
+            fields['stored'] = onto_stored(self.stored, fields.pop('data'))
+        return super().store_unedited(**fields)
 
     def as_change(self):
         """As sync gives it out (schema 4, 3.0; 5, 3.13.0): with its reads, as stored."""

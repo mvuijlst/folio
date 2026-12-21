@@ -8,7 +8,7 @@ the three rules of stage 4 are in `CLAUDE.md`. The VPS visit of answer 7 was mad
 and production was looked at (answer 6): no book has two reads under one id, 18 reads carry the
 id `<book>-open` (17 planned, one being read) and are the ones stage 0 protects; the book with
 original language `myz` is right (a Mandaean text), so only the name of the language is missing.
-Nothing in the app is built yet.
+Stage 0 is built (3.21.3); the rest is not.
 
 The same evening an outside reviewer read the plan against 3.21.2 and endorsed it, with
 amendments. Each was checked against the code. The ones that sharpen a stage are folded into
@@ -71,6 +71,24 @@ first in any case.
    that; surgery on old code does not.
 
 ## Stage 0: a reread can lose its earlier review
+
+**Built as 3.21.3, 2026-12-21.** The three invariants hold in both languages. What was done differently,
+or found on the way:
+
+- The id goes on the list's entry (`lists.reading.read`) only where the way back would guess
+  another, so a book that needs none is kept exactly as before.
+- Jobs lay their change beside the stored reads in one place (`works.onto_stored`, behind
+  `store_unedited` and `save`), not each job by itself.
+- Random histories found two more cases: of two reads that ended without a day one went, and a
+  reread rated without a day got an empty read beside it. Same cause, same remedy.
+- `intoPlace` is in `works.js` with tests, called by `applyRemote` too (the first half of stage 4,
+  item 2; `putBack`, `mergeAside` and bulk edit's Undo still do it their own way).
+- **The look back:** 2,280 earlier versions of 4,117 books, from 2026-12-18 on, the day books were
+  first stored with reads, so all the time there was for it. No version has two reads under one id
+  and no review was lost. The nightly copies were not needed. On today's shelf the old and the new
+  conversion give the same reads for all 4,012 books: the fix came before the damage.
+
+What follows is the finding as it was written.
 
 The one finding that can lose data. Reproduced in node on both sides.
 
@@ -217,6 +235,9 @@ Each is a few lines. They can go in two or three ordinary releases.
 
 **On the server**
 
+- `latest_read` in `works.py` looks at a book's reviews only, `latestRead` in `works.js` at its reads
+  where it has them, so `settle` can give a read that names no edition another one on the server
+  than on the device (17 of 12,000 generated books; none on the shelf). Found in stage 0.
 - *Done 2026-12-21:* the admin's sign-in page had no limit on attempts and went round the one on
   the app's own sign-in. nginx now gives it ten requests at once, then one a minute per address.
 - The two-minute booklog job, on a run with nothing to publish, parses every post's YAML twice

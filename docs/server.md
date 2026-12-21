@@ -437,7 +437,9 @@ leaves it alone, `Book.data` takes either shape) and gives it out as stored (`Bo
 read back through the kept shape it could come back otherwise (the id of a read only its list
 speaks of, where progress waits while a book is on *To read*) without the device hearing of it.
 Publishing and the booklog import write onto the reads by id (`works.onto_reads`, 3.14.0), so
-what they change is only what the booklog owns. `works.settle` knows reads as works.js does (a planned read keeps `main`, each read an edition,
+what they change is only what the booklog owns. Any other job that changes something besides the
+reading (a cover, tags, categories, pages) leaves the reads as stored (`works.onto_stored`, by
+`store_unedited` and `save`). `works.settle` knows reads as works.js does (a planned read keeps `main`, each read an edition,
 one read for an ended list: `one_for_the_list`), and `kept_from_publishing` keeps a post on the
 read or sentence it belongs to, by id. A read finished with words and nothing else (no day, no
 rating) is, as kept, what the book's sentence looks like: `from_reads` marks it `read: true`

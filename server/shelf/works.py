@@ -151,6 +151,7 @@ def settle(data, status=None):
     # is planned or running.
     planned = False
     if isinstance(data.get('reads'), list):
+        own_ids(data['reads'])
         one_for_the_list(data['reads'])
         for r in data['reads']:
             if not isinstance(r, dict):
@@ -418,6 +419,23 @@ def _text(r):
     return '' if not isinstance(r, dict) or r.get('text') is None else str(r.get('text'))
 
 
+def _guessed_id(book, status, reviews):
+    """The id of a read only a reading list speaks of, where its entry doesn't say it (works.js guessedId)."""
+    taken = {r.get('id') for r in reviews if isinstance(r, dict)}
+    name = f"{book.get('id')}-{'open' if status in ('reading', 'to-read') else status}"
+    read_id, n = name, 2
+    while read_id in taken:
+        read_id, n = f'{name}-{n}', n + 1
+    return read_id
+
+
+def _latest_ended(reads, entry):
+    """The read of those that ended a list entry speaks of, where it doesn't say which (works.js latestEnded)."""
+    ended = sorted(reads, key=lambda r: str(r.get('date') or ''))
+    begun = entry.get('started') if isinstance(entry, dict) else None
+    return None if not ended or (isinstance(begun, str) and _after(begun, ended[-1].get('date'))) else ended[-1]
+
+
 def to_reads(book):
     """A book as kept now → a copy with `reads` and `synopsis` (works.js toReads)."""
     out = copy.deepcopy(book)
@@ -426,6 +444,11 @@ def to_reads(book):
     status = next((s for s in ('reading', 'to-read', 'read', 'abandoned') if lists.get(s) not in (None, False, 0, '')), None)   # as JS reads it: {} is there
     is_open_ = status in ('reading', 'to-read')
     reads, synopsis, open_read = [], '', None
+
+    def spoken_of():
+        # The read the list's entry alone speaks of: by the id the entry says (from_reads), if no other has it.
+        said = lists[status].get('read') if isinstance(lists[status], dict) else None
+        return said if isinstance(said, str) and said and all(r.get('id') != said for r in reviews) else _guessed_id(out, status, reviews)
 
     def post(r):
         return {k: r[k] for k in READ_POST if r.get(k) is not None}
@@ -468,19 +491,23 @@ def to_reads(book):
         reads.append(make(r, 'abandoned' if r.get('dnf') else 'finished'))
 
     if is_open_ and open_read is None:
-        open_read = {'id': f"{out.get('id')}-open", **({'ed': out['main']} if out.get('main') else {}), 'state': STATE_OF_LIST[status], 'date': ''}
+        open_read = {'id': spoken_of(), **({'ed': out['main']} if out.get('main') else {}), 'state': STATE_OF_LIST[status], 'date': ''}
         reads.append(open_read)
     current = open_read
     if current is None and status:
-        ended = sorted((r for r in reads if r['state'] == STATE_OF_LIST[status]), key=lambda r: r['date'])
-        begun = (lists.get(status) or {}).get('started') if isinstance(lists.get(status), dict) else None
-        if ended and not (isinstance(begun, str) and _after(begun, ended[-1].get('date'))):
-            current = ended[-1]   # (one begun after the latest ended is a reread of its own, 3.15.2)
-        else:
-            current = {'id': f"{out.get('id')}-{status}", 'state': STATE_OF_LIST[status], 'date': ''}
+        ended = [r for r in reads if r['state'] == STATE_OF_LIST[status]]
+        current = _latest_ended(ended, lists[status])
+        # The read the entry names, where no day says it is another: one of these, or one it alone speaks of.
+        says = lists[status].get('read') if isinstance(lists[status], dict) else None
+        if not (current or {}).get('date') and says:
+            current = next((r for r in ended if r.get('id') == says), None)
+        if current is None:
+            current = {'id': spoken_of(), 'state': STATE_OF_LIST[status], 'date': ''}
             reads.append(current)
     if current is not None:
         current['listed'] = copy.deepcopy(lists[status])
+        if isinstance(current['listed'], dict):
+            current['listed'].pop('read', None)   # the read's id, said for the way back
         if not current.get('started') and isinstance((current['listed'] or {}).get('started') if isinstance(current['listed'], dict) else None, str) \
                 and not _after(current['listed']['started'], current.get('date')):   # never a day after the read ended (3.15.2)
             current['started'] = current['listed']['started']   # a read finished without a review keeps it on its list entry
@@ -510,7 +537,7 @@ def from_reads(book, share=False, told=None):
     if share and isinstance(out.get('lists'), dict):
         out['lists'] = dict(out['lists'])
     reads = [r for r in out.get('reads') or [] if isinstance(r, dict)]
-    reviews, said, sentence = [], False, None
+    reviews, spoken, written, said, sentence = [], [], [], False, None
     for read in reads:
         if read.get('listed') is not None:
             if not isinstance(out.get('lists'), dict):
@@ -522,6 +549,7 @@ def from_reads(book, share=False, told=None):
         # One a reading list speaks of is that list's alone, no review; one no list speaks of is a
         # read all the same (given up, when not known: reading.js, stage 1 of the app-on-reads plan).
         if not read.get('date') and not read.get('review') and not has_post and not read.get('local') and read.get('listed'):
+            spoken.append(read)
             continue
         review = read.get('review')
         r = {'id': read.get('id'), **({'ed': read['ed']} if read.get('ed') is not None else {}), 'date': read.get('date') or '',
@@ -544,6 +572,8 @@ def from_reads(book, share=False, told=None):
             read.get('state') == 'reading' and not listed.get('started') and isinstance(listed.get('at'), str) and listed['at'][:10] == read.get('started'))
         if read.get('started') and not from_list:
             r['started'] = read['started']   # the day it started, on the review where its list entry doesn't say it
+        if r is not sentence:
+            written.append(read)
         if isinstance(read.get('more'), dict):
             r.update(copy.deepcopy(read['more']))
         for k in read.get('absent') or []:
@@ -556,6 +586,19 @@ def from_reads(book, share=False, told=None):
         at = ref.get('at')
         reviews.insert(min(at, len(reviews)) if isinstance(at, int) and not isinstance(at, bool) else len(reviews), said_)
         sentence = said_
+    # The entry says which read it speaks of, where to_reads would take it for another or name it anew:
+    # a reread keeps its id (works.js fromReads).
+    for read in reads:
+        if not isinstance(read.get('listed'), dict) or not read.get('id'):
+            continue
+        status, alone = LIST_OF_STATE.get(read.get('state'), 'read'), any(r is read for r in spoken)
+        ended = status in ('read', 'abandoned')
+        if not alone and not ended:
+            continue   # words begun, or the sentence's post: known by themselves
+        latest = _latest_ended([r for r in written if r.get('state') == read.get('state')], read['listed']) if ended else None
+        guess = (latest or {}).get('id') or _guessed_id(out, status, reviews)
+        if read['id'] != guess and not (alone and any(r.get('id') == read['id'] for r in reviews)):
+            out['lists'][status]['read'] = read['id']
     mark_reads(reviews, sentence)
     if told is not None and sentence is not None:
         told['sentence'] = sentence.get('id')
@@ -565,6 +608,21 @@ def from_reads(book, share=False, told=None):
     if reviews or isinstance(book.get('reviews'), list):
         out['reviews'] = reviews
     return out
+
+
+def own_ids(reads):
+    """No two reads of a book have one id: the first keeps it, a later one gets `-2`, `-3`… (works.js ownIds)."""
+    every, seen = {r.get('id') for r in reads if isinstance(r, dict)}, set()
+    for r in reads:
+        if not isinstance(r, dict) or not r.get('id'):
+            continue
+        name, n = r['id'], 2
+        while r['id'] in seen:
+            if f'{name}-{n}' not in every:
+                r['id'] = f'{name}-{n}'
+            n += 1
+        seen.add(r['id'])
+        every.add(r['id'])
 
 
 def one_for_the_list(reads):
@@ -617,6 +675,34 @@ def as_kept(data, share=False):
 
 
 # ───────────────────────── The booklog on reads (stage 5 of docs/plans/app-on-reads-plan.md) ─────────────────────────
+
+def onto_stored(stored, after):
+    """What the server stores for a book whose `data` (as kept) is `after` now, `stored` what it had.
+    Where nothing was changed about the reading (a cover, a tag, a category, an edition), the reads
+    stay exactly as the device stored them, not made again from the reviews and reading lists: that
+    is a job's change to something else. Else, or where that wouldn't read back as `after`, the
+    whole book converted (as_reads). → the book to store"""
+    if not isinstance(after, dict) or 'reads' in after or not isinstance(stored, dict) or not isinstance(stored.get('reads'), list):
+        return as_reads(after)
+    out = {k: v for k, v in after.items() if k not in NOT_READING}
+    out.update({k: copy.deepcopy(stored[k]) for k in ('reads', 'synopsis', 'synopsisRef', *PROGRESS) if k in stored})
+    if 'reviews' in after and (after['reviews'] == [] or stored.get('reviews') == []):
+        out['reviews'] = []   # an empty list stays one (to_reads)
+    if 'lists' in after:
+        spoken = {LIST_OF_STATE.get(r.get('state'), 'read') for r in stored['reads'] if isinstance(r, dict) and r.get('listed') is not None}
+        lists = after['lists']
+        out['lists'] = {k: v for k, v in lists.items() if k not in spoken} if isinstance(lists, dict) else lists
+    if from_reads(out) == after:
+        # In the order it was stored: the same book again is the same text, and no version of its own.
+        return copy.deepcopy({k: out[k] for k in [*(k for k in stored if k in out), *(k for k in out if k not in stored)]})
+    new = as_reads(after)
+    # A read only its list speaks of has no edition as kept: the one it was stored with, if it is still there.
+    editions = {r.get('id'): r['ed'] for r in stored['reads'] if isinstance(r, dict) and r.get('ed') is not None}
+    for r in new['reads']:
+        if 'ed' not in r and edition_of(new, editions.get(r.get('id'))):
+            r['ed'] = editions[r['id']]
+    return new
+
 
 ON_A_READ = READ_POST + ('local',)   # what publishing writes on a read (or on the book's sentence)
 NOT_READING = ('reviews', 'lists', 'reads', 'synopsis', 'synopsisRef', *PROGRESS)

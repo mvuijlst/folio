@@ -1,0 +1,60 @@
+{
+  "about": "Read twice, neither day known: the entry says which of the two it speaks of, and both stay (fresh-look plan, stage 0).",
+  "before": {
+    "id": "b15",
+    "v": 2,
+    "title": "Emma",
+    "lists": {
+      "read": {
+        "at": "2026-12-18T19:00:00.000Z",
+        "started": "2026-12-01",
+        "read": "b15-open"
+      }
+    },
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reviews": [
+      {
+        "id": "b15-read",
+        "ed": "e1",
+        "date": "",
+        "rating": null,
+        "text": ""
+      }
+    ]
+  },
+  "after": {
+    "id": "b15",
+    "v": 2,
+    "title": "Emma",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reads": [
+      {
+        "id": "b15-read",
+        "ed": "e1",
+        "state": "finished",
+        "date": ""
+      },
+      {
+        "id": "b15-open",
+        "state": "finished",
+        "date": "",
+        "listed": {
+          "at": "2026-12-18T19:00:00.000Z",
+          "started": "2026-12-01"
+        },
+        "started": "2026-12-01"
+      }
+    ]
+  }
+}

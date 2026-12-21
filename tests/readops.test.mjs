@@ -7,24 +7,34 @@ import assert from 'node:assert/strict';
 import * as R from '../reading.js';
 import * as K from './kept-reading.mjs';
 import { toReads, fromReads } from '../works.js';
-import { BOOKS, STEPS, stored } from './readops-cases.mjs';
+import { BOOKS, STEPS, stored, oneName } from './readops-cases.mjs';
 
 process.env.TZ = 'Europe/Brussels';
 const norm = (b) => stored(b, { toReads, fromReads });
 const names = Object.keys(STEPS);
+let compared = 0, skipped = 0;
 const sequences = [[]];
 for (let n = 0; n < 3; n++) for (const s of sequences.filter((x) => x.length === n)) for (const k of names) sequences.push([...s, k]);
 
+// A read that ended with nothing said and no day is one of the book's reads, and stays one (its list's
+// entry says which: works.js fromReads). The shape kept before had it only while a list spoke of it, and
+// lost it or took it for another at the next step: not comparable from there on (as readqueries.test.mjs);
+// tests/invariants.test.mjs follows it.
+const unsaid = (b) => toReads(b).reads.some((r) => !r.date && !r.review && !r.boeken && (r.state === 'finished' || r.state === 'abandoned'));
 for (const [name, book] of BOOKS) {
-  test(`readops: ${name}, ${sequences.length - 1} sequences, as before`, () => {
+  test(`readops: ${name}, sequences of up to three steps, as before`, () => {
     for (const seq of sequences.filter((s) => s.length)) {
-      let kept = structuredClone(book);
+      let kept = structuredClone(book), apart = false;
       const now = structuredClone(book);
-      seq.forEach((step, n) => { STEPS[step](K, kept, n); kept = norm(kept); STEPS[step](R, now, n); });
-      assert.deepEqual(norm(now), kept, seq.join(' > '));
+      seq.forEach((step, n) => { apart ||= unsaid(now); STEPS[step](K, kept, n); kept = norm(kept); STEPS[step](R, now, n); });
+      if (apart) { skipped += 1; continue; }
+      compared += 1;
+      assert.deepEqual(oneName(norm(now), book.id), oneName(kept, book.id), seq.join(' > '));
     }
   });
 }
+
+test('readops: most sequences are compared', () => assert.ok(compared > skipped * 2, `${compared} compared, ${skipped} not`));
 
 const AT = '2026-12-01T08:00:00.000Z';
 const planned = () => toReads({ id: 'b2', v: 2, title: 'Light', boeken: 'light', editions: [{ id: 'e1' }], lists: { 'to-read': { at: '2026-03-01T10:00:00.000Z' } },

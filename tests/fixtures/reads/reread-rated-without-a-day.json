@@ -1,0 +1,78 @@
+{
+  "about": "Read in 2024, then again and given a rating but no day: the entry speaks of the second read, which is one of the reviews (fresh-look plan, stage 0).",
+  "before": {
+    "id": "b16",
+    "v": 2,
+    "title": "Light",
+    "lists": {
+      "read": {
+        "at": "2026-12-18T19:00:00.000Z",
+        "started": "2026-12-01",
+        "read": "b16-open"
+      }
+    },
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "rating": 8,
+    "reviews": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "date": "2024-05-01",
+        "rating": 8,
+        "text": "Good."
+      },
+      {
+        "id": "b16-open",
+        "ed": "e1",
+        "date": "",
+        "rating": 9,
+        "text": ""
+      }
+    ]
+  },
+  "after": {
+    "id": "b16",
+    "v": 2,
+    "title": "Light",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "rating": 8,
+    "reads": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "state": "finished",
+        "date": "2024-05-01",
+        "review": {
+          "text": "Good.",
+          "rating": 8
+        }
+      },
+      {
+        "id": "b16-open",
+        "ed": "e1",
+        "state": "finished",
+        "date": "",
+        "review": {
+          "text": "",
+          "rating": 9
+        },
+        "listed": {
+          "at": "2026-12-18T19:00:00.000Z",
+          "started": "2026-12-01"
+        },
+        "started": "2026-12-01"
+      }
+    ]
+  }
+}

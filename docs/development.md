@@ -174,7 +174,9 @@ Since 3.0.0 the server stores each book with its reads (`works.to_reads`, see
 Django calls `Book.stored`. `Book.data` is a property: the book as everything else knows it, with
 reviews and reading lists (`works.from_reads`), worked out once per row. Read and change it as
 before: `row.data[...] = …; row.save()`, `store_unedited(data=…)` and `Book.objects…update(data=…)`
-all store reads (`BookQuerySet.update`). Two things are different: a query on a key of the book
+all store reads. Where the change isn't about the reading (a cover, a tag, a category, an edition),
+the first two leave the reads as they are stored and lay the rest beside them
+(`works.onto_stored`); else, and in an `update` on a query, the book is converted whole. Two things are different: a query on a key of the book
 says `stored__` (`stored__boeken=…`, `stored__has_key='trashed'`), and `.only()` says `'stored'`.
 The keys the reads take (`reviews`, the reading lists, the progress) are never asked for in a
 query. The two shapes are exact copies of each other for every book on production
@@ -225,6 +227,16 @@ no text), as the booklog import has always made of an abandoned post. A read wit
 review and no post is dropped by `fromReads`/`from_reads` only where a reading list speaks of it
 (the read that list alone made); since 3.11.0 one no list speaks of stays a review (given up, the
 day not known), on both sides.
+
+Every read of a book has an id no other read of it has, and keeps it: the sync, `merge.js`, an
+open form and the journal's address all find a read by it. A list entry of the kept shape says
+which read it speaks of (`lists.reading.read`, an id) where `toReads`/`to_reads` would guess
+another: they take the latest read that ended, else name it `<book>-open` or `<book>-<list>`, with
+`-2`, `-3` behind it where that id is taken (`guessedId`, `latestEnded`). `settle` gives a second
+read with a taken id one of its own. `W.intoPlace(book, row)` is how a book in memory takes over a
+stored or synced one: the same objects for the editions and reads that stay, each handed out once.
+`tests/invariants.test.mjs` holds it (invariant 5), and `ReadsKeepTheirIdsTests` in
+`shelf/test_reads.py` for the server's jobs.
 
 A read's date is a day, empty (read, when unknown: the book is on *Read* with no dated review),
 or since 3.10.0 a year alone (`'1995'`, a read remembered by its year). A year-only read counts

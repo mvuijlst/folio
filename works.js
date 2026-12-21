@@ -312,6 +312,7 @@ export function settle(work, status) {
   // So does every read that is one (not one only a reading list spoke of), and the book's sentence.
   const planned = Array.isArray(work.reads) && work.reads.some((r) => isObj(r?.listed) && (r.state === 'planned' || r.state === 'reading'));
   if (Array.isArray(work.reads)) {
+    ownIds(work.reads);
     oneForTheList(work.reads);
     for (const r of work.reads) {
       if (!isObj(r)) continue;
@@ -325,6 +326,40 @@ export function settle(work, status) {
   if (!isOpen(work.lists) && !planned) delete work.main;
   work.v = 2;
   return work;
+}
+
+/** No two reads of a book have one id: the first keeps it, a later one gets `-2`, `-3`… */
+function ownIds(reads) {
+  const all = new Set(reads.filter(isObj).map((r) => r.id)), seen = new Set();
+  for (const r of reads) {
+    if (!isObj(r) || !r.id) continue;
+    const name = r.id;
+    for (let n = 2; seen.has(r.id); n += 1) if (!all.has(`${name}-${n}`)) r.id = `${name}-${n}`;
+    seen.add(r.id);
+    all.add(r.id);
+  }
+}
+
+/**
+ * `book` (in memory, perhaps held by an open form) becomes `row`, keeping its own objects for the
+ * editions and reads that stay, by id. Each is handed out once: two rows with one id never become
+ * one object, the second written over the first.
+ */
+export function intoPlace(book, row) {
+  const copy = structuredClone(row);
+  for (const key of ['editions', 'reads']) {
+    if (!Array.isArray(copy[key])) continue;
+    const mine = new Map((book[key] || []).filter((x) => x && x.id).map((x) => [x.id, x]));
+    copy[key] = copy[key].map((x) => {
+      const kept = x && mine.get(x.id);
+      if (!kept) return x;
+      mine.delete(x.id);
+      for (const k of Object.keys(kept)) delete kept[k];
+      return Object.assign(kept, x);
+    });
+  }
+  for (const k of Object.keys(book)) delete book[k];
+  return Object.assign(book, copy);
 }
 
 /**
@@ -771,6 +806,29 @@ const hasWords = (r) => textOf(r).trim() !== '';
 // What a review has that a read holds; anything else on a review is kept on the read as `more`.
 const REVIEW_KEYS = new Set(['id', 'ed', 'date', 'rating', 'text', 'dnf', 'begun', 'boeken', 'url', 'sum', 'local', 'started', 'read']);
 
+/**
+ * The id of a read only a reading list speaks of, where its entry doesn't say it: `<book>-open`, or
+ * `<book>-<list>` for one that ended; `-2`, `-3`… behind it where a review has that id (a read
+ * finished keeps the `<book>-open` it began with). The same each time: both ways count on it.
+ */
+const guessedId = (book, list, reviews) => {
+  const taken = new Set(reviews.filter(isObj).map((r) => r.id));
+  const name = `${book.id}-${list === 'reading' || list === 'to-read' ? 'open' : list}`;
+  let id = name;
+  for (let n = 2; taken.has(id); n += 1) id = `${name}-${n}`;
+  return id;
+};
+
+/**
+ * The read of those that ended (`reads`, of one state) a list entry speaks of, where the entry doesn't
+ * say which: the latest. Not where the entry began after that one ended: a reread, ended without a
+ * day (3.15.2), → undefined.
+ */
+const latestEnded = (reads, entry) => {
+  const latest = [...reads].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).at(-1);
+  return latest && typeof entry?.started === 'string' && after(entry.started, latest.date) ? undefined : latest;
+};
+
 export function toReads(book) {
   const out = clone(book);
   const reviews = Array.isArray(out.reviews) ? out.reviews.filter(isObj) : [];
@@ -778,6 +836,11 @@ export function toReads(book) {
   const status = ['reading', 'to-read', 'read', 'abandoned'].find((id) => lists[id]);
   const open = status === 'reading' || status === 'to-read';
   const reads = [];
+  // The read the list's entry alone speaks of: by the id the entry says (fromReads), if no other has it.
+  const spokenOf = () => {
+    const id = lists[status]?.read;
+    return typeof id === 'string' && id && !reviews.some((r) => r.id === id) ? id : guessedId(out, status, reviews);
+  };
   let synopsis = '', openRead = null;
   const post = (r) => Object.fromEntries(POST.filter((k) => r[k] != null).map((k) => [k, r[k]]));
   const opinion = (r, draft) => (hasWords(r) || r.rating != null ? { ...('text' in r && { text: textOf(r) }), rating: r.rating ?? null, ...(draft && { draft: true }) } : null);
@@ -817,18 +880,18 @@ export function toReads(book) {
     reads.push(make(r, r.dnf ? 'abandoned' : 'finished'));
   }
   // The read the reading lists speak of: the open one, else the latest finished or given up.
-  if (open && !openRead) { openRead = { id: `${out.id}-open`, ...(out.main && { ed: out.main }), state: STATE_OF_LIST[status], date: '' }; reads.push(openRead); }
+  if (open && !openRead) { openRead = { id: spokenOf(), ...(out.main && { ed: out.main }), state: STATE_OF_LIST[status], date: '' }; reads.push(openRead); }
   let current = openRead;
   if (!current && status) {
-    const ended = reads.filter((r) => r.state === STATE_OF_LIST[status]);
-    current = ended.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).at(-1);
-    // An entry begun after the latest read ended speaks of a read of its own, a reread ended without a day (3.15.2).
-    const begun = lists[status]?.started;
-    if (current && typeof begun === 'string' && after(begun, current.date)) current = null;
-    current ||= (reads.push({ id: `${out.id}-${status}`, state: STATE_OF_LIST[status], date: '' }), reads.at(-1));
+    const ended = reads.filter((r) => r.state === STATE_OF_LIST[status]), says = lists[status]?.read;
+    current = latestEnded(ended, lists[status]);
+    // The read the entry names, where no day says it is another: one of these, or one it alone speaks of.
+    if (!current?.date && says) current = ended.find((r) => r.id === says);
+    current ||= (reads.push({ id: spokenOf(), state: STATE_OF_LIST[status], date: '' }), reads.at(-1));
   }
   if (current) {
     current.listed = clone(lists[status]);
+    if (isObj(current.listed)) delete current.listed.read;   // the read's id, said for the way back
     delete lists[status];
     // A read finished without a review keeps the day it started on its list entry (app.js finishRead).
     // Never a day after the read ended: that one began later, a read the entry alone speaks of (3.15.2).
@@ -852,7 +915,7 @@ export function toReads(book) {
 export function fromReads(book) {
   const out = clone(book);
   const reads = Array.isArray(out.reads) ? out.reads.filter(isObj) : [];
-  const reviews = [];
+  const reviews = [], spoken = [], said = [];
   let synopsisSaid = false, sentence = null;
   for (const read of reads) {
     if (read.listed) {
@@ -863,7 +926,7 @@ export function fromReads(book) {
     const hasPost = POST.some((k) => read[k] != null);
     // A read without a date, a review or a post that a reading list speaks of is that list's alone, no
     // review; one no list speaks of is a read all the same (given up, when not known: reading.js).
-    if (!read.date && !read.review && !hasPost && !read.local && read.listed) continue;
+    if (!read.date && !read.review && !hasPost && !read.local && read.listed) { spoken.push(read); continue; }
     const r = { id: read.id, ...(read.ed != null && { ed: read.ed }), date: read.date || '',
       rating: read.review?.rating ?? null, ...(!read.review || 'text' in read.review ? { text: read.review ? textOf(read.review) : '' } : {}) };
     if (read.sentence || (!read.review && !read.date && hasPost && (read.state === 'planned' || read.state === 'reading'))) {
@@ -879,6 +942,7 @@ export function fromReads(book) {
     const listed = isObj(read.listed) ? read.listed : {};
     const fromList = listed.started === read.started || (read.state === 'reading' && !listed.started && typeof listed.at === 'string' && listed.at.slice(0, 10) === read.started);
     if (read.started && !fromList) r.started = read.started;
+    if (r !== sentence) said.push(read);
     if (isObj(read.more)) Object.assign(r, clone(read.more));
     for (const k of Array.isArray(read.absent) ? read.absent : []) delete r[k];
     reviews.push(r);
@@ -889,6 +953,14 @@ export function fromReads(book) {
     for (const k of POST) if (ref[k] != null) said[k] = ref[k];   // its post, where the open read was a draft
     reviews.splice(Number.isInteger(ref.at) ? Math.min(ref.at, reviews.length) : reviews.length, 0, said);
     sentence = said;
+  }
+  // The entry says which read it speaks of, where toReads would take it for another or name it anew: a
+  // reread keeps its id.
+  for (const read of reads.filter((r) => isObj(r.listed) && r.id)) {
+    const list = LIST_OF_STATE[read.state] || 'read', ended = list === 'read' || list === 'abandoned';
+    if (!spoken.includes(read) && !ended) continue;   // words begun, or the sentence's post: known by themselves
+    const guess = (ended && latestEnded(said.filter((r) => r.state === read.state), read.listed)?.id) || guessedId(out, list, reviews);
+    if (read.id !== guess && !(spoken.includes(read) && reviews.some((r) => r.id === read.id))) out.lists[list].read = read.id;
   }
   markReads(reviews, sentence);
   delete out.reads;
@@ -931,7 +1003,7 @@ const versionOf = (book) => {
   const lists = isObj(book.lists) ? book.lists : {};
   const reviews = Array.isArray(book.reviews) ? book.reviews : [];
   return [book.modified, book.main, book.synopsis, ...PROGRESS.map((k) => book[k]),
-    Object.entries(lists).map(([id, e]) => `${id}:${e?.at}:${e?.started}`).join(),
+    Object.entries(lists).map(([id, e]) => `${id}:${e?.at}:${e?.started}:${e?.read}`).join(),
     reviews.map((r) => (isObj(r) ? [r.id, r.ed, r.date, r.rating, r.dnf, r.begun, r.started, r.local, r.boeken, r.url, r.sum, String(r.text ?? '').length, r.text == null].join('~') : '')).join('|')].join('¦');
 };
 export function readsView(book) {

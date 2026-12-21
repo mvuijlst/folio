@@ -18,7 +18,7 @@ function oldShelves(work) {
   const on = {};
   const add = (id, entry) => {
     const at = entry?.at || work.added || '';
-    if (!on[id]) { on[id] = { ...entry, at }; return; }
+    if (!on[id]) { on[id] = { ...entry, at }; delete on[id].read; return; }   // which read it is (fromReads): no part of a shelf
     if (at && at < on[id].at) on[id].at = at;
     if (entry?.note) on[id].note = on[id].note ? `${on[id].note}; ${entry.note}` : entry.note;
   };
