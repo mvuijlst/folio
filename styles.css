@@ -96,7 +96,7 @@
   --border: #dbd6ee;
   --text: #221c4c;
   --muted: #5a5486;
-  --faint: #827cab;
+  --faint: #6a6495;   /* 4.5 to 1 or more on all three grounds: no opacity over it on --surface-2 */
   --accent: #c2410c;
   --accent-hover: #a8370a;
   --accent-fill: #c2410c;
@@ -174,14 +174,14 @@ img { display: block; max-width: 100%; }
   line-height: 1.05;
 }
 .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.mark { width: 56px; height: 56px; flex: none; border-radius: 50%; box-shadow: 0 6px 18px rgba(10, 6, 36, .35); }
+.brand .mark { width: 56px; height: 56px; flex: none; border-radius: 50%; box-shadow: 0 6px 18px rgba(10, 6, 36, .35); }
 .count { color: var(--muted); font-size: .9rem; margin-top: 6px; font-variant-numeric: tabular-nums; }
 /* A public library (visiting, app.js: visit): its own name and introduction, nothing to add or change. */
 .visit-about { color: var(--muted); font-size: .95rem; margin-top: 8px; max-width: 60ch; white-space: pre-line; }
 .lang-btn { font-size: .82rem; font-weight: 650; letter-spacing: .06em; }
 .visiting .dock { display: none; }
 .visiting .brand { align-items: flex-start; }
-.progress-line { display: flex; align-items: center; gap: 8px; margin-top: 18px; }
+.progress-line { display: flex; align-items: center; gap: 8px; }
 .progress-line .icon { color: var(--accent); }
 .visiting .brand > div { flex-wrap: wrap; }
 .visit-about { flex-basis: 100%; }
@@ -220,14 +220,12 @@ img { display: block; max-width: 100%; }
   display: grid; place-items: center;
   background: var(--accent-fill); color: var(--on-accent); font-size: .72rem; font-variant-numeric: tabular-nums;
 }
-.active-filters { flex: 1 1 100%; margin: 0 0 2px; gap: 6px; }
-.active-filter { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; font-size: .84rem; background: var(--accent-tint); border-color: var(--accent); color: var(--accent); }
+.active-filters { flex: 1 1 100%; margin: 0 0 2px; }
+.active-filter { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); }
 .active-filter .icon { width: 14px; height: 14px; }
 .chip b { display: inline-block; margin-left: 7px; font-weight: 500; font-size: .8em; opacity: .6; font-variant-numeric: tabular-nums; text-align: left; }
-.facet { margin-top: 20px; }
 /* Years read: a span, with a handle at each end, over a column per year */
 .span-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.span-head h3 { margin-bottom: 0; }
 .span-readout { color: var(--accent); font-size: .9rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .span-columns { display: flex; align-items: flex-end; gap: 1px; height: 40px; margin: 10px 10px 0; }
 .span-columns span { flex: 1 1 0; min-width: 0; background: var(--border); }
@@ -272,16 +270,10 @@ img { display: block; max-width: 100%; }
 .search input::placeholder { color: var(--faint); }
 .search input::-webkit-search-cancel-button { filter: grayscale(1); opacity: .6; }
 
-/* Lists: one scrolling row of tabs on a phone, a sidebar on a wide screen */
-.lists {
-  position: relative;
-  display: flex; align-items: center; gap: 8px;
-  margin: 0 -20px 10px; padding: 2px 20px;
-  overflow-x: auto; scrollbar-width: none;
-}
-.lists::-webkit-scrollbar { display: none; }
+/* The places to go: a sidebar beside the books on a wide screen (below); on a phone a bar under the
+   thumb, and the rest behind More. */
+.lists { display: none; }
 .nav-group { display: contents; }
-.nav-group + .nav-group::before { content: ''; flex: none; width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
 .nav-label { display: none; }
 .nav-item {
   flex: none; display: inline-flex; align-items: center; gap: 8px;
@@ -304,9 +296,6 @@ img { display: block; max-width: 100%; }
 .nav-item[data-list="read"] { --mark: var(--mint); }        /* done */
 .nav-item[data-list="abandoned"] { --mark: var(--faint); }
 .nav-edit { border-style: dashed; background: none; }
-/* On a phone the places you go to are a bar under the thumb (below); the menu beside the
-   books is for wide screens. */
-.lists { display: none; }
 .bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -328,7 +317,9 @@ img { display: block; max-width: 100%; }
   border: none; border-bottom: 1px solid var(--border); border-radius: 0; background: none;
   font-size: 1rem; color: var(--text);
 }
-.more-nav .nav-item:last-child { border-bottom: none; justify-content: flex-start; color: var(--muted); }
+.more-nav .nav-item[aria-current="page"] { color: var(--accent); }
+.more-nav .nav-edit { justify-content: flex-start; color: var(--muted); }
+.more-nav > .nav-item:last-child, .more-nav > .nav-group:last-child .nav-item:last-child { border-bottom: none; }
 .nav-edit .icon { width: 16px; height: 16px; }
 
 .day {
@@ -505,7 +496,7 @@ button.strip-hole.named:hover, button.strip-gap.named:hover { background: var(--
 .volume-text small { color: var(--muted); font-size: .84rem; }
 .volume-text .volume-remark { color: var(--faint); font-style: italic; }
 .series-unnumbered { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
-.volume-want { align-self: start; margin-top: 2px; padding: 4px 0; font-size: .9rem; }
+.volume-want { align-self: start; margin-top: 2px; }
 .volumes > .btn-outline:first-child { align-self: start; }
 /* A volume that may be a book of yours: yes and no side by side */
 .volume-maybe { display: flex; gap: 18px; align-self: start; }
@@ -520,7 +511,6 @@ button.strip-hole.named:hover, button.strip-gap.named:hover { background: var(--
   .strip-gap { line-height: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .strip-book { transition: none; } }
-.series-fields { grid-template-columns: 1fr 96px; }
 button.page-series { padding: 2px 0; font-size: .93rem; text-align: left; }
 
 /* Statistics view: plain marks on the page, no boxes around them */
@@ -697,10 +687,11 @@ button.col:hover .col-bar { opacity: .75; }
 .btn-danger { color: var(--danger); }
 .btn-block { width: 100%; }
 .btn:disabled { opacity: .5; }
-.btn-row { display: flex; gap: 10px; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 10px; }   /* side by side while their words fit, else under one another */
 .btn-row > * { flex: 1; }
 .btn-row > .btn-quiet { flex: none; }
 .btn { white-space: nowrap; }
+.btn-block { white-space: normal; }
 .card-actions .btn-narrow { flex: 0 1 auto; padding: 0 20px; }
 .sheet-actions {
   /* Down to the sheet's edge, over the body's bottom padding: nothing shows below the buttons. */
@@ -843,7 +834,7 @@ button.col:hover .col-bar { opacity: .75; }
 .public-list > span { display: flex; flex-direction: column; }
 .public-list small { color: var(--muted); font-size: .84rem; }
 /* Settings → Trash (app.js: openTrashPage), and the rarely used booklog actions, kept quiet */
-.trash-row { gap: 4px; padding: 4px 0; }
+.trash-row { padding: 4px 0; }
 .trash-row .list-name { cursor: default; }
 .trash-row .list-name small { white-space: normal; }
 .trash-page .confirm-box .btn-danger { color: var(--danger); }
@@ -923,8 +914,6 @@ a.link-btn { text-decoration: none; }
 .edition-box summary span { font-size: .76rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
 .edition-box summary small { display: block; color: var(--muted); font-size: .88rem; margin-top: 2px; }
 .edition-box[open] { padding-bottom: 6px; }
-.edition-cover { display: flex; align-items: center; gap: 18px; margin: 4px 0 18px; }
-.edition-cover .sheet-note { margin: 0; }
 .edition-box .chips { margin-top: 2px; }
 
 /* Editions: rows on a book's page, choices in a read's "Edition read" box and in pickers. Built
@@ -1213,7 +1202,7 @@ div.list-name { cursor: default; }
   .top { align-items: center; padding: 0 0 8px; }
   .brand { gap: 10px; }
   .brand > div { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-  .mark { width: 36px; height: 36px; box-shadow: 0 3px 10px rgba(10, 6, 36, .35); }
+  .brand .mark { width: 36px; height: 36px; box-shadow: 0 3px 10px rgba(10, 6, 36, .35); }
   .wordmark { font-size: 1.6rem; }
   .count { margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #sortBtn { flex: 1 1 0; max-width: max-content; }
@@ -1247,7 +1236,6 @@ div.list-name { cursor: default; }
 @media (max-width: 359px) { #sortBtn span { display: none; } }
 @media (min-width: 640px) {
   .app { padding-left: 28px; padding-right: 28px; padding-top: calc(var(--safe-t) + 44px); }
-  .lists { margin-left: -28px; margin-right: -28px; padding-left: 28px; padding-right: 28px; }
 }
 /* The masthead (above) takes over the padding at the top, and reaches out to the edges. On a
    tablet most of the space above it stays outside, so the bar is no taller than it needs once stuck. */
@@ -1318,7 +1306,6 @@ div.list-name { cursor: default; }
   }
   .nav-group { display: flex; flex-direction: column; gap: 2px; }
   .nav-group + .nav-group { margin-top: 18px; }
-  .nav-group + .nav-group::before { content: none; }
   .nav-label {
     display: block; padding: 0 12px 6px;
     font-size: .72rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--faint);
@@ -1355,7 +1342,9 @@ div.list-name { cursor: default; }
   .sheet-actions { bottom: -24px; padding-bottom: 24px; margin-bottom: -24px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  /* Slowly, but turning: standing still it would say nothing is happening. */
+  .spinner { animation-duration: 3s !important; animation-iteration-count: infinite !important; }
 }
 
 /* ───────────── The cover, large (openCoverRoom) ─────────────
@@ -1497,7 +1486,7 @@ div.list-name { cursor: default; }
 .bulk .sheet-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .bulk-booklog { margin: 8px 0 0; font-size: .84rem; }
 .bulk-part { margin-top: 24px; }
-.bulk-head { display: flex; align-items: center; gap: 10px; min-height: 30px; margin-bottom: 9px; }
+.bulk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 30px; margin-bottom: 9px; }
 .bulk-head h3 { font-size: .76rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); transition: color .15s ease; }
 /* A part that would change something says so: its name in the accent, with a dot, and Reset. */
 .bulk-part.changed h3 { color: var(--accent); }
@@ -1505,7 +1494,7 @@ div.list-name { cursor: default; }
 .bulk-reset { font-size: .78rem; font-weight: 600; color: var(--faint); padding: 4px 2px; visibility: hidden; }
 .bulk-reset:hover { color: var(--text); }
 .bulk-part.changed .bulk-reset { visibility: visible; }
-.bulk-mode { margin-left: auto; flex: none; }
+.bulk-mode { margin-left: auto; max-width: 100%; flex-wrap: wrap; }   /* on a line of its own where it doesn't fit beside the name */
 .bulk-mode button { padding: 4px 10px; font-size: .78rem; }
 .bulk .chips { gap: 7px; }
 .bulk .chip { padding: 6px 11px; font-size: .9rem; }
@@ -1594,7 +1583,6 @@ div.list-name { cursor: default; }
 
 /* The original title under a book's title, and choosing the language it was written in */
 .page-original { margin: -2px 0 6px; color: var(--muted); font-family: var(--serif); font-style: italic; font-size: 1rem; }
-.original-picker { display: flex; flex-direction: column; gap: 8px; }
 /* The original language on the edit screen: one dropdown, looking like the fields around it. */
 .language-select {
   width: 100%; padding: 12px 40px 12px 14px; appearance: none;
@@ -1706,9 +1694,11 @@ div.list-name { cursor: default; }
 
 /* The journal (app.js journalOf): what happened by month, and a year of reads side by side. */
 .stats-head { display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 4px 0 14px; }
-/* Four choices on a phone, each on one line (Door de jaren is the longest) */
+/* Four choices, on one line on a phone too (in Dutch, Door de jaren is the longest); with enlarged text on two. */
+.stats-head .seg { max-width: 100%; flex-wrap: wrap; }
 .stats-head .seg button { white-space: nowrap; }
-@media (max-width: 480px) { .stats-head .seg button { padding: 5px 9px; } }
+@media (max-width: 480px) { .stats-head .seg button { padding: 5px 8px; } }
+@media (max-width: 374px) { .stats-head .seg button { padding: 5px 6px; } }
 .journal { padding: 0 0 40px; }
 .journal-events { list-style: none; margin: 0; padding: 0; }
 .journal-event { display: grid; grid-template-columns: 2.2em 9.5em 1fr; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); }

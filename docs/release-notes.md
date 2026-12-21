@@ -12,6 +12,28 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.21.5 · 2026-12-22
+
+Small things that were wrong.
+
+- **What you are typing stays.** A sync that changed the open book drew its page again, over a page
+  number half typed.
+- **Quicker with many books.** Drawing the shelf is up to twice as quick, Statistics takes a
+  third of the time, typing in the search no longer waits for the shelf, and a second tab no longer
+  freezes when many books are changed in the first.
+- **Dutch on a phone:** *Vervangen* was off the screen when changing several books at once. With
+  enlarged text, buttons that don't fit beside one another now go under one another.
+- **Counts say 3.563 everywhere**, not only in Statistics (3,563 in English).
+- **The light theme's faint text is darker**, so the line under a title is easier to read.
+- **Undo** of *Edition added* and *Edition in the Trash* shows on the open page, and *Book dropped* is
+  only said once it is so.
+- **Release notes** are always the latest, no longer announce a new version that isn't there, and
+  leave no extra step for Back.
+- In *More* on a phone the place you are in is marked. Ancient Greek, Old English, Old Norse and
+  Classical Mandaic go by their names, not by a code. *All on To read* in the series window adds all
+  volumes at once. With reduced motion on, nothing flickers.
+- A public library with a backslash in its title opens again.
+
 ## 3.21.4 · 2026-12-22
 
 - **Under the bonnet: more is tested before a version goes out.** Among other things the whole

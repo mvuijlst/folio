@@ -682,7 +682,8 @@ const SHORT_MONTHS = {
 const WEEKDAYS = { nl: ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'], en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] };
 const LANGS = { nl: { en: 'het Engels', nl: 'het Nederlands', fr: 'het Frans', de: 'het Duits' }, en: { en: 'English', nl: 'Dutch', fr: 'French', de: 'German' } };
 const day = (date, lang, withYear = true) => `${Number(date.slice(8, 10))} ${MONTHS[lang][Number(date.slice(5, 7)) - 1]}${withYear ? ` ${date.slice(0, 4)}` : ''}`;
-const num = (n, lang) => Math.round(n).toLocaleString(lang === 'nl' ? 'nl-BE' : 'en-GB');
+const NUMBERS = { nl: new Intl.NumberFormat('nl-BE'), en: new Intl.NumberFormat('en-GB') };
+const num = (n, lang) => NUMBERS[lang === 'nl' ? 'nl' : 'en'].format(Math.round(n));
 const pct = (x) => `${Math.round(x * 100)}%`;
 const yrs = (y, lang) => { const whole = Math.floor(y + 0.25), half = y - Math.floor(y) >= 0.25 && y - Math.floor(y) < 0.75; return lang === 'nl' ? `${Math.floor(y)}${half ? '½' : ''} jaar` : `${half ? `${Math.floor(y)}½` : whole} years`; };
 

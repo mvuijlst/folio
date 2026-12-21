@@ -67,8 +67,12 @@ def edition_of(data, ed_id):
 
 
 def latest_read(data, finished=False):
-    for review in reversed([r for r in by_date(data.get('reviews')) if not (finished and r.get('dnf'))]):
-        edition = edition_of(data, review.get('ed'))
+    """The edition of the latest dated read (that wasn't given up, when `finished`), or None
+    (works.js latestRead)."""
+    # A book with reads, or as kept, with reviews.
+    reads = by_date(data['reads'] if isinstance(data.get('reads'), list) else data.get('reviews'))
+    for read in reversed([r for r in reads if not (finished and (r.get('dnf') or r.get('state') == 'abandoned'))]):
+        edition = edition_of(data, read.get('ed'))
         if edition:
             return edition
     return None
@@ -175,7 +179,7 @@ def settle(data, status=None):
 
 def upgrade(book, status=None):
     """An old record as a new one (plan 6.4); the same algorithm as works.js. Returns a new dict.
-    `versionOf` is left alone: to_works merges those books."""
+    `versionOf` is left alone."""
     if isinstance(book.get('editions'), list) and book['editions']:
         return settle(copy.deepcopy(book), status)
     statuses = status_set(status)

@@ -84,6 +84,9 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
 ]
 
+# `manage.py test` hashes passwords the fast way (config/runner.py); nothing else does.
+TEST_RUNNER = 'config.runner.Runner'
+
 LANGUAGE_CODE = 'en'
 TIME_ZONE = 'Europe/Brussels'
 USE_I18N = True

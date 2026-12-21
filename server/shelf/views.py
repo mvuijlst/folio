@@ -61,6 +61,7 @@ from django.db.models import Max
 from django.http import Http404, HttpResponse, HttpResponseNotModified, JsonResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.http import parse_etags
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
@@ -444,7 +445,9 @@ def public_library(request, slug):
     if not lib:
         return error(NOT_SHARED, 404)
     tag = shared_version(lib)
-    if tag in [t.strip() for t in request.headers.get('If-None-Match', '').split(',')]:
+    # Compared weakly (RFC 9110, If-None-Match): nginx marks the ETag weak when it compresses.
+    seen = [t.removeprefix('W/') for t in parse_etags(request.headers.get('If-None-Match', ''))]
+    if tag in seen:
         response = HttpResponseNotModified()
     else:
         # One entry per library, with the version it is of: a newer version takes its place. (Keyed
@@ -459,7 +462,8 @@ def public_library(request, slug):
                 return error(NOT_SHARED, 404)
             content = json.dumps(built, ensure_ascii=False, separators=(',', ':'))
             cache.set(key, (tag, content), 60 * 60 * 24)
-        response = HttpResponse(content, content_type='application/json')
+        # `*` is any version there is, so only once it is known there is something (else the 404).
+        response = HttpResponseNotModified() if seen == ['*'] else HttpResponse(content, content_type='application/json')
     response['ETag'] = tag
     response['Cache-Control'] = 'no-cache'
     response['X-Robots-Tag'] = 'noindex'
@@ -475,7 +479,8 @@ def public_page(request, slug):
     if lib:
         from django.utils.html import escape
         title = escape(lib.title_en or lib.title_nl or lib.slug)
-        page = re.sub(r'<title>.*?</title>', f'<title>{title}</title>', page, count=1, flags=re.S)
+        # A function, not a string: a backslash in the title is not a group reference.
+        page = re.sub(r'<title>.*?</title>', lambda m: f'<title>{title}</title>', page, count=1, flags=re.S)
     page = re.sub(r'(<head>\s*(?:<meta charset[^>]*>)?)', r'\1\n  <base href="/">\n  <meta name="robots" content="noindex">', page, count=1)
     # Not shared: a 404, unless it is your own preview (?preview, api/library/preview says whose).
     response = HttpResponse(page, status=200 if lib or 'preview' in request.GET else 404)

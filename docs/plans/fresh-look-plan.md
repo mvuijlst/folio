@@ -8,7 +8,7 @@ the three rules of stage 4 are in `CLAUDE.md`. The VPS visit of answer 7 was mad
 and production was looked at (answer 6): no book has two reads under one id, 18 reads carry the
 id `<book>-open` (17 planned, one being read) and are the ones stage 0 protects; the book with
 original language `myz` is right (a Mandaean text), so only the name of the language is missing.
-Stages 0 (3.21.3) and 1 (3.21.4) are built; the rest is not.
+Stages 0 (3.21.3), 1 (3.21.4) and 2 (3.21.5) are built; the rest is not.
 
 The same evening an outside reviewer read the plan against 3.21.2 and endorsed it, with
 amendments. Each was checked against the code. The ones that sharpen a stage are folded into
@@ -204,7 +204,23 @@ What follows is the stage as it was written.
 
 ## Stage 2: small things that are wrong
 
-Each is a few lines. They can go in two or three ordinary releases.
+**Built as 3.21.5, 2026-12-22**, all of it but one line on the server. Different from what is written
+below, or found:
+
+- The dead declarations went first, alone: the computed style of everything visible is the same
+  before and after at five widths in both themes, and the pictures of the walk differ no more than
+  two runs of one version do.
+- Measured on 3,563 books: a redraw while searching 88 → 43 ms, Charts 461 → 160 ms. At a phone's
+  speed a key took 1.1 s, so the pause is in: the shelf is drawn 120 ms after the last key. Two
+  hundred books written by another tab are 2 drawings and 0.6 s, not two hundred.
+- Buttons that don't fit beside one another go under one another (`.btn-row` wraps), which mended
+  every overflow the walk knew but the Statistics tabs and the bulk sheet; those two wrap as well.
+- The booklog job on a quiet run: 4.1 → 1.1 s on 1,500 generated posts and 4,000 books.
+- **Still open, on the VPS:** nginx adds `Cache-Control: no-store` to `/api/public/`, so a browser
+  keeps no copy and never asks for a 304. The line has to go there and in `server/vps/`; the
+  view is ready for it. The five commands taken out also still stand there, as a deploy removes nothing.
+
+What follows is the stage as it was written.
 
 **In the app**
 

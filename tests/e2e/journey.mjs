@@ -392,6 +392,27 @@ try {
   await a.load();
   if ((await a.text()).includes(TITLE)) throw new Error('[A] reloaded, the deleted book came back');
   log('A: retried and reloaded, the book stays gone');
+
+  // A page number being typed on the open page of a book that B changes: the sync leaves it there,
+  // and saved it goes up with B's tag beside it.
+  const stamp = (ms) => new Date(Date.now() + ms).toISOString();
+  const send = (book, modified) => b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ${csrf} },
+    body: JSON.stringify({ schema: 5, since: null, changes: [{ id: 'typed-over', modified: '${modified}', deleted: false, book: ${JSON.stringify(book)} }], lists: [], terms: [] }) }).then((r) => { if (!r.ok) throw new Error('B could not save: ' + r.status); })`);
+  const going = { id: 'typed-over', v: 2, title: 'Typed Over', author: 'Una Tester', added: stamp(-9e5), lists: {},
+    editions: [{ id: 'e1', format: 'paper', pages: 300, language: 'en', added: stamp(-9e5) }],
+    reads: [{ id: 'g', ed: 'e1', state: 'reading', started: '2026-12-10', date: '', listed: { at: stamp(-9e5) }, progress: { pagesRead: 91 } }] };
+  const syncNow = () => a.eval(`window.dispatchEvent(new Event('online'))`);
+  await send(going, stamp(-6e5));
+  await syncNow();
+  await a.click('.book-title', 'Typed Over');
+  await a.type('input[name="page"]', '1');   // 91 → 911, half typed
+  await send({ ...going, tags: ['b-was-here'] }, stamp(-3e5));
+  await syncNow();
+  await until('[A] B’s tag on the device', () => a.eval(`new Promise((ok) => { const q = indexedDB.open('bookscan'); q.onsuccess = () => { const r = q.result.transaction('books').objectStore('books').get('typed-over'); r.onsuccess = () => ok(!!r.result?.tags?.includes('b-was-here')); }; })`));
+  await sleep(300);
+  const typedPage = await a.eval(`document.querySelector('#sheet input[name="page"]')?.value`);
+  if (!/^(911|191|1)$/.test(typedPage)) throw new Error(`[A] what was typed was drawn over by the sync: the field says ${typedPage}`);
+  log('A: a page number being typed stayed through a sync that changed the book');
   for (const dev of devices) if (dev.errors.length) throw new Error(`[${dev.name}] page errors: ${dev.errors.join(' | ')}`);
   console.log('ok: the journey works end to end');
 } catch (err) {

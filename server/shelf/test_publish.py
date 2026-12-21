@@ -13,7 +13,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from shelf import boeken, publish, works
-from shelf.models import Book
+from shelf.models import Book, Term
 from shelf.test_boeken import POSTS, make_repo, png
 
 
@@ -684,6 +684,29 @@ class PublishTests(BooklogCase):
             call_command('sync_boeken', '--user', 'reader', '--delay', '0', stdout=out)
         imported.assert_not_called()
         self.assertEqual(out.getvalue(), '')
+
+    def test_a_quiet_run_reads_the_booklog_once(self):
+        from unittest import mock
+        Term.objects.create(user=self.user, uid='t', value='desert', modified=timezone.now(), changed=timezone.now(),
+                            data={'kind': 'tag', 'value': 'desert', 'nl': ''})
+        call_command('sync_boeken', '--user', 'reader', '--delay', '0', stdout=StringIO())
+        with mock.patch.object(boeken, 'read_posts', wraps=boeken.read_posts) as read:
+            call_command('sync_boeken', '--user', 'reader', '--delay', '0', stdout=StringIO())
+        self.assertEqual(read.call_count, 1)
+
+
+class WordsAfterBooksTests(BooklogCase):
+    def test_the_words_go_by_the_posts_as_this_run_left_them(self):
+        page = self.repo / 'site' / 'content' / 'tags' / 'desert' / '_index.md'
+        page.parent.mkdir(parents=True)
+        page.write_text('---\ntitle: "desert"\nslug: "desert"\n---\n', encoding='utf-8', newline='')
+        git(self.repo, 'add', '-A')
+        git(self.repo, '-c', 'user.name=T', '-c', 'user.email=t@example.org', 'commit', '--quiet', '-m', 'A tag')
+        Term.objects.create(user=self.user, uid='t', value='desert', modified=timezone.now(), changed=timezone.now(),
+                            data={'kind': 'tag', 'value': 'desert', 'gone': True})
+        self.change('dune', lambda data: data.update(tags=[]))
+        self.publish(delay=0)
+        self.assertFalse(page.exists())   # no post has the tag once dune's are published
 
 
 class AddToBooklogTests(BooklogCase):

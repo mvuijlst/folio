@@ -6,3 +6,5 @@ server/.env
 server/.dev-credentials
 setup-deploy-secrets.sh
 covers/
+Folio-*.md
+.claude/worktrees/

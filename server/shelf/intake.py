@@ -39,7 +39,6 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-import yaml
 from django.conf import settings
 
 from . import boeken, original
@@ -823,7 +822,7 @@ class Booklog:
         self.series = {}    # folded name → name as the booklog shows it
         for page in Path(repo, 'site', 'content', 'series').glob('*/_index.md'):
             match = boeken.FRONT_MATTER.match(page.read_text(encoding='utf-8'))
-            title = ((yaml.safe_load(match.group(1)) if match else None) or {}).get('title')
+            title = ((boeken.load_yaml(match.group(1)) if match else None) or {}).get('title')
             if title:
                 self.series[plain(title)] = str(title)
 

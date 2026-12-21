@@ -80,3 +80,9 @@ test('index.html and app.js are of one version', () => {
   assert.ok(script, 'APP_VERSION in app.js');
   assert.equal(page, script);
 });
+
+test('the service worker keeps neither the server nor the release notes, and keeps the app', () => {
+  const bypass = new RegExp(read('sw.js').match(/const BYPASS = \/(.+)\/;/)[1]);
+  for (const path of ['/api/sync', '/covers/a.jpg', '/u/someone', '/docs/release-notes.md']) assert.match(path, bypass);
+  for (const path of ['/', '/app.js', '/lang-nl.js', '/vendor/tesseract/worker.min.js']) assert.doesNotMatch(path, bypass);
+});

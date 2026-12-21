@@ -114,6 +114,23 @@ class PublicLibraryTests(TestCase):
         self.assertEqual(later.status_code, 200)
         self.assertEqual(len(later.json()['books']), 2)
 
+    def test_a_weak_tag_a_list_of_tags_and_a_star_are_not_modified(self):
+        # nginx sends the ETag on as weak (W/"…") when it compresses, and the browser asks with that.
+        for data in lists():
+            self.put(List, {**data, 'public': False}, name=data['name'])
+        self.fetch(status=404, HTTP_IF_NONE_MATCH='*')   # nothing public: the same 404 as ever
+        for data in lists():
+            self.put(List, data, name=data['name'])
+        self.book({'id': 'b1', 'title': 'T', 'lists': {}, 'editions': [edition('e1', lists={'library': {'at': '2026'}})]})
+        tag = self.client.get('/api/public/shelf')['ETag']
+        for sent in (tag, f'W/{tag}', f'"other", W/{tag}', f'"other",{tag}', '*'):
+            with self.subTest(sent):
+                res = self.client.get('/api/public/shelf', HTTP_IF_NONE_MATCH=sent)
+                self.assertEqual((res.status_code, res['ETag'], res.content), (304, tag, b''))
+        for sent in ('"other"', 'W/"other"', tag.strip('"')):
+            with self.subTest(sent):
+                self.assertEqual(self.client.get('/api/public/shelf', HTTP_IF_NONE_MATCH=sent).status_code, 200)
+
     def test_the_cache_keeps_one_copy_per_library(self):
         # Each change to the shelf used to leave a whole copy of the library in the cache table.
         from django.core.cache import cache
@@ -300,3 +317,10 @@ class LibrarySettingsTests(TestCase):
         self.assertIn('<title>Mijn &lt;boeken&gt;</title>', html)
         self.assertEqual(page['X-Robots-Tag'], 'noindex')
         self.assertEqual(self.client.get('/u/nobody').status_code, 404)
+
+    def test_page_with_a_backslash_in_the_title(self):
+        title = 'A \\1 \\g<x> <b> \\ end \\'
+        Library.objects.create(user=self.user, allowed=True, enabled=True, slug='mine', title_en=title)
+        page = self.client.get('/u/mine')
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('<title>A \\1 \\g&lt;x&gt; &lt;b&gt; \\ end \\</title>', page.content.decode())

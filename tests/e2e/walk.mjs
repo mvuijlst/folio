@@ -2,7 +2,8 @@
 // phone with its text enlarged, and on a desktop.
 //
 //   node tests/e2e/walk.mjs            all three settings, side by side
-//   node tests/e2e/walk.mjs phone      one of them (phone, large, desktop); SHOTS=folder keeps a picture of each step
+//   node tests/e2e/walk.mjs phone      one of them (phone, large, desktop); SHOTS=folder keeps a picture of each step,
+//                                    THEME=light in the light theme
 //
 // After each step: no page error; nothing wider than the window; a sheet's main button on screen;
 // no English where there is Dutch for it. On the way: a filter value chosen and one left out give
@@ -24,13 +25,6 @@ const SETTINGS = {
   desktop: { width: 1920, height: 1080 },
 };
 const KNOWN = [
-  // Stage 2: buttons that don't fit beside one another in Dutch.
-  { in: ['large'], step: /^Statistics|as stats$/, what: /wider than the window|“Door de jaren”/ },
-  { in: ['phone', 'large'], step: /^Edit two books/, what: /wider than the window|“Vervangen”|“Verwijderen”/ },
-  { in: ['large'], step: /^Filter$/, what: /wider than the window|“Toon / },
-  { in: ['large'], step: /^the page of (going|wanted)$/, what: /wider than the window|“Niet uitgelezen”|“Schrappen”/ },
-  { in: ['large'], step: /^Throw away/, what: /wider than the window|“Weggooien”/ },
-  { in: ['large'], step: /→ Als bestand$/, what: /wider than the window|svg/ },
   // Stage 5: a refusal said below what is on screen.
   { in: ['phone', 'large', 'desktop'], step: /without a title|nothing in it/, what: /not said on screen/ },
 ];
@@ -214,7 +208,7 @@ try {
   await t.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.ENGLISH = new Set(${js(ENGLISH)});` });
   await t.load(`${ORIGIN}/`);
   await until('the shelf to be drawn, empty', () => t.eval(`!document.getElementById('empty').hidden`));
-  await t.eval(`localStorage.setItem('bookscan.lang', '"nl"')`);
+  await t.eval(`localStorage.setItem('bookscan.lang', '"nl"'); ${process.env.THEME ? `localStorage.setItem('bookscan.theme', ${js(process.env.THEME)});` : ''}`);
   await t.load();
   await look('an empty shelf');
   await t.eval(seeding({ bookscan: BOOKS, 'bookscan-lists': LISTS }));

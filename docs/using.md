@@ -129,10 +129,6 @@ edit](#changing-many-books-at-once). The filter *This copy* finds them; *Format:
 place set to *None* finds the paper copies that stand nowhere, to sort out. In the JSON export a
 copy says `"have": "go"` or `"gone"`.
 
-A list that meant the same, such as *Mag weg* (the standard list *Library*, renamed), becomes the
-mark with `manage.py list_to_have --user NAME --list library --have go --write`: its paper copies
-get *Can go* and the list is deleted ([server.md](server.md)).
-
 ## Finding your way: places, filters, order
 
 What you see is decided in three steps.
@@ -472,8 +468,7 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
 - **A book without a cover**, or whose cover is the photograph you took of it in the scanner,
   offers *Find a (better) cover*, which opens the cover (see *The cover, large*). So does a
   picture you chose while it is only on this device. Once you choose another cover, the
-  link goes. (Photographs taken before 2.2.4 are recognised by the viewfinder's shape:
-  `manage.py mark_cover_photos --user NAME [--dry-run]`.)
+  link goes.
 - **Going through the copies without a cover.** Filter on *No cover* (under *Other*) and
   **Go through them** shows them one at a time on the cover's own page, in the order of the
   view, so a shelf can be done at a time: *3 of 120*, the book and its copy, the covers the

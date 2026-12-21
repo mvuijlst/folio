@@ -21,7 +21,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.21.4'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.21.5'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -102,6 +102,26 @@ const lang = langChoice in LANGS
 /** For dates: the device's own habits when the language follows the device. */
 const LOCALE = langChoice in LANGS ? { en: 'en-GB', nl: 'nl-BE' }[lang] : undefined;
 
+/**
+ * Dates and numbers in the app's language. A formatter is made once and kept: making one costs far
+ * more than using it, and a list or a chart asks for hundreds.
+ */
+const dateFormat = (options) => {
+  const format = new Intl.DateTimeFormat(LOCALE, options);
+  return (date) => (Number.isNaN(+date) ? String(date) : format.format(date));
+};
+const monthAndYear = dateFormat({ month: 'long', year: 'numeric' });
+const shortMonthAndYear = dateFormat({ month: 'short', year: 'numeric' });
+const dayAndMonth = dateFormat({ day: 'numeric', month: 'long' });
+const fullDay = dateFormat({ day: 'numeric', month: 'long', year: 'numeric' });
+const shortDay = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
+const numberFormats = new Map();
+/** A count or a figure as it is shown: 3.563 in Dutch, 3,563 in English. */
+function statNumber(n, digits = 0) {
+  if (!numberFormats.has(digits)) numberFormats.set(digits, new Intl.NumberFormat(LOCALE, { maximumFractionDigits: digits, minimumFractionDigits: digits }));
+  return numberFormats.get(digits).format(n);
+}
+
 /** t('Saved {name}', {name}) → that sentence in the chosen language, with the blanks filled in. */
 function t(text, values) {
   const out = DICTIONARIES[lang]?.[text] ?? text;
@@ -112,7 +132,10 @@ const COUNTED = {
   en: { book: ['book', 'books'], change: ['change', 'changes'], hour: ['hour', 'hours'], read: ['read', 'reads'], day: ['day', 'days'], writer: ['writer', 'writers'], person: ['person', 'people'], role: ['role', 'roles'], word: ['word', 'words'], tag: ['tag', 'tags'], category: ['category', 'categories'], list: ['list', 'lists'], cover: ['cover', 'covers'] },
   nl: { book: ['boek', 'boeken'], change: ['wijziging', 'wijzigingen'], hour: ['uur', 'uur'], read: ['lezing', 'lezingen'], day: ['dag', 'dagen'], writer: ['schrijver', 'schrijvers'], person: ['persoon', 'personen'], role: ['rol', 'rollen'], word: ['woord', 'woorden'], tag: ['tag', 'tags'], category: ['categorie', 'categorieën'], list: ['lijst', 'lijsten'], cover: ['cover', 'covers'] },
 };
-const plural = (n, word) => `${n} ${COUNTED[lang][word][n === 1 ? 0 : 1]}`;
+const plural = (n, word) => `${statNumber(n)} ${COUNTED[lang][word][n === 1 ? 0 : 1]}`;
+
+/** How wide the number is as shown, in digits: the point in 3.563 takes about a third of one. */
+const numberWidth = (n) => [...statNumber(n)].reduce((width, c) => width + (/\d/.test(c) ? 1 : .35), 0);
 
 /** Fills the text that is written out in index.html. */
 function localize() {
@@ -266,6 +289,20 @@ DB.del = (id) => rawBooks.del(id).then(() => {
   seen.delete(id);
   shelfChannel?.postMessage({ id, deleted: true, dirty: sync.dirty[id] || null });
 });
+/** What another tab wrote is drawn a moment later, together with what it writes until then: a change to two hundred books is a few drawings, not two hundred. */
+const drawOthers = { timer: 0, ids: new Set() };
+function drawSoon(id) {
+  drawOthers.ids.add(id);
+  drawOthers.timer ||= setTimeout(() => {
+    const ids = new Set(drawOthers.ids);
+    drawOthers.timer = 0;
+    drawOthers.ids.clear();
+    renderLibrary();
+    renderTrashCount();
+    // Its page, open here, as it is now (as after a sync): it would offer what no longer applies.
+    if (ids.has(openedBook?.id)) showAgain(openedBook);
+  }, 120);
+}
 /** Another tab wrote book `id` (or deleted it): this tab takes it as it is kept now. */
 async function otherTabWrote({ id, deleted, dirty }) {
   if (!id) return;
@@ -292,11 +329,7 @@ async function otherTabWrote({ id, deleted, dirty }) {
   }
   sortBooks();
   trash.sort(byTrashed);
-  renderLibrary();
-  renderTrashCount();
-  // Its page, open here, as it is now (as after a sync): it would offer what no longer applies. Not
-  // while something is typed in it (a page number): that is never thrown away.
-  if (bookPageOpen() && !sheet.edited && openedBook?.id === id && books.includes(openedBook)) openBook(openedBook);
+  drawSoon(id);
 }
 
 /** A book as the app keeps it since 3.13.0, whatever shape it comes in (an old file, the server's history, an old copy): with its reads. */
@@ -340,17 +373,21 @@ const GUARD = new URLSearchParams(location.search).has('guard') && Object.create
 const guarded = (b) => { if (GUARD && b && Object.getPrototypeOf(b) === Object.prototype) Object.setPrototypeOf(b, GUARD); return b; };
 
 /** A new book from a flat proposal (a lookup, the assistant, a form): one edition. */
-async function addBook(data) {
-  if (Array.isArray(data.people)) data = { ...data, people: rolesStored(data.people) };
+const addBook = async (data) => (await addBooks([data]))[0];
+/** Several books added at once, drawn once. → the books, in the order given */
+async function addBooks(several) {
   // A proposal says its reading list and its sentence as books were kept before 3.13.0: the book made of it has reads.
-  const book = R.adopt(ours(W.newWork({ id: newId(), added: new Date().toISOString(), title: '', author: '', lists: {}, ...data }, statusIds())), { group: readingGroup() });
-  books.unshift(book);
-  const was = dirtyOf([book]);
-  touch(book.id, book);
+  const added = several.map((data) => R.adopt(ours(W.newWork({ id: newId(), added: new Date().toISOString(), title: '', author: '', lists: {}, ...data,
+    ...(Array.isArray(data.people) && { people: rolesStored(data.people) }) }, statusIds())), { group: readingGroup() }));
+  const was = dirtyOf(added);
+  for (const book of added) {
+    books.unshift(book);
+    touch(book.id, book);
+  }
   renderLibrary();
-  await writeBooks([book], was);
-  if (!book.pending) findOriginal(book);   // in the background (a scan made offline: once it is looked up)
-  return book;
+  await writeBooks(added, was);
+  for (const book of added) if (!book.pending) findOriginal(book);   // in the background (a scan made offline: once it is looked up)
+  return added;
 }
 
 async function saveBook(book) {
@@ -414,11 +451,23 @@ function keepShelf() {
   return keeping;
 }
 
-/** Puts a book back exactly as it was (`copy`, a structuredClone of it), and saves it. */
+/**
+ * Puts a book back exactly as it was (`copy`, a structuredClone of it), on the shelf or in the Trash
+ * as the copy says, and saves it. Its editions and reads stay the objects they are, for a form that
+ * holds one; its open page shows it.
+ */
 async function putBack(book, copy) {
-  for (const key of Object.keys(book)) delete book[key];
-  Object.assign(book, structuredClone(copy));
-  if (books.includes(book)) await saveBook(book); else await restoreBook(book);
+  const kept = books.includes(book) || trash.includes(book);
+  W.intoPlace(book, copy);
+  if (kept) {
+    books = books.filter((b) => b !== book);
+    trash = trash.filter((b) => b !== book);
+    (book.trashed ? trash : books).push(book);
+    sortBooks();
+    trash.sort(byTrashed);
+    await saveBook(book);
+  } else await restoreBook(book);
+  showAgain(book);
 }
 
 /** Several books changed at once: one drawing, one sync. → how many lost their way to the booklog. */
@@ -1279,7 +1328,7 @@ async function applyRemote(changes, overruled = new Set()) {
   renderLibrary();
   renderTrashCount();
   // The open page of a book a sync changed shows it as it is now (a form open on it stays).
-  if (bookPageOpen() && books.includes(openedBook) && changes.some((c) => c.id === openedBook.id)) openBook(openedBook);
+  if (changes.some((c) => c.id === openedBook?.id)) showAgain(openedBook);
   if (failed) throw storageError(failed);
 }
 
@@ -1383,7 +1432,7 @@ async function mergeAside(entry, prefer = 'theirs') {
     // Both changed the same thing: you choose (Use mine keeps the rest of theirs too).
     entry.conflicts = conflicts;
     store.set('syncAside', sync.aside);
-    if (bookPageOpen() && openedBook === book) openBook(book);   // saying what both changed
+    showAgain(book);   // saying what both changed
     return false;
   }
   settleRating(both);
@@ -1398,7 +1447,7 @@ async function mergeAside(entry, prefer = 'theirs') {
   await beat(entry, book, sync.dirty, 'syncDirty', DB);
   dropAside(entry);
   // Its open page shows the two together (a form open on it stays).
-  if (bookPageOpen() && openedBook === book) openBook(book);
+  showAgain(book);
   return true;
 }
 
@@ -1961,9 +2010,12 @@ function formatPicker(initial) {
 /** The languages the booklog mostly has: first wherever a language is chosen. */
 const MAIN_LANGUAGES = ['nl', 'en', 'fr', 'de'];
 // Every language by its name in the app's language (Engels, Japans; English, Japanese), as the
-// browser knows it; the main four also where it doesn't.
+// browser knows it; the main four, and the old languages browsers leave out, also where it doesn't.
 const LANGUAGE_DISPLAY = (() => { try { return new Intl.DisplayNames([lang], { type: 'language' }); } catch { return null; } })();
-const MAIN_NAMES = { en: { nl: 'Dutch', en: 'English', fr: 'French', de: 'German' }, nl: { nl: 'Nederlands', en: 'Engels', fr: 'Frans', de: 'Duits' } };
+const MAIN_NAMES = {
+  en: { nl: 'Dutch', en: 'English', fr: 'French', de: 'German', grc: 'Ancient Greek', ang: 'Old English', non: 'Old Norse', myz: 'Classical Mandaic' },
+  nl: { nl: 'Nederlands', en: 'Engels', fr: 'Frans', de: 'Duits', grc: 'Oudgrieks', ang: 'Oudengels', non: 'Oudnoords', myz: 'Klassiek Mandees' },
+};
 /** A language as the app's language names it (Engels, Japans). */
 function languageIn(code) {
   let name = '';
@@ -2085,20 +2137,6 @@ function fromOpenLibraryEdition(d) {
     pages: d.number_of_pages > 0 ? d.number_of_pages : null,
     cover: d.cover?.medium || d.cover?.large || '',
     isbn: '',
-  };
-}
-
-function fromOpenLibrarySearch(d) {
-  const isbn = (d.isbn || []).find((x) => x.length === 13) || '';
-  return {
-    title: [d.title, d.subtitle].filter(Boolean).join(': '),
-    author: (d.author_name || []).slice(0, 3).join(', '),
-    publisher: (d.publisher || [])[0] || '',
-    date: d.first_publish_year ? String(d.first_publish_year) : '',
-    pages: d.number_of_pages_median > 0 ? d.number_of_pages_median : null,
-    cover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg` : '',
-    isbn,
-    ...(/^\/works\/OL\d+W$/.test(d.key || '') && { olid: d.key.split('/').pop() }),
   };
 }
 
@@ -2630,7 +2668,7 @@ const stars = (rating) => h('span', { class: 'stars', style: `--v:${Math.max(0, 
 /** When the book was read: "May 2013 · Apr 2018". */
 function readDates(b) {
   return sortedReviews(b).filter((r) => r.date).reverse()
-    .map((r) => new Date(`${r.date}T12:00:00`).toLocaleDateString(LOCALE, { month: 'short', year: 'numeric' })).join(' · ');
+    .map((r) => shortMonthAndYear(new Date(`${r.date}T12:00:00`))).join(' · ');
 }
 
 /**
@@ -2675,7 +2713,7 @@ function bookCard(book, onPick, tags, face) {
       tags));
 }
 
-const monthLabel = (iso) => new Date(iso).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' });
+const monthLabel = (iso) => monthAndYear(new Date(iso));
 const yearLabel = (iso) => String(new Date(iso).getFullYear());
 
 function dayLabel(iso) {
@@ -2685,8 +2723,8 @@ function dayLabel(iso) {
   if (days <= 0) return t('Today');
   if (days === 1) return t('Yesterday');
   // Further back, a month is fine enough (and keeps years of reading from being all headings).
-  if (days > 45) return d.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' });
-  return d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+  if (days > 45) return monthAndYear(d);
+  return d.getFullYear() === now.getFullYear() ? dayAndMonth(d) : fullDay(d);
 }
 
 /* ───────────────────────── Where you are: the menu ───────────────────────── */
@@ -2796,7 +2834,7 @@ function renderNav() {
   const link = (target, href, isCurrent, name, count, inSheet) => h('a', {
     class: 'nav-item', href, 'aria-current': isCurrent ? 'page' : null, 'data-list': typeof target === 'string' ? target : null,
     onclick: inSheet ? (e) => { e.preventDefault(); closeLayersThen(() => setView(target)); } : go(target),
-  }, h('span', { text: name }), h('b', { text: String(count) }));
+  }, h('span', { text: name }), h('b', { text: statNumber(count) }));
   const item = (id, name, count, inSheet) => link(id, id ? `#/list/${encodeURIComponent(id)}` : '#/', view.list === id && plain, name, count, inSheet);
   const seriesCount = new Set(books.map((b) => b.series).filter(Boolean)).size;
   // Only what has books on it (and what is open): an empty list is no place to go.
@@ -2808,7 +2846,7 @@ function renderNav() {
   const searchItem = (s, inSheet) => h('a', {
     class: 'nav-item', href: s.address || '#/', 'aria-current': s === here ? 'page' : null, 'data-search': s.id,
     onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); if (inSheet) closeLayersThen(() => openSearch(s)); else openSearch(s); },
-  }, h('span', { text: s.value }), h('b', { text: searchCounts.get(s.id) ?? '' }));
+  }, h('span', { text: s.value }), h('b', { text: searchCounts.has(s.id) ? statNumber(searchCounts.get(s.id)) : '' }));
   if (saved.length) recountSearches();
   const searches = (inSheet) => saved.length > 0 && h('div', { class: inSheet ? 'nav-group more-searches' : 'nav-group' },
     h('span', { class: 'nav-label', text: t('Searches') }), saved.map((s) => searchItem(s, inSheet)));
@@ -3010,7 +3048,9 @@ function facetsOf() {
   }
   if (VISITING) { for (const facet of facets) facet.edition = facet.values.some((v) => v.edition); return facets; }
   const host = booklogHost();
-  const alike = W.twins(books);
+  // Worked out when first asked for: it goes over the whole shelf, and every drawing makes the facets.
+  let alike = null;
+  const twin = (b) => (alike ??= W.twins(books)).has(b.id);
   // These are said in full, so each also says how it reads when it is left out (`notName`).
   facets.push({ key: 'other', name: t('Other'), values: [
     // A copy said to have no cover at all (`noCover`, from the cover queue) is apart, so the queue can end at zero.
@@ -3019,7 +3059,7 @@ function facetsOf() {
     // A photo taken in the scanner stays one once the server keeps it (`coverPhoto`), until it is straightened or replaced.
     { value: 'photo', name: t('Own photo as cover'), notName: t('No own photo as cover'), ...ofCopy((b, e) => !!e.coverPhoto || (!e.cover && !!e.thumb)) },
     host && { value: 'booklog', name: t('On {host}', { host }), notName: t('Not on {host}', { host }), test: (b) => !!b.boeken },
-    alike.size > 0 && { value: 'twins', name: t('Possibly the same book'), notName: t('Not possibly the same book'), test: (b) => alike.has(b.id) },
+    { value: 'twins', name: t('Possibly the same book'), notName: t('Not possibly the same book'), test: twin },
     // What Needs attention looks for (openAttentionPage), each a filter of its own too.
     { value: 'nopages', name: t('No page count'), notName: t('With a page count'), ...ofCopy((b, e) => ['paper', 'ebook'].includes(formatIn(b, e)) && !e.pages && !e.publication) },
     { value: 'notfound', name: t('Not found by the catalogues'), notName: t('Found by the catalogues'), test: (b) => !!(b.unresolved || b.pending) },
@@ -3089,7 +3129,7 @@ function openFilterSheet(inScope) {
     // A filter that can't tell the place's books apart is not worth showing: one whose only
     // value every book has, or none.
     const tells = values.length > 1 || (values.length === 1 && counts[facet.values.indexOf(values[0])] < inScope.length);
-    return [facet.key, tells || held.length ? { values, digits: String(Math.max(0, ...counts)).length } : null];
+    return [facet.key, tells || held.length ? { values, width: numberWidth(Math.max(0, ...counts)) } : null];
   }));
   const draw = () => {
     const left = inScope.filter((b) => passes(b, facets, null, draft)).length;
@@ -3131,7 +3171,7 @@ function openFilterSheet(inScope) {
                 draw();
               },
             }),
-            h('span', { text: v.name }), h('b', { text: String(v.count) })))));
+            h('span', { text: v.name }), h('b', { text: statNumber(v.count) })))));
           return h('div', { class: 'sheet-section facet' }, h('h3', { text: facet.name }), menu);
         }
         return h('div', { class: 'sheet-section facet' },
@@ -3145,7 +3185,7 @@ function openFilterSheet(inScope) {
               draft = { ...draft, [facet.key]: [...chosen.filter((x) => x !== v.value && x !== NOT + v.value), ...(then ? [then] : [])] };
               draw();
             },
-          }, state(v) === 'out' && icon('ban'), h('span', { text: v.name }), h('b', { text: String(v.count), style: `min-width: ${place.digits}ch` })))));
+          }, state(v) === 'out' && icon('ban'), h('span', { text: v.name }), h('b', { text: statNumber(v.count), style: `min-width: ${place.width}ch` })))));
       }).filter(Boolean),
       h('div', { class: 'btn-row sheet-actions' },
         h('button', { class: 'btn btn-outline', type: 'button', text: t('Clear'), disabled: !Object.values(draft).some((values) => values.length), onclick: () => { draft = {}; draw(); } }),
@@ -3746,8 +3786,9 @@ function openWikidataChoice(name, back) {
   const say = (text) => fill(list, h('p', { class: 'sheet-note', text }));
   const draw = (rows) => (rows.length ? fill(list, rows.map((s) => h('div', { class: `list-row nav-row${s.n ? '' : ' is-empty'}` },
     h('button', { class: 'list-name', type: 'button', onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      try { await lookUpSeries(name, { wikidata: s }); renderLibrary(); back(); } catch (err) { e.currentTarget.disabled = false; toast(err.message); }
+      const button = e.currentTarget;   // (gone from the event once something is waited for)
+      button.disabled = true;
+      try { await lookUpSeries(name, { wikidata: s }); renderLibrary(); back(); } catch (err) { button.disabled = false; toast(err.message); }
     } }, h('span', { text: s.label }), h('small', { text: [s.description, t('{n} numbered', { n: s.n }), s.id === now && t('now')].filter(Boolean).join(' · ') })),
     h('span', { class: 'list-go', 'aria-hidden': 'true' }, icon('chevron'))))) : say(t('Wikidata finds nothing by that name.')));
   const search = async () => {
@@ -3786,17 +3827,12 @@ function openVolumes(name, volumes) {
 
 /** Volumes you want: each a book on To read, in no place, with the series and its number, and Hardcover's cover (kept on the server). One Undo. */
 async function wantVolumes(name, volumes) {
-  const added = [];
-  for (const v of volumes) {
-    const book = await addBook({
-      title: v.title, author: (v.authors || []).join(', '), series: name, seriesNumber: v.n, date: v.year ? String(v.year) : '',
-      ...(v.cover && { cover: v.cover, coverSource: v.cover }), lists: { 'to-read': { at: new Date().toISOString() } },
-    });
-    added.push(book);
-  }
+  const added = await addBooks(volumes.map((v) => ({
+    title: v.title, author: (v.authors || []).join(', '), series: name, seriesNumber: v.n, date: v.year ? String(v.year) : '',
+    ...(v.cover && { cover: v.cover, coverSource: v.cover }), lists: { 'to-read': { at: new Date().toISOString() } },
+  })));
   // The server keeps the pictures, one after another (no book points at another site).
   (async () => { for (const [b, v] of added.map((b, i) => [b, volumes[i]])) if (v.cover) await keepCover(W.mainEdition(b), { url: v.cover }, b); })();
-  renderLibrary();
   toast(added.length === 1 ? t('On To read: {title}', { title: added[0].title }) : t('{n} on To read', { n: plural(added.length, 'book') }), {
     action: t('Undo'), ms: 8000, onAction: async () => { for (const b of added) await removeBook(b); },
   });
@@ -4082,7 +4118,6 @@ const STAT_FORMATS = [...FORMATS, ''];
 // Three hues apart in lightness and hue, checked for colour blindness on both themes' ground
 // (styles.css: --series-*); a format that isn't said is grey.
 const STAT_COLOURS = { paper: 'var(--series-1)', ebook: 'var(--series-2)', audiobook: 'var(--series-3)', '': 'var(--series-none)' };
-const statNumber = (n, digits = 0) => n.toLocaleString(LOCALE, { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
 /** An SVG element, as h() makes an HTML one. */
 function svg(tag, attrs, ...kids) {
@@ -4697,7 +4732,7 @@ function evidenceFold(f, groups, byId, labels) {
 function evidenceReads(g, byId, kind) {
   const perBook = new Map();
   for (const r of g.reads) (perBook.get(r.book) || perBook.set(r.book, []).get(r.book)).push(r);
-  const day = (r) => (r.yearOnly ? String(r.year) : new Date(`${r.date}T12:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }));
+  const day = (r) => (r.yearOnly ? String(r.year) : shortDay(new Date(`${r.date}T12:00:00`)));
   const extra = (r) => (g.show === 'format' ? formatName(r.format) : g.show === 'language' ? languageName(r.language) : '');
   // Read again: one rating after the other.
   const between = kind === 'rereads' ? ' → ' : ' · ';
@@ -4840,7 +4875,7 @@ function erasBars(eras, name, legend = null) {
 
 /** 'YYYY-MM' as "December 2026", 'YYYY' as itself. */
 const monthName = (key) => (key.length === 7
-  ? new Date(`${key}-15T12:00:00`).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })
+  ? monthAndYear(new Date(`${key}-15T12:00:00`))
   : key);
 
 function journalEvents(rows, within) {
@@ -5207,17 +5242,17 @@ function drawPicking() {
   fill($('pickBar'),
     h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Stop selecting'), title: t('Stop selecting'), onclick: closeLayer }, icon('x')),
     // The number apart from its word: on a phone there is only room for the number (styles.css).
-    n ? h('span', { class: 'pick-count' }, String(n), h('span', { class: 'pick-word', text: t('{n} selected', { n }).replace(String(n), '') }))
+    n ? h('span', { class: 'pick-count' }, statNumber(n), h('span', { class: 'pick-word', text: t('{n} selected', { n: '' }) }))
       : h('span', { class: 'pick-count', text: t('Select books') }),
     // Selected books the search or a filter hides: said, and shown on a click.
     // On a phone an eye and the number (styles.css).
-    hidden > 0 && h('button', { class: 'link-btn pick-hidden', type: 'button', title: t('{n} not shown', { n: hidden }), onclick: () => showPicked(true) },
-      h('span', { class: 'pick-long', text: t('{n} not shown', { n: hidden }) }),
-      h('span', { class: 'pick-short', 'aria-hidden': 'true' }, icon('eye'), String(hidden))),
+    hidden > 0 && h('button', { class: 'link-btn pick-hidden', type: 'button', title: t('{n} not shown', { n: statNumber(hidden) }), onclick: () => showPicked(true) },
+      h('span', { class: 'pick-long', text: t('{n} not shown', { n: statNumber(hidden) }) }),
+      h('span', { class: 'pick-short', 'aria-hidden': 'true' }, icon('eye'), statNumber(hidden))),
     // With books selected elsewhere, all of these are added to them, or these taken off again.
     shown.rows.length > 0 && h('button', {
       class: 'link-btn', type: 'button', onclick: pickAll,
-      text: all ? (hidden ? t('Deselect {n}', { n: shown.rows.length }) : t('None')) : hidden ? t('Add all {n}', { n: shown.rows.length }) : t('All {n}', { n: shown.rows.length }),
+      text: all ? (hidden ? t('Deselect {n}', { n: statNumber(shown.rows.length) }) : t('None')) : hidden ? t('Add all {n}', { n: statNumber(shown.rows.length) }) : t('All {n}', { n: statNumber(shown.rows.length) }),
     }),
     photos.length > 0 && h('button', {
       class: 'btn btn-outline pick-straighten', type: 'button', title: t('Straighten covers'), 'aria-label': t('Straighten covers'),
@@ -5409,7 +5444,7 @@ function openBulkEdit(chosen) {
     const shared = values.size === 1 ? [...values][0] : null;
     // Where they differ, the field says how: "Earthsea, on 2 of them", or "3 different".
     const said = [...values].filter(Boolean);
-    const mixed = said.length === 1 ? t('{value}, on {n} of them', { value: said[0], n: count((b) => get(b) === said[0]) }) : t('{n} different', { n: said.length });
+    const mixed = said.length === 1 ? t('{value}, on {n} of them', { value: said[0], n: statNumber(count((b) => get(b) === said[0])) }) : t('{n} different', { n: statNumber(said.length) });
     let cleared = false;
     const input = h('input', { value: shared || '', autocomplete: 'off', autocapitalize: 'words', list: suggest?.id, placeholder: shared === null ? mixed : '' });
     // Only where any of them has one is there anything to empty.
@@ -5577,7 +5612,7 @@ function openBulkEdit(chosen) {
     sheetHead(t('Edit {books}', { books: plural(n, 'book') }), n > 3 ? t('{titles} and {n} more', { titles, n: n - 3 }) : titles),
     // Selected, but searched or filtered out of sight: the last place to notice them.
     away.length > 0 && h('p', { class: 'sheet-note bulk-away', text: t('Not in the view now: {titles}', {
-      titles: away.length > 5 ? t('{titles} and {n} more', { titles: away.slice(0, 5).map(displayTitle).join(', '), n: away.length - 5 }) : away.map(displayTitle).join(', '),
+      titles: away.length > 5 ? t('{titles} and {n} more', { titles: away.slice(0, 5).map(displayTitle).join(', '), n: statNumber(away.length - 5) }) : away.map(displayTitle).join(', '),
     }) }),
     published > 0 && h('p', { class: 'sheet-note bulk-booklog', text: published === n
       ? t('These are on {host}: what changes is published there within a few minutes.', { host })
@@ -5667,7 +5702,7 @@ function openStraightenCovers(chosen) {
 
   const titles = chosen.slice(0, 3).map(displayTitle).join(', ');
   const body = h('div', { class: 'straighten' },
-    sheetHead(t('Straighten covers'), chosen.length > 3 ? t('{titles} and {n} more', { titles, n: chosen.length - 3 }) : titles),
+    sheetHead(t('Straighten covers'), chosen.length > 3 ? t('{titles} and {n} more', { titles, n: statNumber(chosen.length - 3) }) : titles),
     note, grid,
     h('div', { class: 'btn-row sheet-actions' },
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: () => sheet.close() }),
@@ -5839,7 +5874,7 @@ function openProposeCategories(chosen) {
 
   const titles = chosen.slice(0, 3).map(displayTitle).join(', ');
   const body = h('div', { class: 'propose' },
-    sheetHead(t('Propose categories'), chosen.length > 3 ? t('{titles} and {n} more', { titles, n: chosen.length - 3 }) : titles),
+    sheetHead(t('Propose categories'), chosen.length > 3 ? t('{titles} and {n} more', { titles, n: statNumber(chosen.length - 3) }) : titles),
     note, list,
     h('div', { class: 'btn-row sheet-actions' },
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: () => sheet.close() }),
@@ -6694,7 +6729,7 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
 
   // The cover: tap it to choose a picture; or paste or drop one while no text field has the cursor.
   // With several editions each has its own, changed on its sheet.
-  const cover = whole && coverControl(() => src, () => form, () => ({ isbn: f.isbn.value.replace(/[^0-9Xx]/g, '') || src.isbn, title: f.title.value.trim() || book.title, author: writersIn(who.value()).join(', ') || book.author }));
+  const cover = whole && coverControl(() => src, () => form, () => ({ isbn: codesOf(f.isbn.value, src).isbn, title: f.title.value.trim() || book.title, author: writersIn(who.value()).join(', ') || book.author }));
   const again = () => openBookForm({ book, isNew, heading, subheading, onSaved, onClose, back, onCancel });
 
   const form = h('form', {
@@ -6713,7 +6748,7 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
     whole && facts.extentRow,
     whole && facts.publicationRow,
     whole && facts.isbnRow,
-    h('div', { class: 'field-row series-fields' }, field(t('Series'), f.series), field(t('Number'), f.seriesNumber)),
+    h('div', { class: 'field-row' }, field(t('Series'), f.series), field(t('Number'), f.seriesNumber)),
     seriesNames,
     whole && h('div', { class: 'field' }, h('span', { text: t('Language') }), language.el),
     h('label', { class: 'field' }, h('span', { text: t('Original language') }), original.el),
@@ -6838,7 +6873,7 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
   const error = h('p', { class: 'field-error', hidden: true });
   const on = {};
   for (const [id, entry] of Object.entries(src.lists || {})) on[id] = { ...entry };
-  const cover = coverControl(() => view, () => form, () => ({ isbn: facts.f.isbn.value.replace(/[^0-9Xx]/g, '') || src.isbn, title: title.value.trim() || book.title, author: book.author }));
+  const cover = coverControl(() => view, () => form, () => ({ isbn: codesOf(facts.f.isbn.value, src).isbn, title: title.value.trim() || book.title, author: book.author }));
   const again = () => openEditionForm(book, ed, { back, from, onSaved });
   const reads = isNew ? [] : R.reviewsOf(book).filter((r) => r.ed === ed.id);
   const open = W.OPEN.includes(R.readingList(book));
@@ -7009,7 +7044,7 @@ const readingGroup = () => [...new Set([...W.STATUS, ...lists.filter((l) => l.gr
 
 const longDate = (day) => (/^\d{4}$/.test(day) ? t('in {year}', { year: day })
   : /^\d{4}-\d\d$/.test(day) ? monthLabel(`${day}-15`)
-  : new Date(`${day}T12:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }));
+  : fullDay(new Date(`${day}T12:00:00`)));
 const isDay = (date) => /^\d{4}-\d\d-\d\d$/.test(String(date || ''));
 /** Two days as one span, saying only what differs: "16–17 December 2026", "16 November – 2 December 2026". */
 const dayRange = (from, to) => new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })
@@ -7527,7 +7562,7 @@ function openDescribe(shared, found) {
         const added = adding.last;
         if (!added || added.book !== result) return;
         keepPhoto(added);
-        const status = lists.some((l) => l.group === READING && result.lists?.[l.id]);
+        const status = lists.some((l) => l.group === READING && R.ownLists(result)[l.id]);
         if (!added.attached && forBooklog(status, added.edition.language, result.categories)) {
           result.boekenWanted = true;
           await saveBook(result);
@@ -7993,9 +8028,9 @@ function confirmDrop(book) {
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: () => openBook(book) }),
       h('button', {
         class: 'btn btn-primary', type: 'button',
-        onclick: () => {
+        onclick: async () => {
           sheet.close();
-          trashBook(book, { dropped: true });
+          await trashBook(book, { dropped: true });   // refused, it says so and stays: no "Book dropped"
           toast(t('Book dropped'), { action: t('Undo'), onAction: () => putBackBook(book) });
         },
       }, icon('trash'), t('Drop')))));
@@ -8201,6 +8236,10 @@ function neighbour(book, step) {
 /** The book whose page is open in the sheet, if that is what the sheet shows. */
 let openedBook = null;
 const bookPageOpen = () => sheet.isOpen && !!openedBook && !!$('sheetBody').querySelector('.book-page');
+/** The open page of `book`, if it is open, as the book is now. Not while something is typed in it (a page number): that is never thrown away. */
+function showAgain(book) {
+  if (bookPageOpen() && !sheet.edited && openedBook === book && books.includes(book)) openBook(book);
+}
 
 function turnTo(step) {
   const next = bookPageOpen() && neighbour(openedBook, step);
@@ -8370,7 +8409,7 @@ async function openAddressedBook(retry = true) {
 /** An edition in the Editions section of its book's page: its cover, a line about it, the lists it is on, when it was read. Tapping it opens its sheet. */
 function editionRow(book, e, again) {
   const reads = R.reviewsOf(book).filter((r) => r.ed === e.id && r.date).sort((x, y) => (x.date < y.date ? -1 : 1))
-    .map((r) => new Date(`${r.date}T12:00:00`).toLocaleDateString(LOCALE, { month: 'short', year: 'numeric' }));
+    .map((r) => shortMonthAndYear(new Date(`${r.date}T12:00:00`)));
   const reading = W.OPEN.includes(R.readingList(book)) && (W.editionOf(book, R.editionReading(book)) || W.mainEdition(book)) === e;
   const tags = listsOf({ ...book, lists: {}, reads: [] }, e).map(({ list, note }) => (note ? `${listName(list)}: ${note}` : listName(list)));
   return h(VISITING ? 'div' : 'button', VISITING ? { class: 'edition-row' } : { class: 'edition-row', type: 'button', onclick: () => openEditionForm(book, e, { back: again }) },
@@ -9361,11 +9400,11 @@ function openRestorePage() {
     const kindRow = (kind) => {
       const p = plan[kind];
       const parts = [
-        p.added.length && t('{n} new', { n: p.added.length }),
-        p.same.length && t('{n} the same', { n: p.same.length }),
-        p.differ.length && t('{n} different', { n: p.differ.length }),
-        p.deleted.length && t('{n} deleted since', { n: p.deleted.length }),
-        p.stay && t('{n} only here', { n: p.stay }),
+        p.added.length && t('{n} new', { n: statNumber(p.added.length) }),
+        p.same.length && t('{n} the same', { n: statNumber(p.same.length) }),
+        p.differ.length && t('{n} different', { n: statNumber(p.differ.length) }),
+        p.deleted.length && t('{n} deleted since', { n: statNumber(p.deleted.length) }),
+        p.stay && t('{n} only here', { n: statNumber(p.stay) }),
       ].filter(Boolean);
       return h('div', { class: 'restore-row' }, h('span', { text: RECORD_KIND[kind]() }), h('small', { text: parts.join(' · ') || '—' }));
     };
@@ -9373,7 +9412,7 @@ function openRestorePage() {
     const titles = (label, rows) => rows.length > 0 && h('details', { class: 'restore-titles' },
       h('summary', { text: label }),
       h('ul', null, rows.slice(0, 200).map(([text, aside]) => h('li', null, text, aside && h('small', { text: ` · ${aside}` }))),
-        rows.length > 200 && h('li', { text: t('and {n} more', { n: rows.length - 200 }) })));
+        rows.length > 200 && h('li', { text: t('and {n} more', { n: statNumber(rows.length - 200) }) })));
     const chip = (value, label) => h('button', {
       class: 'chip', type: 'button', text: label, 'aria-pressed': String(prefer === value),
       onclick: (e) => { prefer = value; for (const c of e.target.parentNode.children) c.setAttribute('aria-pressed', String(c === e.target)); update(); },
@@ -10098,7 +10137,7 @@ function openAboutPage() {
  */
 function openReleaseNotes() {
   const body = h('div', { class: 'release-notes' }, h('p', { class: 'sheet-note', text: t('Loading…') }));
-  sheet.open(h('div', null, pageHead(t('Release notes'), t('Version {version}', { version: APP_VERSION }), openAboutPage), body));
+  sheet.open(h('div', null, pageHead(t('Release notes'), t('Version {version}', { version: APP_VERSION })), body));
   fetch('docs/release-notes.md', { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status)))).then((text) => {
     const releases = text.split(/^(?=## )/m).filter((part) => part.startsWith('## '));
     const shown = (n) => fill(body, releases.slice(0, n).map(notesSection),
@@ -10202,7 +10241,7 @@ function openAttentionPage() {
   const row = ({ issue, n }) => h('div', { class: 'list-row nav-row attention-row' },
     h('button', { class: 'list-name', type: 'button', onclick: () => go(issue) },
       h('span', { text: issue.name() }), h('small', { text: issue.about() })),
-    h('b', { class: 'attention-count', text: String(n) }),
+    h('b', { class: 'attention-count', text: statNumber(n) }),
     h('span', { class: 'attention-actions' },
       h('button', { class: 'link-btn', type: 'button', title: t('Hide this for a month'), text: t('Later'),
         onclick: async () => { await setAttention(issue.key, { until: new Date(Date.now() + 30 * 864e5).toISOString(), off: null }); redraw(); } }),
@@ -10215,7 +10254,7 @@ function openAttentionPage() {
     waiting.length > 0 && h('div', { class: 'sheet-section' },
       h('h3', { text: t('Not now') }),
       h('div', { class: 'list-rows' }, waiting.map(({ issue, n }) => h('div', { class: 'list-row attention-row' },
-        h('span', { class: 'list-name' }, h('span', { text: issue.name() }), h('small', { text: [until(issue.key), n ? (issue.sync ? String(n) : plural(n, 'book')) : ''].filter(Boolean).join(' · ') })),
+        h('span', { class: 'list-name' }, h('span', { text: issue.name() }), h('small', { text: [until(issue.key), n ? (issue.sync ? statNumber(n) : plural(n, 'book')) : ''].filter(Boolean).join(' · ') })),
         h('button', { class: 'link-btn', type: 'button', text: t('Check again'), onclick: async () => { await setAttention(issue.key, { off: null, until: null }); redraw(); } })))))));
 }
 
@@ -11092,7 +11131,7 @@ async function onIsbn(isbn) {
     // Scanning onto "Lent out" or "Read" is also how a book you already have gets there: the
     // reading status is the book's, the rest is that edition's.
     const before = structuredClone(existing);
-    const missing = scanner.target.filter((id) => !(isStatus(id) ? existing.lists?.[id] : edition.lists?.[id]));
+    const missing = scanner.target.filter((id) => !(isStatus(id) ? R.ownLists(existing)[id] : edition.lists?.[id]));
     if (!missing.length) {
       showCard(card({
         status: listNames(scanner.target) ? t('Already on {lists}', { lists: listNames(scanner.target) }) : t('Already on your shelf'), tone: 'warn', book: existing, edition,
@@ -11364,7 +11403,9 @@ function bindEvents() {
   $('addBtn').addEventListener('click', () => openAdd());
   $('settingsBtn').addEventListener('click', openSettings);
   $('sortBtn').addEventListener('click', openSortSheet);
-  $('search').addEventListener('input', () => { picking.only = false; renderLibrary(); });
+  // A moment after the last key, so that typing never waits for the shelf to be drawn.
+  let typed = 0;
+  $('search').addEventListener('input', () => { picking.only = false; clearTimeout(typed); typed = setTimeout(renderLibrary, 120); });
   $('viewSeg').addEventListener('click', (e) => {
     const mode = e.target.closest('button')?.dataset.view;
     if (!VIEWS.includes(mode) || mode === view.mode) return;

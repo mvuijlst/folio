@@ -71,7 +71,7 @@ export DJANGO_DEBUG=1
 venv/bin/python manage.py migrate && venv/bin/python manage.py createcachetable
 venv/bin/python manage.py createsuperuser
 venv/bin/python manage.py runserver   # serves the app too, at http://localhost:8000
-venv/bin/python manage.py test
+venv/bin/python manage.py test        # with a fast password hasher (config/runner.py), the tests only
 node --test "../tests/*.test.mjs"     # the app's own logic (works, backup, national catalogues, corners…)
 ```
 
@@ -170,7 +170,8 @@ opens the old address any more, its nginx site can become a redirect.
 
 Pushing to the repository deploys to the server (`.github/workflows/deploy.yml`, which lists the
 secrets it needs): it copies the files whose content changed and, where the sync server is set up,
-installs its requirements, migrates and restarts it. Before anything is copied both test suites
+installs its requirements (`requirements.txt` names exact versions, the ones the tests ran with; raise
+them there), migrates and restarts it. Before anything is copied both test suites
 must pass (the app's with Node, the server's with `manage.py test shelf`), and three scripts in
 Chrome, among them a reader's whole journey ([development.md](development.md)), and it checks that
 every script parses and that `index.html` and `app.js` say the same version; the README, `docs/`
@@ -188,8 +189,7 @@ A sync says which shape of book the app speaks (`"schema": 5`: books with editio
 the Trash since 2.33.0, reads since 3.0, which a book is sent with both ways, and since 3.13.0
 kept on the device too and stored as they come). The server refuses a sync without the current one (409, *This version of
 Folio is out of date…*), so a copy of the app from before can never write books in an old shape
-over new ones; it shows that under Settings and updates itself the next time it is opened. The one-time
-conversion of a shelf is `manage.py to_works` (see [booklog.md](booklog.md#books-with-editions-and-what-a-version-was)).
+over new ones; it shows that under Settings and updates itself the next time it is opened.
 
 ## Nightly copies
 
@@ -363,15 +363,6 @@ sudo bash /home/django/folio-yusupov/server/setup-hardcover-sync.sh mvuijlst
 A night with nothing to send logs nothing; a book that fails keeps its error, is tried again the
 next night, and makes the run exit non-zero. See what it did with `journalctl -u folio-hardcover.service`.
 
-## A list that became a mark
-
-`manage.py list_to_have --user NAME --list ID --have go|gone [--write]` gives the paper copies on
-a list *can go* or *gone* (gone also takes them off their places, as the app does), takes every
-copy off the list, and deletes the list. Copies that aren't paper only come off it, and are
-named. Without `--write` it only says what it would do. Changed books keep their `modified` and
-get a new `changed`, so every device fetches them. Made for *Mag weg* (`--list library --have
-go`, 2026-11-20); make a database copy first, as for any bulk change.
-
 ## Filling in what a shelf lacks
 
 Every job below fills only what is empty, and notes where it found it: an edition's `from`
@@ -448,12 +439,6 @@ everything else that works on `Book.data` keep it a read. Every book kept before
 back as it was (`manage.py check_reads`). A device sending the old shape is still understood;
 only the schema number keeps an older copy out.
 
-**After deploying 3.0.0**, once: `manage.py fill_started --user NAME` (it reads
-`BOEKEN_REPO_PATH`) gives past reads the day they started, from the booklog's git history: the
-first commit in which a post said `status: reading`. On a copy of production with a clone of
-the booklog from 2026-11-20: 35 reads. It changes nothing a device saved since, and can be run
-again. `--dry-run` says what it would do.
-
 **Before deploying**, the booklog was checked against the converted shelf: publishing, run as a
 dry run on a copy of production before and after the conversion, planned the same (nothing).
 
@@ -479,8 +464,7 @@ server keeps it as files (`cover`, `coverFull` in covers/own), and the copy insi
 dead weight: a sync leaves it out wherever the cover is a file (`covers.without_thumbs`), and the
 app drops it once the server has kept a cover it uploaded. A photo the server has no file of yet
 keeps it until it has. Offline, a cover then shows only if the browser still has the file
-(nginx lets it keep covers 30 days), as catalogue covers always did. For books from before 2.49.7: `manage.py drop_thumbs [--user NAME]
-[--dry-run]` (repeatable; `modified` stays, so every device fetches the slimmer book).
+(nginx lets it keep covers 30 days), as catalogue covers always did.
 
 ## Corrections from a file
 
@@ -505,5 +489,5 @@ record of the edition, else Google Books, else the ISBN's registration group (97
 without one, the book's original language when the edition is under the book's own title. Where an
 edition under its original title has an ISBN that says another language, the title wins and the
 ISBN is reported as probably another edition's. It lists what came out other than the original
-language, and what it could not tell. `manage.py mark_cover_photos` and `manage.py try_covers` are in
+language, and what it could not tell. `manage.py try_covers` is in
 [using.md](using.md).

@@ -413,7 +413,8 @@ const NAMES = {
 const FORMATS = { nl: { paper: 'op papier', ebook: 'op een scherm', audiobook: 'met je oren' }, en: { paper: 'on paper', ebook: 'on a screen', audiobook: 'by ear' } };
 const pct = (x) => `${Math.round(x * 100)}%`;
 const dec = (x, lang) => x.toFixed(1).replace('.', lang === 'nl' ? ',' : '.');
-const num = (n, lang) => Math.round(n).toLocaleString(lang === 'nl' ? 'nl-BE' : 'en-GB');
+const NUMBERS = { nl: new Intl.NumberFormat('nl-BE'), en: new Intl.NumberFormat('en-GB') };
+const num = (n, lang) => NUMBERS[lang === 'nl' ? 'nl' : 'en'].format(Math.round(n));
 const list = (xs, lang) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${lang === 'nl' ? 'en' : 'and'} ${xs.at(-1)}`);
 const era = (e) => (e.from === e.to ? `${e.from}` : `${e.from}–${e.to}`);
 const name = (c, labels) => (labels && labels[c]) || c;

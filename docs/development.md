@@ -56,8 +56,9 @@ marked the book as read, a write the storage refuses (an aborted transaction), B
 *Type the ISBN*, Around this date (the journal at a read, its calendar, Back to the book), and
 from the review of 3.19.0: an edition switched in one tab while the review is open in the other,
 a Delete for good the storage refuses, a journal on *Started* opened at the day a read ended,
-and the calendar's hollow dots (also under a search); and an audiobook's lengths said in English
-(*20h 27m*) but kept as the booklog's `20u 27m`, with the time left typed as *10:05*.
+and the calendar's hollow dots (also under a search); an audiobook's lengths said in English
+(*20h 27m*) but kept as the booklog's `20u 27m`, with the time left typed as *10:05*; Undo of an
+edition added, seen on the open page; a drop the storage refuses; and Back from the release notes.
 Each was a bug the unit suites couldn't see; add the next such one here. It takes about twenty
 seconds. The deploy runs it after the journey.
 
@@ -70,7 +71,8 @@ refused save that stores nothing and says so, and Back to the place, the search 
 left. Settings is walked by its rows, so a new page there is looked at by itself; a new sheet
 elsewhere gets a line in the script. What is known to be wrong is in `KNOWN`, with the stage of the
 plan that mends it: it doesn't fail the walk, but an entry that no longer happens does. One setting
-alone: `walk.mjs phone` (`large`, `desktop`); `SHOTS=folder` keeps a picture of each step. It takes
+alone: `walk.mjs phone` (`large`, `desktop`); `SHOTS=folder` keeps a picture of each step, `THEME=light`
+walks in the light theme. It takes
 about a minute, and runs last in the deploy.
 
 Opening the app with `?guard=1` makes reading a field that moved into the editions

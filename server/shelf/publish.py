@@ -62,7 +62,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-import yaml
 from django.conf import settings
 from django.utils import timezone
 
@@ -1224,7 +1223,7 @@ def plan_words(repo, terms, used_tags):
         front = {}
         if text is not None:
             match = FRONT.match(text)
-            front = (yaml.safe_load(match.group(1)) if match else None) or {}
+            front = (boeken.load_yaml(match.group(1)) if match else None) or {}
         if kind == 'tag' and term.get('gone'):
             # Taken off every book in the app: its page goes once no post has it.
             if slug not in used_tags and page.exists() and page not in plan.removals:
@@ -1244,7 +1243,7 @@ def plan_words(repo, terms, used_tags):
                 if old == slug or old in used_tags or not gone.exists():
                     continue
                 match = FRONT.match(gone.read_text(encoding='utf-8'))
-                its = (yaml.safe_load(match.group(1)) if match else None) or {}
+                its = (boeken.load_yaml(match.group(1)) if match else None) or {}
                 aliases = list(dict.fromkeys([*aliases, *(its.get('aliases') or []), f'{base}{old}/']))
                 plan.removals.append(gone)
                 merged.append(f'{old} → {slug}')
@@ -1452,6 +1451,12 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
         return groups, taken
 
     groups, taken = load()
+    stale = False   # the booklog was written to since (or a dry run left posts out): read it again
+
+    def write(plan):
+        nonlocal stale
+        stale = True
+        commit(repo, plan)
 
     counts = {'published': 0, 'settled': 0, 'failed': 0, 'waiting': 0}
 
@@ -1476,8 +1481,9 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 counts['published'] += 1
                 if dry_run:
                     groups.pop(str(row.data['drop'].get('boeken')), None)
+                    stale = True
                 else:
-                    commit(repo, plan)
+                    write(plan)
                     groups, taken = load()   # rereads of what went may have a new first read
             if not dry_run:
                 forget_drop(row)
@@ -1503,7 +1509,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 counts['published'] += 1
                 if dry_run:
                     continue
-                commit(repo, plan)
+                write(plan)
                 groups, taken = load()
             elif dry_run:
                 continue
@@ -1529,7 +1535,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 for path in [*plan.files, *plan.removals]:
                     say(f'    {path.relative_to(repo).as_posix()}')
                 if not dry_run:
-                    commit(repo, plan)
+                    write(plan)
                     groups, taken = load()
             counts['published' if plan and plan.writes else 'settled'] += 1
             if not dry_run:
@@ -1561,7 +1567,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
             for path in [*plan.files, *plan.pictures]:
                 say(f'    {path.relative_to(repo).as_posix()}')
             if plan.writes and not dry_run:
-                commit(repo, plan)
+                write(plan)
             counts['published' if plan.writes else 'settled'] += 1
             if not dry_run:
                 data = {k: v for k, v in row.data.items() if k not in ('boekenWanted', 'boekenError')}
@@ -1600,7 +1606,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 if dry_run:
                     continue
                 if plan.writes:
-                    commit(repo, plan)
+                    write(plan)
                     groups, taken = load()
                 if save_row(row, settle_unpublished(row.data, plan)):
                     continue   # changed in the app meanwhile: the rest waits for the next run
@@ -1623,7 +1629,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 if dry_run:
                     continue
                 if plan.writes:
-                    commit(repo, plan)
+                    write(plan)
                     groups, taken = load()
                 if save_row(row, settle_reads_gone(row.data, plan)):
                     continue
@@ -1638,7 +1644,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 for path in [*plan.files, *plan.pictures]:
                     say(f'    {path.relative_to(repo).as_posix()}')
                 if not dry_run:
-                    commit(repo, plan)
+                    write(plan)
             counts['published' if plan.writes else 'settled'] += 1
             if not dry_run:
                 save_row(row, stamp(row.data, plan))   # `modified` stays: nobody edited the book
@@ -1649,7 +1655,8 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
     from .models import Term
     terms = [t.data for t in Term.objects.filter(user=user, deleted=False) if t.data.get('kind') in TERM_DIRS]
     if terms:
-        groups, taken = load()
+        if stale:
+            groups, taken = load()
         used_tags = {str(tag) for group in groups.values() for post in group for tag in post.get('tags') or []}
         try:
             plan = plan_words(repo, terms, used_tags)
@@ -1658,7 +1665,7 @@ def run(user, repo, *, delay=120, dry_run=False, now=None, say=lambda line: None
                 for path in [*plan.files, *plan.removals]:
                     say(f'    {path.relative_to(repo).as_posix()}')
                 if not dry_run:
-                    commit(repo, plan)
+                    write(plan)
                 counts['published'] += 1
         except Exception as err:
             counts['failed'] += 1

@@ -43,6 +43,9 @@ const BOOKS = [
       { id: 'grey', format: 'paper', publisher: 'Grey Press', pages: 320, added: '2026-12-02T10:00:00.000Z' }],
     reads: [{ id: 'sw', ed: 'red', state: 'reading', started: '2026-12-10', date: '', listed: { at },
       review: { text: 'BeganHere', rating: 5, draft: true } }] },
+  { id: 'planned', v: 2, title: 'Planned Book', author: 'Jo Tester', added: '2026-12-01T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', publisher: 'Later Press', pages: 210, added: '2026-12-01T10:00:00.000Z' }],
+    reads: [{ id: 'pl', ed: 'e1', state: 'planned', date: '', listed: { at } }] },
   { id: 'binned', v: 2, title: 'Binned Book', author: 'Fay Tester', added: '2026-12-01T10:00:00.000Z', lists: {}, modified: at, trashed: '2026-12-15T10:00:00.000Z',
     editions: [{ id: 'e1', format: 'paper', publisher: 'Bin Press', pages: 100, added: '2026-12-01T10:00:00.000Z' }], reads: [] },
   { id: 'oneday', v: 2, title: 'One Day Book', author: 'Gil Tester', added: '2023-04-01T10:00:00.000Z', lists: {}, modified: at,
@@ -266,6 +269,63 @@ try {
   check((await a.stored('heard')).editions[0].duration === '20u 27m', '[A] the length should stay kept as 20u 27m');
   await until('[A] the time left shown as 10h 5m', () => a.eval(`document.querySelector('input[name="left"]')?.value === '10h 5m'`));
   log('10. an audiobook said its length and time left in hours, took 10:05, and kept them as the booklog does');
+
+  // 11. Undo of an edition added, and of one put in the Trash: the page shows the book as it is again.
+  const editions = () => a.eval(`document.querySelectorAll('#sheet .edition-row').length`);
+  await a.load(`${ORIGIN}/#/?book=switch`);
+  await a.see('Red Press');
+  const had = await editions();
+  check(had === 2, `[A] Switched Edition should show two editions, shows ${had}`);
+  await a.click('.editions .link-btn', 'Add another edition');
+  await a.click('.way', 'Fill it in by hand');
+  await until('[A] the form of the new edition', () => a.eval(`!!document.querySelector('#sheet form input[name="publisher"]')`));
+  await a.type('#sheet input[name="publisher"]', 'Third Press');
+  if (await a.eval(`!document.querySelector('#sheet .language-select')?.value`)) await a.eval(`(() => { const s = document.querySelector('#sheet .language-select'); if (s) { s.value = 'en'; s.dispatchEvent(new Event('change', { bubbles: true })); } else [...document.querySelectorAll('#sheet .chip')].find((c) => c.textContent === 'English').click(); })()`);
+  await a.click('#sheet button[type="submit"]', 'Add');
+  await until('[A] three editions', async () => (await editions()) === 3);
+  await a.click('#toast button', 'Undo');
+  await until('[A] two editions again on the page, after Undo', async () => (await editions()) === 2);
+  check((await a.stored('switch')).editions.length === 2, '[A] two editions should be stored after Undo');
+  log('11. Undo of an edition added took it off the open page too');
+
+  // 12. A book dropped that the storage refuses to write: not said to be dropped, and still there.
+  await a.load(`${ORIGIN}/#/?book=planned`);
+  await a.see('Later Press');
+  await a.click('.book-actions .btn-danger', 'Drop');
+  await a.see('Drop this book?');
+  await a.eval(`(() => {
+    const put = IDBObjectStore.prototype.put;
+    let fail = true;
+    IDBObjectStore.prototype.put = function (value, ...rest) {
+      const req = put.call(this, value, ...rest);
+      if (fail && value && value.id === 'planned') { fail = false; this.transaction.abort(); }
+      return req;
+    };
+    window.saidDropped = false;
+    new MutationObserver(() => { if (document.getElementById('toast').textContent.includes('Book dropped')) window.saidDropped = true; }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  })()`);
+  await a.click('#sheet .sheet-actions .btn-primary', 'Drop');
+  await a.see('Could not save to this device’s storage');
+  await sleep(300);
+  check(!(await a.eval('window.saidDropped')), '[A] a refused drop must not say “Book dropped”');
+  check(!(await a.stored('planned')).trashed, '[A] the book should still be on the shelf');
+  log('12. a book the storage refused to drop was not said to be dropped');
+
+  // 13. Settings → About → Release notes and Back twice: no step of the history left behind.
+  const head = () => a.eval(`document.querySelector('#sheet.open .sheet-title')?.textContent || ''`);
+  await a.load(`${ORIGIN}/#/`);
+  await a.click('#settingsBtn');
+  await until('[A] Settings', async () => (await head()) === 'Settings');
+  await a.click('.nav-row .list-name', 'About');
+  await until('[A] About', async () => (await head()) === 'About');
+  await a.click('.nav-row .list-name', 'Release notes');
+  await until('[A] the release notes', () => a.eval(`document.querySelectorAll('.release-notes .release').length > 3`));
+  await a.click('.page-back');
+  await until('[A] About again', async () => (await head()) === 'About');
+  await sleep(200);
+  await a.eval('history.back()');
+  await until('[A] one step back from About to be Settings', async () => (await head()) === 'Settings', 3000);
+  log('13. the release notes left no step behind in the history');
 
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
   console.log('ok: the regressions of the reviews of 3.18.0 and 3.19.0 stay fixed, and Around this date and the hollow dots work');

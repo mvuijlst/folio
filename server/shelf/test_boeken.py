@@ -405,7 +405,7 @@ class ImportTests(TestCase):
     def test_old_books_must_be_upgraded_first(self):
         when = timezone.now()
         Book.objects.create(user=self.user, uid='old', modified=when, changed=when, title='X', data={'id': 'old', 'title': 'X'})
-        with self.assertRaisesMessage(CommandError, 'run to_works first'):
+        with self.assertRaisesMessage(CommandError, 'from before editions'):
             self.run_import()
 
     def test_status_change_in_the_booklog_moves_the_book(self):

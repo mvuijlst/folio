@@ -102,7 +102,8 @@ def edition_uid(slug):
 
 
 def has_old_books(user):
-    """Books stored in the shape from before editions (`manage.py to_works` upgrades them)."""
+    """Books stored in the shape from before editions (only a database from before them has any:
+    every change a device sends is stored with them, views.merge)."""
     return any(not b.data.get('editions') for b in Book.kept(user).only('stored'))
 
 
@@ -126,7 +127,7 @@ class Command(BaseCommand):
         if not remove and not repo:
             raise CommandError('Give the path of the boeken repository.')
         if has_old_books(user):
-            raise CommandError('Some books are in the shape from before editions: run to_works first.')
+            raise CommandError('Some books are in the shape from before editions: convert the shelf first (works.upgrade).')
 
         # Reading the booklog and making thumbnails takes minutes the first time. That happens
         # before the database is touched: a transaction here holds up every device's sync.

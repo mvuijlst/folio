@@ -31,6 +31,14 @@ FIELDS = ['title', 'author', 'rating', 'series', 'seriesNumber', 'seriesLabel', 
 
 FRONT_MATTER = re.compile(r'^---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n(.*))?$', re.S)
 
+# libyaml's safe loader where PyYAML has it, else the one written in Python: the same tags and
+# values, many times faster, and the whole booklog is read every few minutes.
+SAFE_LOADER = getattr(yaml, 'CSafeLoader', yaml.SafeLoader)
+
+
+def load_yaml(text):
+    return yaml.load(text, Loader=SAFE_LOADER)
+
 
 def fold(text):
     """For comparing names and titles: no case, no accents, no punctuation."""
@@ -245,7 +253,7 @@ def read_posts(repo):
         if not match:
             continue
         raw = match.group(1)
-        post = yaml.safe_load(raw) or {}
+        post = load_yaml(raw) or {}
         if not post.get('title') or not post.get('date') or post.get('draft'):
             continue
         post.setdefault('slug', path.stem)
@@ -267,7 +275,7 @@ def author_names(repo):
     names = {}
     for path in Path(repo, 'site', 'content', 'authors').glob('*/_index.md'):
         match = FRONT_MATTER.match(path.read_text(encoding='utf-8'))
-        term = (yaml.safe_load(match.group(1)) if match else None) or {}
+        term = (load_yaml(match.group(1)) if match else None) or {}
         if term.get('title'):
             names[path.parent.name] = str(term['title'])
     return names
@@ -278,7 +286,7 @@ def term_titles(repo, kind):
     titles = {}
     for path in Path(repo, 'site', 'content', kind).glob('*/_index.md'):
         match = FRONT_MATTER.match(path.read_text(encoding='utf-8'))
-        term = (yaml.safe_load(match.group(1)) if match else None) or {}
+        term = (load_yaml(match.group(1)) if match else None) or {}
         titles[path.parent.name] = str(term.get('title') or path.parent.name)
     return titles
 

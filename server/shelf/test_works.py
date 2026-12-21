@@ -56,6 +56,13 @@ class UpgradeTests(SimpleTestCase):
         works.settle(book)
         self.assertNotIn('main', book)
 
+    def test_settle_takes_the_edition_of_the_latest_read_from_the_reads(self):
+        book = {'id': 'b', 'v': 2, 'lists': {}, 'editions': [{'id': 'e1'}, {'id': 'e2'}], 'reads': [
+            {'id': 'first', 'ed': 'e2', 'state': 'finished', 'date': '2025-01-01'},
+            {'id': 'later', 'state': 'finished', 'date': '2026-01-01'}]}
+        works.settle(book)
+        self.assertEqual(book['reads'][1]['ed'], 'e2')   # what works.js gives it, not the first edition
+
     def test_combine_of_a_translation_keeps_each_title(self):
         def nl():
             return {'id': 'nl', 'title': 'Hoeksteen van de Foundation', 'seriesNumber': 2, 'lists': {}, 'editions': [{'id': 'e1', 'language': 'nl'}]}

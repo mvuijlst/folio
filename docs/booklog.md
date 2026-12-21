@@ -145,15 +145,8 @@ result is converted back whole, as before. From 1.26 to 1.29 the audiobook of an
 had was a second book on the shelf, *another version* (`versionOf`), whose posts were taken out
 of the first book's group on import. That is gone: such a version is an edition of the book.
 
-`manage.py to_works [--user NAME] [--dry-run]` converts a shelf (once, at the cut-over; a
-second run changes nothing): every book in the old shape is upgraded, a version becomes an
-edition of the book it was a version of (with its reads, and its reading status when it was
-on *To read* or *Reading*), books with the same ISBN become one book (when at most one of
-them is in the booklog), and books that only look alike are listed, not merged. A booklog
-book that had nothing waiting to be published stays in step; one that had something waiting
-still has that, and nothing else. While any book is still in the old shape, `sync_boeken` and
-`import_boeken` refuse to run. The steps are in [work-edition-plan.md](plans/work-edition-plan.md),
-section 8.
+While any book is still in the shape from before editions, `import_boeken` refuses to run. How the
+shelf was converted is in [work-edition-plan.md](plans/work-edition-plan.md), section 8.
 
 Settings, in `server/.env`: `BOEKEN_REPO_PATH` (a clone of the booklog that only this server
 writes to, outside the web root), `BOEKEN_GIT_AUTHOR` (`Name <address>` for its commits) and
