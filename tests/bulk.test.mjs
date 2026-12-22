@@ -113,3 +113,11 @@ test('one reading list at most: one of your own, or the one its reads speak of',
   assert.deepEqual(on(undo(own, finished, finished).back), ['shared']);
   assert.deepEqual(on(undo(finished, own, own).back), ['finished']);
 });
+
+test('a series given to many, and numbered since by hand: it stays with its number (review of 3.27.4)', () => {
+  const was = { id: 'b', title: 'T', series: '', seriesNumber: null }, made = { ...was, series: 'Dune' }, now = { ...made, seriesNumber: 5 };
+  const back = takenBack(was, made, now);
+  assert.deepEqual([back.series, back.seriesNumber], ['Dune', 5]);
+  assert.ok(partly(was, made, back));
+  assert.equal(takenBack(was, made, { ...made, title: 'U' }).series, '');
+});

@@ -12,6 +12,16 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.27.5 · 2026-12-22
+
+- **A book deleted for good stays deleted.** With its form, the sheet of one of its editions or a review still open in another tab,
+  saving that brought the book back into the Trash. Now the form says that the book was deleted for good meanwhile, and nothing is
+  saved. The same goes for the buttons on its page and for an *Undo*. A restore still brings a book back, and so does
+  *Undo* right after combining two books.
+- **A number in a series never outlives the series.** Take a book out of its series in one tab while you correct its number in
+  another, and the number stayed behind, to turn up in the next series you gave the book. The number you corrected now
+  brings its series along; between two devices, Folio asks which one was right.
+
 ## 3.27.4 · 2026-12-22
 
 - **A form saves only what you changed in it.** With *Edit details* open in one tab and the book changed in another, saving the

@@ -423,8 +423,16 @@ try {
   log('A: a role’s form saved the name changed in it, and kept the one B gave');
   await a.load();
 
+  // A book B deletes, that A had, and gives again: a sync brings it back on A, which refuses only its own writes.
+  const there = () => a.eval(`new Promise((ok) => { const q = indexedDB.open('bookscan'); q.onsuccess = () => { const r = q.result.transaction('books').objectStore('books').get('typed-over'); r.onsuccess = () => { q.result.close(); ok(!!r.result); }; }; })`);
+  await send(going, stamp(-9e5));
+  await until('[A] the book', async () => { await syncNow(); return there(); });
+  await b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ${csrf} },
+    body: JSON.stringify({ schema: 5, since: null, changes: [{ id: 'typed-over', modified: '${stamp(-8e5)}', deleted: true, book: null }], lists: [], terms: [] }) }).then((r) => { if (!r.ok) throw new Error('B could not delete: ' + r.status); })`);
+  await until('[A] the book gone', async () => { await syncNow(); return !(await there()); });
   await send(going, stamp(-6e5));
-  await syncNow();
+  await until('[A] the book back', async () => { await syncNow(); return there(); });
+  log('A: a book deleted on B, and given again there, is back');
   await a.click('.book-title', 'Typed Over');
   await a.type('input[name="page"]', '1');   // 91 → 911, half typed
   await send({ ...going, tags: ['b-was-here'] }, stamp(-3e5));

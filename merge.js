@@ -44,6 +44,7 @@ export function merge3(base, mine, theirs, { prefer = 'theirs', groups = [] } = 
   goneOrInPlace(base, mine, theirs, book, groups, prefer, conflicts);
   draftEndedElsewhere(base, mine, theirs, book, prefer, conflicts);
   datesOfOneSide(mine, theirs, book, prefer, conflicts);
+  seriesOfOneSide(mine, theirs, book, prefer, conflicts);
   oneListedRead(book, side, groups, conflicts);
   return { book, conflicts: [...new Set(conflicts)] };
 }
@@ -136,6 +137,27 @@ function datesOfOneSide(mine, theirs, book, prefer, conflicts) {
     conflicts.push(`reads.${read.id}.date`);
   }
 }
+
+/**
+ * A number is a number in a series: the series taken off on one device and the number corrected on the
+ * other would leave a number of nothing, which the next series would take (review of 3.27.4). Name, number and label
+ * are then the one side's.
+ */
+function seriesOfOneSide(mine, theirs, book, prefer, conflicts) {
+  const numbered = (x) => (x.seriesNumber != null && x.seriesNumber !== '') || !!x.seriesLabel;
+  const orphan = (x) => !x.series && numbered(x);
+  if (!orphan(book) || orphan(mine) || orphan(theirs)) return;   // stored so before: not something the merge made
+  const side = prefer === 'mine' ? mine : theirs;
+  for (const key of ['series', 'seriesNumber', 'seriesLabel']) if (side[key] === undefined) delete book[key]; else book[key] = side[key];
+  conflicts.push('series');
+}
+
+/**
+ * Whether a book being written was deleted for good since this tab had it, so that the write would bring it back
+ * (review of 3.27.4). `stored`: what the device has of it now; `known`: this tab has read or written it; `erased`:
+ * it is known to be deleted; `back`: it is brought back on purpose (a restore, a sync). A new book is none of these.
+ */
+export const comesBack = (stored, { known = false, erased = false, back = false } = {}) => !stored && !back && (known || erased);
 
 /**
  * A book kept as reads (3.13.0) is on one reading list at most: the read that list speaks of (`listed`),

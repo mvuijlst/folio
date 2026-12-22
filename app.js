@@ -17,7 +17,7 @@ import * as B from './backup.js';
 import * as N from './national.js';
 import * as S from './site.js';
 import * as Sync from './sync.js';
-import { merge3 } from './merge.js';
+import { merge3, comesBack } from './merge.js';
 import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
@@ -30,7 +30,7 @@ import * as P from './places.js';
 import * as F from './forms.js';
 import * as X from './exports.js';
 
-const APP_VERSION = '3.27.4'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.27.5'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -245,11 +245,11 @@ function table(database, name) {
     put: (row) => run('readwrite', (s) => s.put(row)),
     del: (id) => run('readwrite', (s) => s.delete(id)),
     // Reads the row kept under `id` and writes what `fn` makes of it, in one transaction, so that
-    // nothing (another tab) can write between the two. → what was written.
+    // nothing (another tab) can write between the two. → what was written (`fn` gives nothing: nothing).
     swap: (id, fn) => run('readwrite', (s) => {
       const out = { result: undefined };
       const got = s.get(id);
-      got.onsuccess = () => { out.result = fn(got.result); s.put(out.result); };
+      got.onsuccess = () => { out.result = fn(got.result); if (out.result) s.put(out.result); };
       return out;
     }),
   };
@@ -270,7 +270,15 @@ const seen = new Map();
 const stamps = new Map();
 const shelfChannel = !VISITING && typeof BroadcastChannel === 'function' ? new BroadcastChannel('folio-shelf') : null;
 const rawBooks = { put: DB.put, del: DB.del };
-DB.put = (book) => {
+/* Books deleted for good, here or in another tab, while this one runs: a form, an Undo or a lookup may still hold
+   one, and writing it would bring it back (review of 3.27.4). Such a write is refused (merge.js comesBack), except
+   where a book is brought back on purpose: `back`. */
+const erased = new Set();
+class Erased extends Error {}
+const erasedText = () => t('This book was deleted for good meanwhile. Your changes aren’t saved.');
+/** Whether `book` was deleted for good since: a form says so itself, before it changes anything. */
+const erasedSince = async (book) => comesBack(await DB.get(book.id).catch(() => book), { known: seen.has(book.id), erased: erased.has(book.id) });
+DB.put = (book, { back = false } = {}) => {
   const knew = seen.get(book.id);
   if (book.modified) {
     const own = stamps.get(book.id) || stamps.set(book.id, new Set()).get(book.id);
@@ -280,6 +288,7 @@ DB.put = (book) => {
   }
   let merged = false;
   return DB.swap(book.id, (stored) => {
+    if (comesBack(stored, { known: !!knew, erased: erased.has(book.id), back })) return null;
     const before = stored && knew ? JSON.parse(knew) : null;
     if (!before || !stored.modified || stored.modified === before.modified || stamps.get(book.id)?.has(stored.modified)) return book;
     // Another tab wrote it since: both changes, this one's where both changed the same thing.
@@ -289,6 +298,8 @@ DB.put = (book) => {
     merged = true;
     return both;
   }).then((written) => {
+    if (!written) { seen.delete(book.id); erased.add(book.id); throw new Erased(erasedText()); }
+    erased.delete(book.id);
     if (merged) W.intoPlace(book, written);
     seen.set(book.id, JSON.stringify(written));
     shelfChannel?.postMessage({ id: book.id, modified: written.modified, dirty: sync.dirty[book.id] || null });
@@ -297,6 +308,7 @@ DB.put = (book) => {
 };
 DB.del = (id) => rawBooks.del(id).then(() => {
   seen.delete(id);
+  erased.add(id);
   shelfChannel?.postMessage({ id, deleted: true, dirty: sync.dirty[id] || null });
 });
 /** What another tab wrote is drawn a moment later, together with what it writes until then: a change to two hundred books is a few drawings, not two hundred. */
@@ -318,6 +330,8 @@ async function otherTabWrote({ id, deleted, dirty }) {
   if (!id) return;
   // What it waits to send to the server, this tab sends too (whichever syncs first).
   if (dirty && !(time(sync.dirty[id]) >= time(dirty))) { sync.dirty[id] = dirty; store.set('syncDirty', sync.dirty); }
+  // Deleted there, and waiting to be on the server: a deletion here too, not a record that is missing (sync.js).
+  if (deleted) { erased.add(id); if (dirty) markGone('book', id, true); }
   const was = seen.get(id);
   const row = deleted ? null : await DB.get(id).catch(() => null);
   // This tab wrote it meanwhile (merged with what was read here): what it has is as new.
@@ -333,6 +347,7 @@ async function otherTabWrote({ id, deleted, dirty }) {
     const book = local || guarded(ours(row));
     if (local) W.intoPlace(local, ours(row));
     seen.set(id, JSON.stringify(row));
+    erased.delete(id);
     books = books.filter((b) => b !== book);
     trash = trash.filter((b) => b !== book);
     (book.trashed ? trash : books).push(book);
@@ -419,21 +434,26 @@ class StorageRefused extends Error {}
 window.addEventListener('unhandledrejection', (e) => { if (e.reason instanceof StorageRefused) e.preventDefault(); });
 
 /** The sync marks of `list` before they are touched: what a refused write puts back. */
-const dirtyOf = (list) => new Map(list.map((b) => [b, sync.dirty[b.id]]));
+const dirtyOf = (list) => new Map(list.map((b) => [b, { at: sync.dirty[b.id], gone: !!sync.gone.book[b.id] }]));
 
-/** Writes `list` (already touched); `was` from dirtyOf, taken before. */
-async function writeBooks(list, was) {
-  const results = await Promise.allSettled(list.map((b) => DB.put(b)));
+/** Writes `list` (already touched); `was` from dirtyOf, taken before. `back`: they may have been deleted for good, and are brought back. */
+async function writeBooks(list, was, { back = false } = {}) {
+  const results = await Promise.allSettled(list.map((b) => DB.put(b, { back })));
   const failed = list.filter((_, i) => results[i].status === 'rejected');
   if (!failed.length) return;
   for (const b of failed) {
-    if (was.get(b)) sync.dirty[b.id] = was.get(b); else delete sync.dirty[b.id];
+    const { at, gone } = was.get(b);
+    if (at) sync.dirty[b.id] = at; else delete sync.dirty[b.id];
+    markGone('book', b.id, gone);
     await asStored(b);
   }
   store.set('syncDirty', sync.dirty);
   renderLibrary();
-  const err = results.find((r) => r.status === 'rejected').reason;
-  storageFailed(err);
+  const reasons = results.filter((r) => r.status === 'rejected').map((r) => r.reason);
+  const err = reasons.find((r) => !(r instanceof Erased)) || reasons[0];
+  if (!(err instanceof Erased)) storageFailed(err);
+  else if (list.length === 1) toast(erasedText(), { ms: 8000 });
+  else toast(t('Deleted for good meanwhile, so not changed: {titles}', { titles: failed.map(displayTitle).join(', ') }), { ms: 8000 });
   throw new StorageRefused(String(err?.message || err));
 }
 
@@ -464,7 +484,7 @@ function keepShelf() {
 /**
  * Puts a book back exactly as it was (`copy`, a structuredClone of it), on the shelf or in the Trash
  * as the copy says, and saves it. Its editions and reads stay the objects they are, for a form that
- * holds one; its open page shows it.
+ * holds one; its open page shows it. Deleted for good since, it stays so (restoreBook brings one back).
  */
 async function putBack(book, copy) {
   const kept = books.includes(book) || trash.includes(book);
@@ -476,7 +496,7 @@ async function putBack(book, copy) {
     sortBooks();
     trash.sort(byTrashed);
     await saveBook(book);
-  } else await restoreBook(book);
+  } else if (!books.some((b) => b.id === book.id)) await saveBook(book);   // refused where it is deleted for good
   showAgain(book);
 }
 
@@ -565,6 +585,7 @@ async function eraseBook(book, { drop = false } = {}) {
     throw new StorageRefused(String(err?.message || err));
   }
   seen.delete(book.id);
+  erased.add(book.id);
   books = books.filter((b) => b !== book && b.id !== book.id);
   trash = trash.filter((b) => b !== book && b.id !== book.id);
   if (drop) { sync.drops[book.id] = true; store.set('syncDrops', sync.drops); }
@@ -612,6 +633,7 @@ async function deleteForGood(book) {
   await eraseBook(book, { drop: !!(book.dropped && book.boeken) });
 }
 
+/** A book deleted for good, back on the shelf on purpose. */
 async function restoreBook(book) {
   if (books.some((b) => b.id === book.id)) return;
   guarded(book);
@@ -621,7 +643,7 @@ async function restoreBook(book) {
   const was = dirtyOf([book]);
   touch(book.id, book);
   renderLibrary();
-  await writeBooks([book], was);
+  await writeBooks([book], was, { back: true });
 }
 
 const sortBooks = () => books.sort((a, b) => (a.added < b.added ? 1 : -1));
@@ -1337,7 +1359,7 @@ async function applyRemote(changes, overruled = new Set()) {
       books = books.filter((b) => b !== kept);
       trash = trash.filter((b) => b !== kept);
       (kept.trashed ? trash : books).push(kept);
-      await keep(DB.put(kept));
+      await keep(DB.put(kept, { back: true }));
     }
   }
   sortBooks();
@@ -6880,7 +6902,7 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
     ...facts.f,
     title: h('textarea', { name: 'title', rows: 2, class: 'serif', autocomplete: 'off', enterkeyhint: 'next' }),
     series: h('input', { name: 'series', value: book.series ?? '', autocomplete: 'off', autocapitalize: 'words', list: 'seriesNames' }),
-    seriesNumber: h('input', { name: 'seriesNumber', value: seriesNo(book), inputmode: 'decimal', autocomplete: 'off', placeholder: '1' }),
+    seriesNumber: h('input', { name: 'seriesNumber', value: book.series ? seriesNo(book) : '', inputmode: 'decimal', autocomplete: 'off', placeholder: '1' }),
   };
   const seriesNames = h('datalist', { id: 'seriesNames' }, [...seriesMap().keys()].sort().map((value) => h('option', { value })));
   f.title.value = book.title || '';
@@ -6912,7 +6934,7 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
   const opened = structuredClone(on);   // to tell what was changed here from what was changed elsewhere meanwhile
   const ofCopy = (lists) => Object.fromEntries(Object.entries(lists).filter(([id]) => !isStatus(id)));
   const ofBook = (lists) => Object.fromEntries(Object.entries(lists).filter(([id]) => isStatus(id)));
-  const then = { reference: book.reference, no: seriesNo(book), seriesNumber: book.seriesNumber ?? null, seriesLabel: book.seriesLabel || '' };
+  const then = { reference: book.reference, no: book.series ? seriesNo(book) : '', seriesNumber: book.seriesNumber ?? null, seriesLabel: book.seriesLabel || '' };
 
   // A book that came from the booklog: where to read about it, and who has the last word.
   const source = sourceNote(book, true);
@@ -7021,6 +7043,7 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
       target = done.edition;
       rememberTarget(Object.keys(listed));
     } else {
+      if (await erasedSince(book)) return fail(erasedText());
       if (copy && !editionsOf(book).includes(ed)) return fail(t('This edition isn’t there any more: it was deleted or moved meanwhile.'));
       const was = { ...book, ...(copy && { edition: { ...ed } }) };
       const newPeople = !F.unchanged(opening.people, people);
@@ -7136,6 +7159,7 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
     const read = facts.read();
     if (typeof read === 'string') { error.textContent = read; error.hidden = false; return; }
     if (!language.value) { error.textContent = t('Say which language it is in.'); error.hidden = false; language.el.querySelector('button')?.focus(); return; }
+    if (await erasedSince(book)) { error.textContent = erasedText(); error.hidden = false; return; }
     if (!isNew && !editionsOf(book).includes(ed)) { error.textContent = t('This edition isn’t there any more: it was deleted or moved meanwhile.'); error.hidden = false; return; }
     const data = { ...(isNew ? said(read) : F.editionChanges(ed, opening, said(read))), ...(cover.choice && coverFields(cover.choice)) };
     const before = structuredClone(book);
@@ -7542,7 +7566,7 @@ async function combineWith(book, other, back, title) {
   openBook(survivor, null);
   toast(t('Combined: “{title}” has {n} editions', { title: displayTitle(survivor), n: editionsOf(survivor).length }), {
     action: t('Undo'), ms: 8000,
-    onAction: async () => { await putBack(survivor, before[0]); await putBack(absorbed, before[1]); if (sheet.isOpen) openBook(survivor, null); },
+    onAction: async () => { await putBack(survivor, before[0]); await restoreBook(W.intoPlace(absorbed, before[1])); if (sheet.isOpen) openBook(survivor, null); },
   });
 }
 
@@ -8050,6 +8074,7 @@ function openBooklogForm(book, back) {
   async function submit(e) {
     e.preventDefault();
     const fail = (message) => { error.textContent = message; error.hidden = false; };
+    if (await erasedSince(book)) return fail(erasedText());
     // Left alone, it is what the book says by now.
     const now = F.sameLists(opening.on, on) ? R.ownLists(book) : on;
     if (!status.some((l) => now[l.id])) return fail(t('Choose a reading status.'));
@@ -8788,6 +8813,7 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
     // The review is written into the book as the shelf has it now, found by its id: never into a
     // copy this form was handed earlier that the shelf no longer holds.
     const live = books.find((b) => b.id === book.id) || book;
+    if (await erasedSince(live)) return fail(erasedText(), text);
     // The other of the two days was changed meanwhile (another tab), and doesn't go with this one: the form
     // takes it over, so that both can be seen and either changed, and nothing is saved yet.
     const clash = R.datesClash(live, all, opening, { review, goingId, midway, finish });
@@ -9535,7 +9561,7 @@ async function putRecord(kind, record) {
     if (!(row.v === 2 && Array.isArray(row.editions) && row.editions.length)) row = { ...W.upgrade(row, statusIds()), modified: record.modified };
     row = ours(row);   // a file made before 3.13.0 has books kept as reviews and reading lists
   }
-  await keep.db.put(row);
+  await keep.db.put(row, { back: true });   // `back`: for books, one deleted since
   if (kind === 'books' && sync.drops[row.id]) { delete sync.drops[row.id]; store.set('syncDrops', sync.drops); }
   const all = keep.rows();
   const local = all.find((r) => r.id === row.id);
@@ -11818,6 +11844,7 @@ async function retryPending() {
       const ed = W.mainEdition(book);
       const result = await lookupIsbn(ed.isbn);
       if (result.status === 'unreachable') break;
+      if (!books.includes(book)) continue;   // deleted while it was looked up
       if (result.status !== 'found') {
         Object.assign(book, { pending: false, unresolved: true });
         await saveBook(book);
@@ -11847,6 +11874,7 @@ async function retryPending() {
       const ed = W.editionOf(book, book.relook) || W.mainEdition(book);
       const result = ed.isbn ? await lookupIsbn(ed.isbn) : { status: 'notfound', sources: {} };
       if (result.status === 'unreachable') break;
+      if (!books.includes(book)) continue;
       if (result.status === 'found') {
         for (const key of W.SOURCED) if (W.mayFill(ed, key) && result.book[key]) { ed[key] = result.book[key]; W.cameFrom(ed, key, result.book.from?.[key]); }
         if (!book.olid && result.book.olid) book.olid = result.book.olid;

@@ -89,7 +89,8 @@ lent and taken off its lists, a copy selected and then hidden, moved or deleted,
 quotes, and what an export says it holds.
 
 `node tests/e2e/regressions-5.mjs` is the fifth: a form open in one tab while the other changes the same book (a read
-begun, a read ended, tags, a place, the pages, an edition deleted), and that what is changed or emptied in a form is written.
+begun, a read ended, tags, a place, the pages, a series, an edition or the book itself deleted), that what is changed or emptied in a
+form is written, and that Undo of *Combine* and a restore bring a book back.
 Each was something the unit suites couldn't see; add the next such one here. What a sync changes under an open form (a role's
 name) is in `journey.mjs`, which has two devices.
 
@@ -188,7 +189,10 @@ tab's change winning where both changed the same thing, and the book in memory b
 result (`intoPlace`, keeping the objects an open form holds). After a write or deletion the
 `folio-shelf` BroadcastChannel tells the other tabs, which read the book back (`otherTabWrote`),
 take over what it waits to send to the server, and redraw an open book page unless something is
-typed in it. Lists and words are not covered yet. A restore (`putRecord`, `dropRecord`) writes
+typed in it. A book deleted for good, here or in another tab, is not written again: `DB.put` refuses it
+(`merge.js comesBack`, `erased`), `writeBooks` says so and throws `StorageRefused`, and a form asks
+`erasedSince` before it changes anything. What brings a book back on purpose passes `back`: `restoreBook`,
+`putRecord`, `applyRemote`. Lists and words are not covered yet. A restore (`putRecord`, `dropRecord`) writes
 to the device before it changes memory or marks anything for the server, so a write the storage
 refuses changes nothing and is reported (`settleRecords` returns `{done, failed}`).
 
@@ -242,7 +246,7 @@ Exports decide what may go out before they format it (`exports.js`): `booksIn` w
 A form that edits a stored record never writes a field that wasn't changed in it. It reads itself twice, with the same
 function, as it opens and as it is saved, and `forms.js` says what differs; that is written on the record as it is by then. Compare
 with a value taken when the form opened, never with the record: another tab or a sync changes the record in place
-(`intoPlace`, `applyRemoteTerms`). Facts that go together are one: a series number and its label, the format with the pages
+(`intoPlace`, `applyRemoteTerms`). Facts that go together are one: a series, its number and its label (no series, no number: also in `merge3` and `takenBack`), the format with the pages
 or the length, the writers and the people. The reading status goes through `putLists` only when it was changed.
 
 Putting a book on a list, the lists of a form or a selection, a copy's mark and what a scan does are `places.js`; `putLists`,

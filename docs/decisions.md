@@ -225,6 +225,7 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-203](#f-203) | 2026-12-22 | *Remove* and *Replace* for several books take only the copy shown off a list | in force; also beside an e-book since [F-204](#f-204) |
 | [F-204](#f-204) | 2026-12-22 | The review of 3.27.2: a selection is of the copy selected, and a copy is gone or in a place | in force |
 | [F-205](#f-205) | 2026-12-22 | The review of 3.27.3: every form saves only what was changed in it | in force |
+| [F-206](#f-206) | 2026-12-22 | The review of 3.27.4: a book deleted for good comes back only on purpose | in force |
 
 ---
 
@@ -2337,3 +2338,14 @@ An outside review of 3.27.3 found that *Edit details* wrote every field it showe
 *Claude's call:* it covers the forms of a book, an edition, *Add to* the booklog, lists, saved searches, roles, tags, categories and the public library; tags and categories are put together word by word rather than the form's list winning; pages typed for a paper book bring *paper* along when another tab made it an audiobook meanwhile, as the two go together; an edition deleted meanwhile is said to be, instead of coming back.
 
 - **Sources:** the outside review of 3.27.3; [F-204](#f-204)
+
+### F-206 · 2026-12-22 · The review of 3.27.4: a book deleted for good comes back only on purpose
+**Status:** in force · **Version:** 3.27.5
+
+An outside review of 3.27.4 found that a form still open in one tab brought back, into the Trash, a book deleted for good in another; Claude reproduced it for the book's form, the sheet of an edition, a review and a button on the page. Followed as proposed, at the storage itself: a change to a book needs the book to be there still. It also found a number left of a series taken off meanwhile, which the next series took: a series, its number and its label are one fact now. Michel passed the review on without choosing among its proposals.
+
+*Claude's call:* *Undo* of a change doesn't bring a deleted book back either, *Undo* of *Combine* does; a number corrected in the form brings back the series another tab took off, as pages bring their format along ([F-205](#f-205)), but a series given another name elsewhere keeps that name; between two devices it is a conflict.
+
+- **Left, as the review advises:** two tabs that change the title or introduction of the public library in different languages; the server takes both languages at once, so the second save puts the first one's back. To be mended (send and store only the language changed) with the next change to those settings.
+- **Not undertaken, as it advises:** one collection of consistency checks for a whole book, run against every operation that changes one.
+- **Sources:** the outside review of 3.27.4; [F-205](#f-205)

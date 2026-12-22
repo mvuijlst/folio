@@ -2,7 +2,7 @@
 // review of 2.52.2 and those around them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { merge3 } from '../merge.js';
+import { merge3, comesBack } from '../merge.js';
 
 const STATUS = ['to-read', 'reading', 'read', 'abandoned'];
 const base = {
@@ -191,4 +191,25 @@ test('merge3: a copy is never gone and in a place at once', () => {
   // Stored so before: a tag is no reason to change it.
   const odd = make({ study: day }, 'gone');
   assert.deepEqual(merge3(odd, { ...odd, tags: ['a'] }, { ...odd, tags: ['b'] }, { groups }).conflicts, []);
+});
+
+test('the series taken off here and its number corrected there: one side’s, never a number of no series (review of 3.27.4)', () => {
+  const was = { ...copy(base), series: 'Hainish', seriesNumber: 4 };
+  const off = { ...copy(was), series: '', seriesNumber: null, seriesLabel: '' }, six = { ...copy(was), seriesNumber: 6 };
+  for (const [mine, theirs] of [[off, six], [six, off]]) for (const prefer of ['mine', 'theirs']) {
+    const { book, conflicts } = merge3(was, mine, theirs, { groups: [STATUS], prefer });
+    const side = prefer === 'mine' ? mine : theirs;
+    assert.deepEqual([book.series, book.seriesNumber], [side.series, side.seriesNumber]);
+    assert.ok(conflicts.some((path) => path.startsWith('series')), 'both changed it: asked');
+  }
+  const renamed = merge3(was, six, { ...copy(was), series: 'Hainish Cycle' }, { groups: [STATUS] });
+  assert.deepEqual([renamed.book.series, renamed.book.seriesNumber, renamed.conflicts], ['Hainish Cycle', 6, []], 'a name and a number: both');
+});
+
+test('a book deleted for good comes back only on purpose (review of 3.27.4)', () => {
+  const row = { id: 'b1' };
+  assert.ok(comesBack(undefined, { known: true }) && comesBack(undefined, { erased: true }));
+  assert.ok(!comesBack(undefined), 'a new book');
+  assert.ok(!comesBack(row, { known: true }) && !comesBack(row, { erased: true }), 'it is there');
+  assert.ok(!comesBack(undefined, { known: true, erased: true, back: true }), 'a restore, a sync');
 });

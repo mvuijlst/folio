@@ -33,11 +33,20 @@ export function sameLists(opened, said) {
   return same(plain(opened), plain(said));
 }
 
-/** What a book's form changed of the book `now`: its fields, ready to be written. A series number and the label shown instead of it are one fact. */
+/**
+ * What a book's form changed of the book `now`: its fields, ready to be written. A series, the number in it and the
+ * label shown instead of that number go together: a book without a series has no number. A number changed here
+ * brings its series along where that was taken off elsewhere meanwhile, and the other way round.
+ */
 export function bookChanges(now, opened, said) {
   const out = changedIn(opened, said);
   for (const key of ['tags', 'categories']) if (key in out) out[key] = wordsNow(now[key], opened[key], said[key]);
   if ('seriesNumber' in out || 'seriesLabel' in out) Object.assign(out, { seriesNumber: said.seriesNumber ?? null, seriesLabel: said.seriesLabel || '' });
+  if (!['series', 'seriesNumber', 'seriesLabel'].some((key) => key in out)) return out;
+  const numbered = orNull(said.seriesNumber) != null || !!said.seriesLabel;
+  const taken = !now.series && ('series' in out || numbered);   // off the book by now: as the form has it, whole
+  if (taken) Object.assign(out, { series: said.series || '', seriesNumber: said.seriesNumber ?? null, seriesLabel: said.seriesLabel || '' });
+  if (!('series' in out ? out.series : now.series)) Object.assign(out, { seriesNumber: null, seriesLabel: '' });
   return out;
 }
 

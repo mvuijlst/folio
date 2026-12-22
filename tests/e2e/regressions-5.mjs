@@ -10,9 +10,14 @@
 // 51. The reading status changed in the form still is, and emptied fields are.
 // 52. A list's form: a name in the other language, and the rest as it was.
 // 53. Adding a book to the booklog: the status, a tag and the language another tab gave it stay.
+// 54. From the review of 3.27.4: the book deleted for good while its form, an edition's sheet or a review is open. The form says so, and it stays deleted.
+// 55. The same for a button on its page, also when this tab wasn't told.
+// 56. What brings a book back on purpose still does: Undo of Combine, a restore.
+// 57. The number in a series corrected here, the series taken off there: never a number of no series.
 //
 // Needs Chrome (CHROME=path, else the usual places): chrome.mjs serves the app and drives it.
-import { start, seeding, log, until, check } from './chrome.mjs';
+import { start, seeding, log, until, check, sleep } from './chrome.mjs';
+import { makeBackup } from '../../backup.js';
 
 const at = '2026-12-10T08:00:00.000Z';
 const { ORIGIN, tab, tabs, finish } = await start('folio-regress5-', { ms: 100000 });
@@ -27,6 +32,10 @@ const BOOKS = [
   book('eds', 'Two Editions', [paper('e1'), paper('e2', { publisher: 'Second Press' })]),
   book('there', 'On the Booklog', [paper('e1')], { boeken: 'there', url: 'https://booklog.test/there/', categories: ['fiction'], reads: [{ id: 'r', ed: 'e1', state: 'finished', date: '2026-11-01', listed: { at } }] }),
   book('wanted', 'Wanted There', [paper('e1')], { tags: ['old'], categories: ['fiction'], reads: reading() }),
+  ...['Details', 'Edition', 'Review', 'Button'].map((what) => book(`gone${what}`, `Gone ${what}`, [paper('e1'), ...(what === 'Edition' ? [paper('e2', { publisher: 'Second Press' })] : [])])),
+  book('twin1', 'Twice Here', [paper('e1')]),
+  book('twin2', 'Twice Here', [paper('e1', { format: 'ebook', lists: {} })]),
+  book('hain', 'The Dispossessed', [paper('e1')], { series: 'Hainish', seriesNumber: 4 }),
   book('status', 'Status Changed', [paper('e1')], { tags: ['old'], series: 'A Series', seriesNumber: 3, reads: reading() }),
 ];
 
@@ -156,6 +165,87 @@ try {
   const z = await a.stored('wanted');
   check(JSON.stringify([z.reads, z.tags, z.editions[0].language, z.categories]) === JSON.stringify([given, ['old', 'new'], 'nl', ['fiction']]), `[A] it is as the other tab left it: ${JSON.stringify(z)}`);
   log('53. added to the booklog as it is by now');
+
+  // 54.
+  const settings = async (t, ...rows) => { await t.load(`${ORIGIN}/#/`); await t.click('#settingsBtn'); for (const row of rows) await t.click('#sheet button', row); };
+  const forGood = async (id) => {
+    await edit(b, id);
+    await b.click('#sheet button[aria-label="Delete book"]');
+    await stored(id, 'in the Trash', (y) => y.trashed);
+    await settings(b, 'Trash');
+    await b.click('button[aria-label="Delete for good"]');
+    await b.click('.confirm-box button', 'Delete');
+    await stored(id, 'deleted for good', (y) => !y);
+  };
+  const DELETED = 'This book was deleted for good meanwhile.';
+  const stays = async (id) => {
+    await sleep(300);
+    check(!(await a.stored(id)), `[A] ${id} should stay deleted: ${JSON.stringify(await a.stored(id))}`);
+    const gone = await a.eval(`!!(JSON.parse(localStorage.getItem('bookscan.syncGone') || '{}').book || {})['${id}'] && !!JSON.parse(localStorage.getItem('bookscan.syncDirty') || '{}')['${id}']`);
+    check(gone, `[A] ${id} should still wait to be deleted on the server`);
+  };
+  const open = {
+    goneDetails: async () => { await edit(a, 'goneDetails'); await set(a, 'title', 'Corrected'); },
+    goneEdition: async () => { await page(a, 'goneEdition'); await a.click('#sheet .edition-row', 'Second Press'); await set(a, 'edtitle', 'Corrected'); },
+    goneReview: async () => { await page(a, 'goneReview'); await a.click('#sheet button', 'Add review'); await a.type('#sheet textarea[name="text"]', 'Words'); },
+  };
+  for (const [id, form] of Object.entries(open)) {
+    await form();
+    await forGood(id);
+    await a.click('#sheet button[type="submit"]');
+    await until(`[A] ${id}: it says so in the form`, () => a.eval(`[...document.querySelectorAll('#sheet .sheet-actions .field-error')].some((x) => !x.hidden && x.innerText.includes('${DELETED}'))`));
+    await stays(id);
+  }
+  await a.load(`${ORIGIN}/#/`);
+  check(!/Corrected|Gone (Details|Edition|Review)/.test(await a.text()), '[A] reloaded, none is back');
+  log('54. a book deleted for good stays so, whichever form is saved');
+
+  // 55.
+  await page(a, 'goneButton');
+  await b.eval(`new Promise((ok) => { const q = indexedDB.open('bookscan'); q.onsuccess = () => { const tx = q.result.transaction('books', 'readwrite'); tx.objectStore('books').delete('goneButton'); tx.oncomplete = () => { q.result.close(); ok(); }; }; })`);
+  await a.click('#sheet button', 'Start reading');
+  await a.see(DELETED);
+  await sleep(300);
+  check(!(await a.stored('goneButton')), '[A] a button on its page doesn’t bring it back');
+  check(!(await a.text()).includes('Started reading'), '[A] nor says it did');
+  log('55. a button on the page of a deleted book says so too');
+
+  // 56.
+  await page(a, 'twin1');
+  await a.click('#sheet .twin-actions button', 'Combine');
+  await until('[A] combined', async () => !(await a.stored('twin1')) !== !(await a.stored('twin2')));
+  await a.click('.toast button', 'Undo');
+  await until('[A] two books again', async () => (await a.stored('twin1'))?.editions.length === 1 && (await a.stored('twin2'))?.editions.length === 1);
+  const kept = await a.stored('twin1');
+  await forGood('twin1');
+  await settings(a, 'As a file', 'Restore');
+  await a.eval(`(() => { const file = new File([${JSON.stringify(JSON.stringify(makeBackup({ books: [kept], lists: [], terms: [], app: 'test', made: at })))}], 'b.json', { type: 'application/json' });
+    const to = new DataTransfer(); to.items.add(file); const input = document.querySelector('#sheet input[type="file"]'); input.files = to.files; input.dispatchEvent(new Event('change')); })()`);
+  await until('[A] the preview', () => a.eval(`!!document.querySelector('#sheet .restore-sum')`));
+  await a.eval(`document.querySelectorAll('#sheet .restore-page input[type="checkbox"]').forEach((x) => { if (!x.checked) x.click(); })`);
+  await a.click('#sheet .restore-page .btn-primary', 'Restore');
+  await stored('twin1', 'restored', (y) => y?.title === 'Twice Here');
+  log('56. Undo of Combine and a restore bring a book back');
+
+  // 57.
+  await edit(a, 'hain');
+  await set(a, 'seriesNumber', '6');
+  await edit(b, 'hain');
+  await set(b, 'series', ' ');
+  await save(b);
+  await stored('hain', 'no series', (y) => !y.series);
+  await save(a);
+  await stored('hain', 'the series and its number', (y) => y.series === 'Hainish' && y.seriesNumber === 6);
+  await edit(a, 'hain');
+  await set(a, 'title', 'Dispossessed');
+  await edit(b, 'hain');
+  await set(b, 'series', ' ');
+  await save(b);
+  await save(a);
+  await stored('hain', 'the title', (y) => y.title === 'Dispossessed');
+  const h = await a.stored('hain');
+  check(!h.series && h.seriesNumber == null && !h.seriesLabel, `[A] no series, no number: ${JSON.stringify(h)}`);
+  log('57. a series and its number go together');
 
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
   console.log('ok: and what a form didn’t touch stays');

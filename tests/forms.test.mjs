@@ -48,3 +48,17 @@ test('an edition: the format, the pages and the length go together', () => {
   assert.deepEqual(editionChanges({ format: 'audiobook', duration: '9u' }, opened, { ...opened, pages: 310 }), { pages: 310, format: 'paper', duration: null }, 'pages typed here: of paper, as the form said');
   assert.deepEqual(editionChanges({ format: 'audiobook', duration: '9u' }, opened, opened), {}, 'untouched');
 });
+
+test('a series and the number in it go together (review of 3.27.4)', () => {
+  const opened = { title: 'T', series: 'Hainish', seriesNumber: 4, seriesLabel: '' };
+  const off = { title: 'T', series: '', seriesNumber: null, seriesLabel: '' };
+  assert.deepEqual(bookChanges(off, opened, { ...opened, seriesNumber: 6 }), { series: 'Hainish', seriesNumber: 6, seriesLabel: '' }, 'taken off elsewhere, numbered here: the form’s, whole');
+  assert.deepEqual(bookChanges(off, opened, { ...opened, series: 'Hain' }), { series: 'Hain', seriesNumber: 4, seriesLabel: '' }, 'renamed here: with its number');
+  assert.deepEqual(bookChanges(off, opened, { ...opened, seriesNumber: null }), { seriesNumber: null, seriesLabel: '' }, 'the number taken off here: none');
+  assert.deepEqual(bookChanges(off, opened, { ...opened, title: 'New' }), { title: 'New' }, 'untouched here: it stays off');
+  const bare = { ...opened, seriesNumber: null };
+  assert.deepEqual(bookChanges({ ...opened, seriesNumber: 6 }, bare, { ...bare, series: '' }), { series: '', seriesNumber: null, seriesLabel: '' }, 'taken off here: a number given elsewhere goes too');
+  assert.deepEqual(bookChanges({ ...opened, series: 'Hainish Cycle' }, opened, { ...opened, seriesNumber: 6 }), { seriesNumber: 6, seriesLabel: '' }, 'another name given elsewhere stays');
+  // A number left of no series before: the next series doesn't take it.
+  assert.deepEqual(bookChanges({ series: '', seriesNumber: 6 }, off, { ...off, series: 'Other' }), { series: 'Other', seriesNumber: null, seriesLabel: '' });
+});
