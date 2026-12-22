@@ -218,6 +218,7 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-196](#f-196) | 2026-12-22 | A review with a day puts a book on Read | in force |
 | [F-197](#f-197) | 2026-12-22 | Six of the seven matters of taste; the journal's rows of controls stay | in force |
 | [F-198](#f-198) | 2026-12-22 | Three more of stage 6: scanning as can go or gone, exporting what is on screen, the server's jobs in About | in force |
+| [F-199](#f-199) | 2026-12-22 | No review of the previous volume, no voice in Over the years | in force |
 
 ---
 
@@ -2255,6 +2256,15 @@ He asked to see the rest of stage 6 of the fresh look ([F-193](#f-193)): twelve 
 
 *Claude's call:* a mark chosen in the scanner lasts until it is closed and is never remembered for the next book; choosing *Can go* clears the lists, so a copy is only marked and stays where it is; an export of what is on screen names the books' lists and notes unless unticked, as the export of the whole shelf always did; a job is late after a time of its own (the booklog half an hour), and only then does Settings say so, under *About*.
 
-- **Not chosen yet:** his review of the previous volume when a series is picked up again; the voice in *Over the years*; a series' own list from Wikipedia or pasted text; *Can go* on the public library.
+- **Not chosen yet** (the first two turned down since, [F-199](#f-199)): his review of the previous volume when a series is picked up again; the voice in *Over the years*; a series' own list from Wikipedia or pasted text; *Can go* on the public library.
 - **In his words:** "Build the three"
 - **Sources:** plans/fresh-look-plan.md, stages 4 and 6
+
+<a id="f-199"></a>
+### F-199 · 2026-12-22 · No review of the previous volume, no voice in Over the years
+**Status:** in force · **Version:** none, nothing was built
+
+Two features of stage 6 of the fresh look that Claude recommended to build next. The first would show what he wrote about the previous volume when he picks a series up again after 90 days or more (54 such reads since 2011). The second would say in *Over the years* which voice read him books by several writers (Simon Vance, 9 books by 5 writers, rated 9.2 against 7.44 for his other audiobooks). He needs neither.
+
+- **In his words:** "I don't need the previous review and the voice."
+- **Sources:** plans/fresh-look-plan.md, stage 6; [F-198](#f-198)

@@ -527,7 +527,8 @@ Matters of taste (all but the second built as 3.26.0; that one stays as it is):
 ## Stage 6: features, ranked
 
 **Three more are built as 3.27.0, 2026-12-22** ("Build the three", F-198): export what the view shows, what the
-server's timers did, and scanning onto Can go or Gone. The other nine rows wait for him; Claude would skip the
+server's timers did, and scanning onto Can go or Gone. **Turned down the same day** (F-199): his own review of the
+previous volume, and the voice in Over the years. The other seven rows wait for him; Claude would skip the
 missing numbers as a line of text, the go-to box, new books by writers he keeps reading, a rating in company
 and the last row.
 
