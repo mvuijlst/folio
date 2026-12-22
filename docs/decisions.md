@@ -2347,5 +2347,8 @@ An outside review of 3.27.4 found that a form still open in one tab brought back
 *Claude's call:* *Undo* of a change doesn't bring a deleted book back either, *Undo* of *Combine* does; a number corrected in the form brings back the series another tab took off, as pages bring their format along ([F-205](#f-205)), but a series given another name elsewhere keeps that name; between two devices it is a conflict.
 
 - **Left, as the review advises:** two tabs that change the title or introduction of the public library in different languages; the server takes both languages at once, so the second save puts the first one's back. To be mended (send and store only the language changed) with the next change to those settings.
+- **Left too, after the review of 3.27.5,** which advises no release for them; Claude reproduced both:
+  - A form that refused to save, as its book was deleted for good, still holds that book. Restored from a backup in another tab, the book is overwritten when the form is saved once more: the old tags are back and it goes to the Trash. To be mended by having such a form never save again; the book restored is opened anew.
+  - The number in a series and the label shown instead of it can come from two sides: 4 corrected to 6 on one device and to *4/5* on the other shows *4/5* and sorts as 6, without a question. *Undo* of numbering several books does the same. To be mended in `merge3` and `takenBack` by taking the two from one side; a series renamed on one and a number corrected on the other still go together.
 - **Not undertaken, as it advises:** one collection of consistency checks for a whole book, run against every operation that changes one.
-- **Sources:** the outside review of 3.27.4; [F-205](#f-205)
+- **Sources:** the outside reviews of 3.27.4 and 3.27.5; [F-205](#f-205)
