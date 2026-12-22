@@ -41,7 +41,9 @@ Adding never asks whether it is a book you already have:
 
 - **The same ISBN is the same edition.** The card says it is already on your shelf (and puts
   it on the lists you are scanning to), with *Another copy* for a second copy of that edition
-  in the same book.
+  in the same book. Under it is what you have of the book, a line per copy: its format, the lists of
+  where it is (and lent to whom), *Can go* or *Gone*. A paper copy that is on no such list isn't known
+  to be there: *Only on To read: no copy yet*, or *no copy noted*. *Describe a book* says the same.
 - **Another edition of a book you have** (the same Open Library work, or the same title by the
   same first author, unless both say where they stand in a series and that differs) becomes an
   edition of that book: *Added to “Equal Rites” as another edition*, with *Undo*, *Edit* and
@@ -50,7 +52,8 @@ Adding never asks whether it is a book you already have:
   *Reading* while adding, the book goes there and that edition is the one to be read.
 - **Anything else** is a new book.
 
-A translation is never recognised by its title: add it with *Add another edition*, at the
+While adding, a translation is never recognised by its title (*Needs attention* finds it afterwards, by its
+original title, as *Possibly the same book*): add it with *Add another edition*, at the
 bottom of its book's details or in its *Editions* (every way of adding then puts what is found into that book, without matching), or
 join two books afterwards (*Combine with another book…*, see [Books and their
 editions](#books-and-their-editions)).
@@ -757,7 +760,8 @@ can open (signed in); a line at the top says so, with the way back to your shelf
 Settings → *Needs attention* is where the shelf's loose ends are, for five minutes at a time.
 It counts, a kind at a time: books without a cover, paper and e-book copies without a page count,
 copies without a language, books whose original language isn't known, books without a category,
-books that may be the same, books scanned that no catalogue knew, books whose publishing to the
+books that may be the same (a translation and what it is of too, by the original title), numbers and
+names in series, books scanned that no catalogue knew, books whose publishing to the
 booklog failed, reviews begun while reading and not finished, books that may be reference works
 (select them, then *Edit*: reference work or not), and, with an account, copies kept
 aside after a change on two devices and changes the server wouldn't take. Each kind is a filter,
@@ -767,6 +771,19 @@ begun*), with the tools to put them right: *Go through them* for covers, selecti
 categories*, *Combine* and *Not the same book*, *No cover exists*. *Later* hides a kind for a
 month; *Don't check* hides it until you choose *Check again* under *Not now*. That choice goes
 to your other devices too. The line under it in Settings says how many kinds there are to see to.
+
+*Numbers and names in series* opens a page instead, as it is about a series, not a book:
+
+- **One series, two names**: names that differ only in capitals, accents, spaces or punctuation. Tap the
+  right one and every book gets it, with what was known of the series under the other name; *Undo*
+  takes it back. For books on the booklog the change is published.
+- **Two books on one number**: tap the one that is wrong and change its number under *Edit details*. Two
+  that may be one book are under *Possibly the same book* instead.
+- **Without a number**, where other books of the series have one. The name of the series leads to it,
+  where *Look up* knows many numbers.
+
+*Two different series*, *Right as it is* and *Has no number* take away what is right after all. That holds
+for what was there then: another book on the same number is shown again.
 
 ## Where details come from
 
@@ -883,7 +900,8 @@ StoryGraph and LibraryThing have no way for a program to write to them, so they 
   `currently-reading`, `read` and `did-not-finish`. A book on none of them goes on `to-read`,
   as every book on Goodreads is on one of its shelves. The other lists become shelves of their
   own (`library`, `lent-out`), and their notes private notes.
-- Ratings go from 0–10 to 1–5 stars (half up: 7 is four stars). The series goes in the title,
+- Ratings go from 0–10 to stars, by halves: 7 is 3.5, 0 and 1 are half a star (no stars says *not
+  rated* there). The series goes in the title,
   *A Wizard of Earthsea (Earthsea, #1)*, as Goodreads writes it. Translators, voices and
   others go under *Additional Authors*, without their role.
 - Reviews go as they were written, in Markdown.

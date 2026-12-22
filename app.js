@@ -21,8 +21,10 @@ import { merge3 } from './merge.js';
 import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
+import * as G from './goodreads.js';
+import { seriesNo, seriesSlips, slipCount, rightAsIs, oneRecord } from './slips.js';
 
-const APP_VERSION = '3.23.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.24.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -788,8 +790,6 @@ async function seedLists() {
 
 /* Series: books that share a `series` name, in the order of their `seriesNumber`. */
 
-/** What a book's place in its series is called: its label ("4/5") if it has one, else its number. */
-const seriesNo = (b) => String(b.seriesLabel || (b.seriesNumber ?? ''));
 
 /** A book's authors, one by one ("John Scalzi, Wil Wheaton" is two). */
 const authorsOf = (b) => String(b.author || '').split(',').map((name) => name.trim()).filter(Boolean);
@@ -2646,6 +2646,21 @@ const HAVE = ['keep', 'go', 'gone'];
 const HAVE_NAME = { keep: () => t('Keep'), go: () => t('Can go'), gone: () => t('Gone') };
 /** 'keep', 'go' or 'gone', of a copy (an edition with its book's `boeken`) or of a book as shown (look). */
 const haveOf = (x) => (formatOf(x) === 'paper' && (x.have === 'go' || x.have === 'gone') ? x.have : 'keep');
+/** The copies you have of a book, or had, as far as anything says so (works.js copiesOf): [{edition, format, lists, have}]. */
+const copiesHad = (book) => W.copiesOf(book, { format: (e) => formatOf({ ...e, boeken: book.boeken }), isStatus });
+/**
+ * What you have of a book, a line per copy, for where a book turns out to be on your shelf already (the
+ * scanner, a description): "Paper · Library · Study", "Paper · Gone", "E-book". With no copy known, that:
+ * a book on To read is one you may be about to buy. `but`: a copy left out (the one just added).
+ */
+function haveLines(book, { but = null, none = true } = {}) {
+  const lines = copiesHad(book).filter((c) => c.edition !== but).map(({ edition, format, have }) => [formatName(format),
+    ...listsOf(book, edition).filter(({ list }) => !isStatus(list.id)).map(({ list, note }) => listName(list) + (note ? ` (${note})` : '')),
+    have !== 'keep' && HAVE_NAME[have]()].filter(Boolean).join(' · '));
+  if (lines.length || !none) return [...new Set(lines)];
+  const status = listById(R.readingList(book));
+  return [status?.id === 'to-read' ? t('Only on To read: no copy yet') : status ? t('On {list}, but no copy noted', { list: listName(status) }) : t('No copy noted')];
+}
 /** Sets whether copy `e` is here; gone, it is taken off the lists of where it stands (any set but reading status). */
 function setHave(e, have) {
   if (have === 'go' || have === 'gone') e.have = have; else delete e.have;
@@ -2953,14 +2968,12 @@ function renderNav() {
 
 /* ───────────────────────── The order of the books ───────────────────────── */
 
-const PARTICLES = new Set(['van', 'de', 'der', 'den', 'ter', 'ten', 'te', 'von', 'zu', 'du', 'des', 'le', 'la', 'di', 'da', 'del', 'della', 'el', 'al']);
 /** "Ursula K. Le Guin" → "le guin ursula k": a name as it is sorted, by surname with its particles. */
 function surnameFirst(name) {
   // Only what is a name counts: "Platon ." is Platon, "Mitric -Nicolas" is Nicolas Mitric... as far as can be told.
   const words = String(name || '').split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.]+$/gu, '')).filter((w) => /[\p{L}\p{N}]/u.test(w));
   if (words.length < 2) return fold(words[0] || '');
-  let cut = words.length - 1;
-  while (cut > 1 && PARTICLES.has(words[cut - 1].toLowerCase())) cut--;
+  const cut = G.surnameAt(words);
   return fold(`${words.slice(cut).join(' ')} ${words.slice(0, cut).join(' ')}`);
 }
 /** "The Lord of the Rings" → "lord of the rings", "L'Étranger" → "etranger", "'t Hart" → "hart":
@@ -6243,7 +6256,7 @@ async function coverCandidates({ isbn, title, author }) {
       .catch(() => [])
     : [];
   // Amazon's picture by ISBN-10 (a book's ASIN): an unknown one is a 1 × 1 GIF, which the cover page drops.
-  const amazon = toIsbn10(isbn) ? [`https://images-na.ssl-images-amazon.com/images/P/${toIsbn10(isbn)}.01._SCLZZZZZZZ_.jpg`] : [];
+  const amazon = G.toIsbn10(isbn) ? [`https://images-na.ssl-images-amazon.com/images/P/${G.toIsbn10(isbn)}.01._SCLZZZZZZZ_.jpg`] : [];
   const lists = await Promise.all([
     isbn ? [`https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg`] : [],
     amazon,
@@ -7557,6 +7570,7 @@ function openDescribe(shared, found) {
           h('div', { class: 'book-author', text: [p.author, seriesLine(p)].filter(Boolean).join(' · ') }),
           h('div', { class: 'book-meta', text: there ? (p.picked ? t('Already on your shelf: this is another copy of it') : t('Already on your shelf. Tick it to add another copy')) : metaLine(p) }),
           other && h('div', { class: 'book-meta', text: t('Another edition of “{title}” on your shelf', { title: displayTitle(other) }) }),
+          (there || other) && h('div', { class: 'card-have' }, haveLines(there || other).map((line) => h('div', { text: line }))),
           p.note && h('p', { class: 'card-excerpt', text: p.note }),
           // The assistant only read its title and author: it says nothing of what the book is about.
           p.unknown && h('p', { class: 'card-excerpt unknown', text: t('The assistant doesn’t know this book, so it says nothing about what it is about.') }),
@@ -8992,77 +9006,37 @@ function exportJson(src = books, { reviews = true, picked = null, drafts = false
   return JSON.stringify(rows, null, 2);
 }
 
-/* The CSV layout of a Goodreads export, which other reading sites import too: StoryGraph,
-   BookWyrm, Hardcover, LibraryThing and Goodreads itself. One row per read, with the edition
-   that was read (a book not read yet: one row, its main edition); ratings go from 0–10 to 1–5
-   stars, and the series goes in the title, "A Wizard of Earthsea (Earthsea, #1)", as Goodreads
-   has it. Books with no reading status are put on to-read, as Goodreads does with every book it is given. */
-const GOODREADS_COLUMNS = ['Book Id', 'Title', 'Author', 'Author l-f', 'Additional Authors', 'ISBN', 'ISBN13',
-  'My Rating', 'Average Rating', 'Publisher', 'Binding', 'Number of Pages', 'Year Published',
-  'Original Publication Year', 'Date Read', 'Date Added', 'Bookshelves', 'Bookshelves with positions',
-  'Exclusive Shelf', 'My Review', 'Spoiler', 'Private Notes', 'Read Count', 'Owned Copies'];
-const GOODREADS_SHELF = { 'to-read': 'to-read', reading: 'currently-reading', read: 'read', abandoned: 'did-not-finish' };
-
-/** "Ursula K. Le Guin" → "Le Guin, Ursula K.", the surname taking its particles along. */
-function lastFirst(name) {
-  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
-  if (words.length < 2) return words.join(' ');
-  let cut = words.length - 1;
-  while (cut > 1 && PARTICLES.has(words[cut - 1].toLowerCase())) cut--;
-  return `${words.slice(cut).join(' ')}, ${words.slice(0, cut).join(' ')}`;
-}
-
-/** A 13-digit ISBN as ISBN-10, where there is one ('' for 979-…). */
-function toIsbn10(isbn13) {
-  if (!/^978\d{10}$/.test(isbn13 || '')) return '';
-  const core = isbn13.slice(3, 12);
-  let sum = 0;
-  for (let i = 0; i < 9; i++) sum += Number(core[i]) * (10 - i);
-  const check = (11 - (sum % 11)) % 11;
-  return core + (check === 10 ? 'X' : String(check));
-}
-
+/**
+ * The CSV layout of a Goodreads export (goodreads.js says how each thing is written there): one row
+ * per read, with the edition that was read; a book not read yet, or being read (again), one for where it stands.
+ */
 function exportGoodreads(src = books, { reviews = true, picked = null, drafts = false } = {}) {
-  const cell = (v) => { const text = String(v ?? ''); return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text; };
-  const day = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(iso || '') ? iso.slice(0, 10).replace(/-/g, '/') : '');
-  const quoted = (isbn) => (isbn ? `="${isbn}"` : '');   // as Goodreads writes them, so a spreadsheet keeps the zeros
-  const slug = (text) => fold(text).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const rows = [...src].reverse().flatMap((book) => {
     const status = R.readingList(book);
-    const shelf = GOODREADS_SHELF[status] || 'to-read';
+    const owned = new Set(copiesHad(book).filter((c) => c.have !== 'gone').map((c) => c.edition.id));
     /** One row: the book as edition `ed`, for `read` (a review with a reading date) or for where it stands now. */
     const row = (ed, read) => {
-      const b = look(book, ed);
-      const people = peopleOf(b);
-      const writers = writersIn(people);
-      const others = [...writers.slice(1), ...people.map((person) => person.name).filter((name) => !writers.includes(name))];
-      const on = listsOf(book, ed).filter(({ list }) => !FIXED.has(list.id) && exported(picked)(list));
-      const isbn13 = toIsbn13(b.isbn) || '';
-      const rating = read ? read.rating : exportRating(book, drafts);
-      const text = !reviews ? '' : read ? read.text : exportNote(book, drafts);
-      return [
-        '', b.series ? `${b.title} (${b.series}${seriesNo(b) ? `, #${seriesNo(b)}` : ''})` : b.title, writers[0] || '', lastFirst(writers[0]), others.join(', '), quoted(toIsbn10(isbn13)), quoted(isbn13),
-        rating != null ? Math.max(1, Math.round(rating / 2)) : 0, '', b.publisher || '',
-        { ebook: 'ebook', audiobook: 'Audiobook' }[formatOf(b)] || '', b.pages || '', yearOf(b.date), '',
-        day(read?.date), day(book.added),
-        on.map(({ list }) => slug(listName(list))).filter(Boolean).join(', '), '',
-        read ? (read.dnf ? 'did-not-finish' : 'read') : shelf, text?.trim() || '', '',
-        on.filter(({ note }) => note).map(({ list, note }) => `${listName(list)}: ${note}`).join('; '),
-        read ? 1 : 0, haveOf({ ...ed, boeken: book.boeken }) !== 'gone' && (isPaper(book, ed) ? Object.keys(ed.lists || {}).length > 0 || ed.have === 'go' : !!formatOf({ ...ed, boeken: book.boeken })) ? 1 : 0,
-      ];
+      const b = look(book, ed), people = peopleOf(b), writers = writersIn(people);
+      return G.rowOf({
+        title: b.title, series: b.series, number: seriesNo(b), writers,
+        others: people.map((person) => person.name).filter((name) => !writers.includes(name)),
+        isbn13: toIsbn13(b.isbn) || '', rating: read ? read.rating : exportRating(book, drafts),
+        publisher: b.publisher, format: formatOf(b), pages: b.pages, year: yearOf(b.date), date: read?.date, added: book.added,
+        lists: listsOf(book, ed).filter(({ list }) => !FIXED.has(list.id) && exported(picked)(list)).map(({ list, note }) => ({ name: listName(list), note })),
+        status, read: !!read, dnf: read?.dnf, text: !reviews ? '' : read ? read.text : exportNote(book, drafts), owned: owned.has(ed.id),
+      });
     };
     const reads = datedReads(book);
     const out = reads.map((r) => row(W.editionOf(book, r.ed) || W.mainEdition(book), r));
-    // Not read yet, or being read (again): a row for where it stands.
-    if (!reads.length || (shelf !== 'read' && shelf !== 'did-not-finish')) out.push(row(W.mainEdition(book), null));
+    if (!reads.length || !['read', 'did-not-finish'].includes(G.shelfOf(status))) out.push(row(W.mainEdition(book), null));
     return out;
   });
-  return [GOODREADS_COLUMNS, ...rows].map((row) => row.map(cell).join(',')).join('\n') + '\n';
+  return G.csvOf(rows);
 }
 
 const EXPORTS = {
   json: { make: exportJson, type: 'application/json', ext: 'json', about: (n) => t('{n} as JSON, oldest first.', { n }), copied: () => t('JSON copied to clipboard') },
-  goodreads: { make: exportGoodreads, type: 'text/csv', ext: 'csv', about: (n) => t('{n} as a CSV file laid out like a Goodreads export, which StoryGraph, BookWyrm, Hardcover, LibraryThing and Goodreads can import. One row per read, with the edition that was read; ratings become 1 to 5 stars.', { n }), copied: () => t('CSV copied to clipboard') },
+  goodreads: { make: exportGoodreads, type: 'text/csv', ext: 'csv', about: (n) => t('{n} as a CSV file laid out like a Goodreads export, which StoryGraph, BookWyrm, Hardcover, LibraryThing and Goodreads can import. One row per read, with the edition that was read; ratings become stars, by halves: a 7 is 3.5.', { n }), copied: () => t('CSV copied to clipboard') },
   hugo: { site: 'hugo', about: (n) => t('{n} as a zip for a Hugo site: a Markdown page per read in content/books, its facts and rating in the front matter, the review below.', { n }) },
   eleventy: { site: 'eleventy', about: (n) => t('{n} as a zip for an Eleventy site: a Markdown page per read in books/, its facts and rating in the front matter, the review below.', { n }) },
   html: { site: 'html', about: (n) => t('{n} as a zip of a website to browse: pages of covers for all books and for each list, a page for every book, author and series. It needs nothing but a web server, or open index.html from the disk.', { n }) },
@@ -9159,7 +9133,7 @@ function siteBooks(src, { picked, reviews = true, drafts = false }) {
       id: book.id, title: book.title || b.title,
       originalTitle: book.originalTitle || '', originalLanguage: book.originalLanguage ? languageName(book.originalLanguage) : '',
       writers: writersIn(peopleOf(b)),
-      people: peopleOf(b).map((p) => ({ name: p.name, role: p.role ? roleText(p.role) : '', sortAs: lastFirst(p.name) })),
+      people: peopleOf(b).map((p) => ({ name: p.name, role: p.role ? roleText(p.role) : '', sortAs: G.lastFirst(p.name) })),
       series: b.series || '', seriesNumber: b.series ? seriesNo(b) : '', seriesOrder: Number.isFinite(order) ? order : null,
       categories: (book.categories || []).map(categoryName), tags: (book.tags || []).map(tagName),
       status: SITE_STATUS[status] || '', rating: exportRating(book, drafts), added: String(book.added || '').slice(0, 10),
@@ -10298,7 +10272,8 @@ function notesSection(md) {
 
    What could be better on the shelf, a kind at a time: each kind is a filter (its address), so
    a tap shows those books on the shelf, where the tools for them are (the cover queue, Propose
-   categories, Combine, Not the same book, No cover exists). A kind can wait a month (Later) or
+   categories, Combine, Not the same book, No cover exists); the slips in series are a page of
+   their own (openSlipsPage), as they are about a series, not a book. A kind can wait a month (Later) or
    not be looked for at all (Don't check), kept as a word record {id: "attention:covers", kind:
    "attention", value: "covers", until, off}, synced like the others. What waits on syncing
    (copies kept aside, changes the server refused) is said here too, and opens Account. */
@@ -10309,6 +10284,7 @@ const ATTENTION = [
   { key: 'original', address: '#/?original=none', name: () => t('Original language unknown'), about: () => t('The language a book was written in') },
   { key: 'category', address: '#/?category=none', name: () => t('Without a category'), about: () => t('Select them, then Propose categories') },
   { key: 'twins', address: '#/?other=twins', name: () => t('Possibly the same book'), about: () => t('Combine them, or say they are not the same') },
+  { key: 'slips', page: () => openSlipsPage(), count: () => slipCount(slipsNow()), name: () => t('Numbers and names in series'), about: () => t('Numbers twice or missing, a name written two ways') },
   { key: 'notfound', address: '#/?other=notfound', name: () => t('Not found by the catalogues'), about: () => t('Scanned, but no catalogue knew the ISBN') },
   { key: 'unpublished', address: '#/?other=unpublished', name: () => t('Not published to the booklog'), about: () => t('Publishing failed; the book says why') },
   { key: 'begun', address: '#/?other=begun', name: () => t('Reviews begun'), about: () => t('Begun while reading, not finished') },
@@ -10325,7 +10301,7 @@ function attentionCounts() {
   const kept = { ...view };
   let facets;
   try { readRoute('#/'); facets = facetsOf(); } finally { Object.assign(view, kept); }
-  return ATTENTION.map((issue) => ({ issue, n: issue.sync ? issue.count() : placeFound(issue.address, '', facets).length }));
+  return ATTENTION.map((issue) => ({ issue, n: issue.count ? issue.count() : placeFound(issue.address, '', facets).length }));
 }
 let attentionLast = null;   // the summary as last counted: shown at once, counted again a moment later
 const attentionSummary = (counts) => {
@@ -10354,7 +10330,7 @@ function openAttentionPage() {
   attentionLast = attentionSummary(counts);
   const now = counts.filter(({ issue, n }) => n > 0 && attentionOn(issue.key));
   const waiting = counts.filter(({ issue }) => !attentionOn(issue.key));
-  const go = (issue) => closeLayersThen(() => (issue.sync ? (openSettings(), openPage(openAccountPage)) : openSearch({ address: issue.address, q: '' })));
+  const go = (issue) => (issue.page ? openPage(issue.page, openAttentionPage) : closeLayersThen(() => (issue.sync ? (openSettings(), openPage(openAccountPage)) : openSearch({ address: issue.address, q: '' }))));
   const until = (key) => { const w = attentionWord(key); return w?.off ? t('not checked') : w?.until ? t('later, from {date}', { date: new Date(w.until).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' }) }) : ''; };
   const redraw = () => openAttentionPage();
   const row = ({ issue, n }) => h('div', { class: 'list-row nav-row attention-row' },
@@ -10373,8 +10349,71 @@ function openAttentionPage() {
     waiting.length > 0 && h('div', { class: 'sheet-section' },
       h('h3', { text: t('Not now') }),
       h('div', { class: 'list-rows' }, waiting.map(({ issue, n }) => h('div', { class: 'list-row attention-row' },
-        h('span', { class: 'list-name' }, h('span', { text: issue.name() }), h('small', { text: [until(issue.key), n ? (issue.sync ? statNumber(n) : plural(n, 'book')) : ''].filter(Boolean).join(' · ') })),
+        h('span', { class: 'list-name' }, h('span', { text: issue.name() }), h('small', { text: [until(issue.key), n ? (issue.count ? statNumber(n) : plural(n, 'book')) : ''].filter(Boolean).join(' · ') })),
         h('button', { class: 'link-btn', type: 'button', text: t('Check again'), onclick: async () => { await setAttention(issue.key, { off: null, until: null }); redraw(); } })))))));
+}
+
+/* What looks wrong in how series are numbered and named (slips.js), series by series. A book opens, to
+   put its number right; the series' name leads to the series, where Look up knows the numbers. "Right as
+   it is" is kept on the series' record (`asis`), so it holds on your other devices too. */
+const slipsNow = () => seriesSlips(books, (name) => seriesRecord(name)?.asis);
+
+/** The books of the series `names`, all under `name`: one series again, with what was known of the others. One Undo. */
+async function oneSeriesName(name, names, again) {
+  const others = names.filter((x) => x !== name);
+  const changed = books.filter((b) => others.includes(b.series));
+  const before = changed.map((b) => [b, b.series]);
+  const records = names.map((x) => [seriesId(x), structuredClone(seriesRecord(x))]);
+  for (const b of changed) b.series = name;
+  await saveBooks(changed);
+  const known = others.map(seriesRecord).filter(Boolean);
+  if (known.length) await saveSeries(name, known.reduce(oneRecord, seriesRecord(name) || {}));
+  for (const x of others) if (seriesRecord(x)) await forgetTerm(seriesId(x));
+  renderLibrary();
+  again();
+  toast(t('{n} now in “{name}”', { n: plural(changed.length, 'book'), name }), {
+    action: t('Undo'), ms: 10000,
+    onAction: async () => {
+      for (const [b, series] of before) b.series = series;
+      await saveBooks(changed);
+      for (const [id, record] of records) if (record) await saveTerm(record); else if (terms.some((x) => x.id === id)) await forgetTerm(id);
+      renderLibrary();
+      if ($('sheetBody').querySelector('.slips-page')) again();
+    },
+  });
+}
+
+function openSlipsPage() {
+  const slips = slipsNow(), host = booklogHost();
+  const top = $('sheetBody').querySelector('.slips-page') ? $('sheetBody').scrollTop : 0;
+  const right = async (series, slip) => { await saveSeries(series, { asis: rightAsIs(seriesRecord(series)?.asis, slip) }); openSlipsPage(); };
+  const asIs = (series, slip, label = t('Right as it is')) => h('button', { class: 'link-btn', type: 'button', text: label, onclick: (e) => { e.currentTarget.disabled = true; right(series, slip); } });
+  const head = (x, sub) => h('div', { class: 'slip-head' },
+    h('button', { class: 'link-btn', type: 'button', onclick: () => leaveFor({ series: x.series }), text: x.series }), sub && h('small', { text: sub }));
+  const bookRow = (b, action) => h('div', { class: 'slip-book' },
+    h('button', { class: 'edition-row', type: 'button', onclick: () => openBook(b, null) }, coverEl(look(b)),
+      h('span', { class: 'review-what' }, h('span', { text: displayTitle(b) }), h('small', { text: [b.author, metaLine(look(b), b)].filter(Boolean).join(' · ') })), icon('chevron')),
+    action);
+  const section = (kind, title, note, draw) => {
+    const these = slips.filter((x) => x.kind === kind);
+    return these.length > 0 && h('div', { class: 'sheet-section' }, h('h3', { text: title }), h('p', { class: 'sheet-note', text: note }),
+      these.map((x) => h('div', { class: 'slip' }, ...draw(x))));
+  };
+  sheet.open(h('div', { class: 'slips-page' },
+    pageHead(t('Numbers and names in series')),
+    !slips.length && h('p', { class: 'no-results', text: t('Nothing needs attention.') }),
+    section('names', t('One series, two names'), [t('Choose the name for all of them.'),
+      host && slips.some((x) => x.kind === 'names' && books.some((b) => (b.boeken || b.boekenWanted) && x.names.some(({ name }) => name === b.series))) && t('What changes is published on {host} too.', { host })].filter(Boolean).join(' '),
+    (x) => [
+      h('div', { class: 'slip-names' }, x.names.map(({ name, n }) => h('button', { class: 'btn btn-outline', type: 'button',
+        onclick: async (e) => { e.currentTarget.disabled = true; await oneSeriesName(name, x.names.map((y) => y.name), openSlipsPage); } },
+      h('span', { text: name }), h('small', { text: plural(n, 'book') })))),
+      asIs(x.series, x, t('Two different series'))]),
+    section('same', t('Two books on one number'), t('Open the one that is wrong to change its number.'), (x) => [
+      head(x, `#${x.number}`), x.books.map((b) => bookRow(b)), asIs(x.series, x)]),
+    section('none', t('Without a number'), t('Others of the series have one. The series itself has Look up, which knows many numbers.'), (x) => [
+      head(x, t('{n} with a number', { n: statNumber(x.numbered) })), x.books.map((b) => bookRow(b, asIs(x.series, { key: `-|${b.id}` }, t('Has no number'))))])));
+  $('sheetBody').scrollTop = top;
 }
 
 /* Paper copies to see to: those without a cover where another copy of the book has one (an
@@ -11137,8 +11176,8 @@ function showCard(node) {
   scannerEl.classList.toggle('busy', scanner.busy);
 }
 
-/** A result card. `book`: a book on the shelf, shown as its edition `edition` (its main one unless said), or a flat proposal. */
-function card({ status, tone, statusIcon, book, edition, title, sub, actions = [], onDismiss }) {
+/** A result card. `book`: a book on the shelf, shown as its edition `edition` (its main one unless said), or a flat proposal. `have`: what you have of it (haveLines). */
+function card({ status, tone, statusIcon, book, edition, title, sub, have = [], haveTitle, actions = [], onDismiss }) {
   const b = book && (book.editions ? look(book, edition) : book);
   const text = h('div', null,
     status && h('div', { class: 'card-status ' + (tone || '') }, statusIcon && icon(statusIcon), status),
@@ -11146,7 +11185,8 @@ function card({ status, tone, statusIcon, book, edition, title, sub, actions = [
     (b?.author || sub) && h('div', { class: 'card-sub', text: b ? b.author : sub }),
     b && metaLine(b) && h('div', { class: 'card-meta', text: metaLine(b) }),
     // What kind of book it is: a scan's may be a guess from the shelf, so it is said, and Edit is beside it.
-    b?.categories?.length > 0 && h('div', { class: 'card-meta', text: b.categories.map(categoryName).join(' · ') }));
+    b?.categories?.length > 0 && h('div', { class: 'card-meta', text: b.categories.map(categoryName).join(' · ') }),
+    have.length > 0 && h('div', { class: 'card-have' }, haveTitle && h('span', { text: haveTitle }), have.map((line) => h('div', { text: line }))));
   return h('div', { class: 'card' },
     h('div', { class: 'card-main' + (b ? '' : ' solo') }, b && coverEl(b, true), text),
     actions.length > 0 && h('div', { class: 'card-actions' }, actions),
@@ -11171,7 +11211,7 @@ function addedCard(found) {
   if (found.attached) {
     return card({
       status: attachedText(found),
-      tone: 'ok', statusIcon: 'check', book, edition,
+      tone: 'ok', statusIcon: 'check', book, edition, have: haveLines(book, { but: edition, none: false }), haveTitle: t('You also have'),
       actions: [
         h('button', { class: 'btn btn-outline', type: 'button', onclick: async () => { await found.undo(); counted(-1); showCard(null); } }, icon('undo'), t('Undo')),
         h('button', { class: 'btn btn-outline', type: 'button', onclick: () => openEditionForm(book, edition, { back: () => { sheet.close(); again(); } }) }, icon('pencil'), t('Edit')),
@@ -11253,7 +11293,7 @@ async function onIsbn(isbn) {
     const missing = scanner.target.filter((id) => !(isStatus(id) ? R.ownLists(existing)[id] : edition.lists?.[id]));
     if (!missing.length) {
       showCard(card({
-        status: listNames(scanner.target) ? t('Already on {lists}', { lists: listNames(scanner.target) }) : t('Already on your shelf'), tone: 'warn', book: existing, edition,
+        status: listNames(scanner.target) ? t('Already on {lists}', { lists: listNames(scanner.target) }) : t('Already on your shelf'), tone: 'warn', book: existing, edition, have: haveLines(existing),
         actions: [another()],
       }));
       return;
@@ -11263,6 +11303,7 @@ async function onIsbn(isbn) {
     const undo = () => putBack(existing, before);
     showCard(card({
       status: t('Put on {lists}', { lists: listNames(missing) }), tone: 'ok', statusIcon: 'check', book: existing, edition,
+      have: haveLines(existing, { but: edition, none: false }), haveTitle: t('You also have'),
       actions: [
         h('button', { class: 'btn btn-outline', type: 'button', onclick: () => { undo(); showCard(null); } }, icon('undo'), t('Undo')),
         h('button', { class: 'btn btn-outline', type: 'button', onclick: () => (several(existing) ? openEditionForm(existing, edition, { back: () => sheet.close() }) : openBookForm({ book: existing })) }, icon('pencil'), t('Edit')),

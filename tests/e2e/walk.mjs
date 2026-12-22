@@ -86,6 +86,9 @@ BOOKS.push(
     reads: [{ id: 'g', ed: 'e1', state: 'reading', started: '2026-12-10', date: '', listed: { at }, progress: { pagesRead: 91 }, review: { text: 'Tot nu toe', rating: null, draft: true } }] },
   { id: 'wanted', v: 2, title: 'Ooit nog eens te lezen', author: 'Bo Li', added: at, modified: at, lists: {}, editions: [E('e1')], reads: [{ id: 'w', ed: 'e1', state: 'planned', date: '', listed: { at } }] },
   { id: 'plain', v: 2, title: 'Zomaar een boek', author: 'Bo Li', added: at, modified: at, lists: {}, editions: [E('e1', { have: 'go', lists: { lent: { at, note: 'Jan-Willem uit Sint-Denijs-Westrem' } } })], reads: [] },
+  // A series under two names, a number held twice and a book without one.
+  ...[['het', 'In ’t spoor van de verdwenen boekhandelaars van de Lage Landen', 1], ['het', "In 't spoor van de verdwenen boekhandelaars van de Lage Landen", 2], ['de', 'De verzamelde brieven', 4], ['de', 'De verzamelde brieven', 4], ['de', 'De verzamelde brieven', null]]
+    .map(([word, series, seriesNumber], i) => ({ id: `slip${i}`, v: 2, title: `Deel ${'abcde'[i]} van ${word} vervolgverhaal`, author: 'Bo Li', series, seriesNumber, added: '2012-01-01T10:00:00.000Z', modified: at, lists: {}, editions: [E('e1')], reads: [] })),
   { id: 'binned', v: 2, title: 'In de Vuilbak', author: 'Bo Li', added: at, modified: at, trashed: at, lists: {}, editions: [E('e1')], reads: [] },
 );
 const SHELF = BOOKS.filter((b) => !b.trashed);
@@ -433,6 +436,28 @@ try {
   }
   await sheet('Settings', () => t.click('#settingsBtn'), () => settings([nl('Settings')]));
   for (const must of ['Account', 'Words', 'Tags', 'Roles', 'As a file', 'Trash', 'About']) check(pages.includes(nl(must)), `Settings should have led to ${must}: ${pages.join(', ')}`);
+
+  /* The page for series behind Needs attention, and what a book scanned says you have of it. */
+  const attention = async () => { await t.click('#settingsBtn'); await t.click('.nav-row .list-name', nl('Needs attention')); };
+  await attention();
+  await t.click('.attention-row .list-name', nl('Numbers and names in series'));
+  await sees('.slip-names .btn');
+  await look('Numbers and names in series');
+  check((await t.eval(`document.querySelectorAll('.slip').length`)) === 3, 'three slips in series');
+  await t.eval(`document.querySelector('.slips-page .sheet-section:last-child').scrollIntoView()`);
+  await look('Numbers and names in series, further down');
+  await closeAll();
+  await t.click('button', nl('Add a book'));
+  await t.click('.way', nl('Type the ISBN'));
+  await sees('input[name="isbn"]');
+  await t.type('input[name="isbn"]', '9780306406157');
+  await t.click('#sheet button[type="submit"]');
+  await sees('#scanCard .card-have');
+  await look('A book scanned that is there already');
+  check((await t.eval(`document.querySelectorAll('#scanCard .card-have > div').length`)) === 3, 'a line for each copy');
+  await t.key('Escape');
+  await until('the scanner closed', () => t.eval(`document.getElementById('scanner').hidden`));
+  log('series slips, and what the scanner says you have');
 
   /* Export, up to the file; and the pages behind the pages. */
   const filePage = async () => { await t.click('#settingsBtn'); await t.click('.nav-row .list-name', nl('As a file')); };

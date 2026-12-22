@@ -634,6 +634,27 @@ export function setApart(a, b) {
   for (const [x, y] of [[a, b], [b, a]]) if (!(x.apart || []).includes(y.id)) x.apart = [...(x.apart || []), y.id];
 }
 
+/** Two titles that each say a number, and not the same ones. */
+const otherNumbers = (a, b) => {
+  const said = (s) => (fold(s).match(/\d+/g) || []).map(Number).join(' ');
+  return !!said(a) && !!said(b) && said(a) !== said(b);
+};
+
+/**
+ * The copies you have of `book`, or had: [{edition, format, lists, have}]. An e-book or an audiobook is one by
+ * itself; a paper copy where something says so: a list of where it is, or that it can go or is gone. A
+ * paper edition nothing says that of (a book on To read, one read long ago) is no copy: it isn't known.
+ * `format(edition)`: its format; `isStatus(id)`: whether a list is a reading status, which says nothing of a copy.
+ */
+export function copiesOf(book, { format, isStatus }) {
+  return (book.editions || []).flatMap((edition) => {
+    const kind = format(edition), lists = Object.keys(edition.lists || {}).filter((id) => !isStatus(id));
+    const have = kind === 'paper' && ['go', 'gone'].includes(edition.have) ? edition.have : 'keep';
+    const known = kind === 'paper' ? lists.length > 0 || have !== 'keep' : !!kind;
+    return known ? [{ edition, format: kind, lists, have }] : [];
+  });
+}
+
 /** The books that `book` may be the same book as (twins), the ones it was said not to be left out. */
 export function twinsOf(book, books) {
   return books.filter((b) => b !== book && twins([b, book]).size > 0);
@@ -641,7 +662,8 @@ export function twinsOf(book, books) {
 
 /**
  * Books that may be the same book as another on the shelf (the same olid, or title and first
- * writer), unless the two were said to be two books (setApart). → Set of ids
+ * writer; the title it was first published under counts too, for a translation held as a book of its
+ * own), unless the two were said to be two books (setApart). → Set of ids
  */
 export function twins(books) {
   const out = new Set();
@@ -654,6 +676,7 @@ export function twins(books) {
     put(b.olid && `olid:${b.olid}`, b);
     const writer = firstWriter(b.author);
     if (writer) for (const title of titles(b)) put(fold(title) && `t:${fold(title)}|${writer}`, b);
+    if (writer) put(fold(b.originalTitle) && `o:${fold(b.originalTitle)}|${writer}`, b);
   }
   const pair = (a, b) => {
     if (a === b || otherVolume(placeOf(a), placeOf(b)) || keptApart(a, b)) return;
@@ -664,6 +687,10 @@ export function twins(books) {
     const writer = firstWriter(b.author);
     if (!writer) continue;
     for (const title of titles(b)) for (const key of new Set([fold(title), mainTitle(title)])) for (const other of index.get(key && `t:${key}|${writer}`) || []) pair(b, other);
+    // A translation and what it is of, or two translations of one book: by the original title. Never by one
+    // that folds to nothing (三体), nor where the titles say other numbers ("Saga (1-3)", "Saga (4-6)").
+    const original = fold(b.originalTitle);
+    if (original) for (const other of [...(index.get(`t:${original}|${writer}`) || []), ...(index.get(`o:${original}|${writer}`) || [])]) if (!otherNumbers(b.title, other.title)) pair(b, other);
   }
   return out;
 }

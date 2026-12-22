@@ -49,7 +49,7 @@ has not.
   over the years: writers you came back to, how you rate, how your taste moved), a search that takes words in any order, looks in reviews and tags too and says
   why it found a book, searches saved under a name that keep themselves up to date, and editing many books at once. Each detail says where it came from,
   and what you correct by hand is never filled in again by a lookup; *Needs attention* gathers
-  what could be better (covers, page counts, languages, categories, duplicates…) a kind at a time.
+  what could be better (covers, page counts, languages, categories, duplicates, numbers in series…) a kind at a time.
 - **Your year in books.** A year as a deck of cards, with what it says that you might not notice
   (a series picked up again on the day it was left, a binge whose ratings slid, a writer's years
   as a row of dots, the year's pace as a curve against your other years, its ratings as dots,

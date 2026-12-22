@@ -9,7 +9,7 @@ and production was looked at (answer 6): no book has two reads under one id, 18 
 id `<book>-open` (17 planned, one being read) and are the ones stage 0 protects; the book with
 original language `myz` is right (a Mandaean text), so only the name of the language is missing.
 Stages 0 (3.21.3), 1 (3.21.4), 2 (3.21.5) and 3 (3.22.0) are built, and of stage 5 the four points
-moved up (3.23.0); the rest is not.
+moved up (3.23.0), and his three features of stage 6 (3.24.0); the rest is not.
 
 The same evening an outside reviewer read the plan against 3.21.2 and endorsed it, with
 amendments. Each was checked against the code. The ones that sharpen a stage are folded into
@@ -507,6 +507,21 @@ Matters of taste, noted and not pressed:
   says "Open a book and tap its lists", which the page does not do.
 
 ## Stage 6: features, ranked
+
+**His three (F-193, answer 8) are built as 3.24.0, 2026-12-22**: series slips and translations under
+*Needs attention*, "Already on your shelf" with what he has, and half stars for Goodreads. Of the
+public library: 4 numbers held twice (others are pairs that may be one book, and stand there), 17 books
+without a number, 3 names written two ways; 10 more pairs or sets that may be one book. Choices made while building (*Claude's call*):
+
+- The slips are a page, not a filter: they are about a series, and need *Right as it is*, or a
+  spin-off without a number would be there for ever. The three-in-one kind keeps *Needs attention* short.
+- An e-book or an audiobook counts as a copy by itself, as in the export's *Owned Copies*. So 106 of the
+  118 To read books have no copy: 8 of the 114 counted before are e-books or audiobooks.
+- A 0 goes to Goodreads as half a star, as 0 stars there says there is no rating.
+
+Seen and left: *Needs attention* opened in the first second after the app starts, before the books are
+read from the device, says all is in order until it is opened again. Not known: whether StoryGraph,
+LibraryThing and Hardcover keep a half star of this file (BookWyrm's importer does, by its source).
 
 Scored by the judge for value to one user against cost and against a quiet app.
 

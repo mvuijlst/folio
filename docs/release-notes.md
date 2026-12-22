@@ -12,6 +12,24 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.24.0 · 2026-12-22
+
+Slips in series, what you have of a book, and half stars.
+
+- **Numbers and names in series** (*Nummers en namen in reeksen*) is a new kind under Settings →
+  *Needs attention*, with a page of its own: two books on one number, books without a number where the
+  rest of the series has one, and one series under two names (*Vrouwen in 't Wit* and *Vrouwen in ’t
+  Wit*). Choose a name and all its books get it, with Undo. *Right as it is*, *Has no number* and *Two
+  different series* are remembered, on your other devices too; a third book on the number is said again.
+- **Possibly the same book** also finds a translation held as a book of its own, by its original title:
+  *De Silmarillion* beside *The Silmarillion*. *Combine* keeps the title of each edition.
+- **Already on your shelf** says what you have: a line for each copy, with its format, where it is, and
+  *Can go* or *Gone*. *Only on To read: no copy yet* when there is none. In the scanner and in what a
+  description finds; a scanned book that joins one you had says *You also have*.
+- **Export for Goodreads, StoryGraph…** gives half stars: a 7 is 3.5, where it was rounded up to 4.
+  Nothing else in the file has changed.
+- The scanner's buttons at the bottom fit on a narrow phone with enlarged text.
+
 ## 3.23.0 · 2026-12-22
 
 The day a read started, and forms that say what is wrong.

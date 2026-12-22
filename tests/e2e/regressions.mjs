@@ -11,6 +11,7 @@
 //    waits to sync are as stored, and a reload shows the same (2.2).
 // 4. Back from Type the ISBN leaves no empty scanner behind (2.4).
 // (5–9 below; 10: an audiobook's lengths in English, and the time left typed as h:mm.)
+// (18–19: Needs attention’s page for series; what the scanner says you have.)
 // (15–17: the start day corrected and taken off, focus in sheets, another edition by hand.)
 //
 // Needs Chrome (CHROME=path, else the usual places): chrome.mjs serves the app and drives it.
@@ -75,6 +76,18 @@ const BOOKS = [
   { id: 'heard', v: 2, title: 'Heard Book', author: 'Lou Tester', added: '2026-12-01T10:00:00.000Z', lists: {}, modified: at,
     editions: [{ id: 'e1', format: 'audiobook', publisher: 'Ear Press', duration: '20u 27m', added: '2026-12-01T10:00:00.000Z' }],
     reads: [{ id: 'h', ed: 'e1', state: 'reading', started: '2026-12-10', date: '', listed: { at }, progress: { durationLeft: '16u 35m' } }] },
+  // Series with a number held twice, a book without one, and a name written two ways (18); a book
+  // only on To read, and one with a copy on a list and one that is gone (19).
+  ...[['wit1', "In 't Wit", 1], ['wit2', "In 't Wit", 2], ['wit3', 'In ’t Wit', 3], ['sp1', 'Spawning', 10], ['sp2', 'Spawning', 10], ['sp3', 'Spawning', null]].map(([id, series, seriesNumber]) => ({
+    id, v: 2, title: `Volume ${id}`, author: 'Nel Tester', series, seriesNumber, added: '2012-12-01T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', publisher: 'Row Press', pages: 60, added: '2012-12-01T10:00:00.000Z' }], reads: [] })),
+  { id: 'wish', v: 2, title: 'Wished For', author: 'Oz Tester', added: '2012-12-01T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', isbn: '9780306406157', publisher: 'Wish Press', pages: 60, added: '2012-12-01T10:00:00.000Z' }],
+    reads: [{ id: 'w', ed: 'e1', state: 'planned', date: '', listed: { at } }] },
+  { id: 'had', v: 2, title: 'Had Before', author: 'Pat Tester', added: '2012-12-01T10:00:00.000Z', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', isbn: '9780261103573', publisher: 'Had Press', pages: 60, added: '2012-12-01T10:00:00.000Z', have: 'gone' },
+      { id: 'e2', format: 'ebook', publisher: 'Had Press', added: '2012-12-01T10:00:00.000Z' },
+      { id: 'e3', format: 'paper', publisher: 'Had Press', added: '2012-12-01T10:00:00.000Z', have: 'go', lists: { lent: { at, note: 'Jan' } } }], reads: [] },
 ];
 
 try {
@@ -470,6 +483,51 @@ try {
     return e && !e.isbn && !e.pages && !e.date && e.language === 'en' && JSON.stringify(e.from) === '{"publisher":"you"}';
   });
   log('17. another edition by hand took over neither ISBN, publisher, year nor pages');
+
+  // 18. Needs attention → the page for series: the count, right as it is, and one name for a series, undone.
+  await a.load(`${ORIGIN}/#/`);
+  const slips = async () => (await a.eval(`[...document.querySelectorAll('.slips-page h3')].map((e) => e.textContent).join('|')`));
+  const seriesOf = async (id) => (await a.stored(id)).series;
+  await a.click('#settingsBtn');
+  await a.click('.nav-row .list-name', 'Needs attention');
+  await until('[A] three things to look at', () => a.eval(`[...document.querySelectorAll('.attention-row')].some((r) => r.textContent.includes('Numbers and names in series') && r.querySelector('.attention-count').textContent === '3')`));
+  await a.click('.attention-row .list-name', 'Numbers and names in series');
+  await until('[A] the three kinds', async () => (await slips()) === 'One series, two names|Two books on one number|Without a number');
+  await a.click('.slip-book .link-btn', 'Has no number');
+  await until('[A] the book without a number gone from the page', async () => (await slips()) === 'One series, two names|Two books on one number');
+  await a.click('.slip > .link-btn', 'Right as it is');
+  await until('[A] the number held twice gone too', async () => (await slips()) === 'One series, two names');
+  await a.click('.slip-names .btn', "In 't Wit");
+  await until('[A] one series', async () => (await seriesOf('wit3')) === "In 't Wit" && (await slips()) === '');
+  await a.click('#toast button', 'Undo');
+  await until('[A] and two again', async () => (await seriesOf('wit3')) === 'In ’t Wit' && (await slips()) === 'One series, two names');
+  check((await seriesOf('wit1')) === "In 't Wit", '[A] Undo should leave the others');
+  await a.load(`${ORIGIN}/#/`);
+  await a.click('#settingsBtn');
+  await a.click('.nav-row .list-name', 'Needs attention');
+  await a.click('.attention-row .list-name', 'Numbers and names in series');
+  await until('[A] after a reload, what was right stays right', async () => (await slips()) === 'One series, two names');
+  await a.click('.page-back');
+  await a.see('What could be better on your shelf');
+  log('18. slips in series were counted, said to be right, put under one name and undone');
+
+  // 19. A book scanned that is there already: what you have of it.
+  const scanned = async (isbn) => {
+    await a.load(`${ORIGIN}/#/`);
+    await a.click('button', 'Add a book');
+    await a.click('.way', 'Type the ISBN');
+    await until('[A] the ISBN field', () => a.eval(`!!document.querySelector('input[name="isbn"]')`));
+    await a.type('input[name="isbn"]', isbn);
+    await a.click('#sheet button[type="submit"]', 'Look up');
+    await until('[A] the card', () => a.eval(`!!document.querySelector('#scanCard .card-have')`));
+    return a.eval(`[...document.querySelectorAll('#scanCard .card-have > div')].map((e) => e.textContent).join('|')`);
+  };
+  await a.eval(`localStorage.setItem('bookscan.scanTarget', '[]')`);
+  let have = await scanned('9780306406157');
+  check(have === 'Only on To read: no copy yet', `[A] a wished-for book: ${have}`);
+  have = await scanned('9780261103573');
+  check(have === 'Paper · Gone|E-book|Paper · Lent out (Jan) · Can go', `[A] a book had before: ${have}`);
+  log('19. the scanner said which copies there are, and that there is none yet');
 
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
   console.log('ok: the regressions of the reviews stay fixed, and what they cover beside works');
