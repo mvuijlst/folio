@@ -343,6 +343,26 @@ def tidy_titles(work):
             del edition['title']
 
 
+def series_from(work, other, over=False):
+    """The place in a series of `other`, on `work` (in place), as works.js seriesFrom does it: the
+    number and the label shown instead of it come from one book, never one of each."""
+    def says(book):
+        return not empty(book.get('seriesNumber')) or not empty(book.get('seriesLabel'))
+    newly = empty(work.get('series')) and not empty(other.get('series'))
+    if not empty(other.get('series')) and (over or newly):
+        work['series'] = other['series']
+    if not newly and not empty(work.get('seriesNumber')) and work['seriesNumber'] == other.get('seriesNumber'):
+        if not empty(other.get('seriesLabel')) and (over or empty(work.get('seriesLabel'))):
+            work['seriesLabel'] = other['seriesLabel']
+    elif newly or (says(other) and (over or not says(work))):
+        for key in ('seriesNumber', 'seriesLabel'):
+            if empty(other.get(key)):
+                work.pop(key, None)
+            else:
+                work[key] = other[key]
+    return work
+
+
 def combine(survivor, absorbed, title='mine'):
     """`absorbed`'s editions and reads in `survivor` (in place; → survivor), as works.js does it:
     with different titles (a translation) each edition keeps its book's title, and the combined
@@ -353,9 +373,9 @@ def combine(survivor, absorbed, title='mine'):
         for edition in survivor['editions']:
             edition.setdefault('title', survivor.get('title'))
         survivor['title'] = absorbed['title']
-        for key in ('series', 'seriesNumber', 'seriesLabel', 'olid'):
-            if not empty(absorbed.get(key)):
-                survivor[key] = copy.deepcopy(absorbed[key])
+        if not empty(absorbed.get('olid')):
+            survivor['olid'] = absorbed['olid']
+        series_from(survivor, absorbed, over=True)
     for edition in absorbed.get('editions') or []:
         new = copy.deepcopy(edition)
         if edition_of(survivor, edition['id']) or edition['id'] in ids.values():
@@ -380,7 +400,8 @@ def combine(survivor, absorbed, title='mine'):
                 survivor[key] = copy.deepcopy(absorbed[key])
             else:
                 survivor.pop(key, None)
-    for key in ('olid', 'series', 'seriesNumber', 'seriesLabel', 'issues', 'originalLanguage', 'originalTitle'):
+    series_from(survivor, absorbed)
+    for key in ('olid', 'issues', 'originalLanguage', 'originalTitle'):
         if empty(survivor.get(key)) and not empty(absorbed.get(key)):
             survivor[key] = copy.deepcopy(absorbed[key])
     for key in ('categories', 'tags'):

@@ -683,7 +683,9 @@ With more than one edition:
   publisher changes it for every read of that edition.
 - **Combine with another book…** at the bottom of a book's details moves another book's
   editions and reads into this one, and that book goes (*Undo* in the message). The one in the
-  booklog stays, if only one of them is; otherwise the one whose page was open.
+  booklog stays, if only one of them is; otherwise the one whose page was open. Its place in a
+  series stays too (the number and what is shown instead of it, *4/5*), or is the other book's
+  where it has none or you choose that book's title.
 - **In the booklog** a book is one group of posts, one per read: a book's reads in other
   editions are rereads of its first post, each with its own edition's facts. Combining two
   books, or making an edition with reads there a book of its own, regroups those posts with the

@@ -76,6 +76,18 @@ class UpgradeTests(SimpleTestCase):
         self.assertEqual((theirs['title'], theirs['seriesNumber']), ("Foundation's Edge", 6))
         self.assertEqual([e.get('title') for e in theirs['editions']], ['Hoeksteen van de Foundation', None])
 
+    def test_the_number_in_a_series_and_its_label_come_from_one_book(self):
+        # The cases of works.js seriesFrom (tests/works.test.mjs).
+        keys = ('series', 'seriesNumber', 'seriesLabel')
+        for case in json.loads((FIXTURES.parent / 'series' / 'from.json').read_text(encoding='utf-8')):
+            def book(title, values):
+                return {'id': title, 'title': title, 'lists': {}, 'editions': [{'id': 'e1'}], **{k: v for k, v in zip(keys, values) if v is not None}}
+            with self.subTest(case['what']):
+                filled = works.combine(book('One', case['work']), {**book('One', case['from']), 'id': 'b'})
+                self.assertEqual([filled.get(k) for k in keys], case['filled'])
+                over = works.combine(book('Een', case['work']), book('One', case['from']), title='theirs')
+                self.assertEqual([over.get(k) for k in keys], case['over'])
+
     def test_combine_keeps_what_both_were_said_not_to_be(self):
         survivor = {'id': 'z', 'title': 'Channel Zero', 'lists': {}, 'apart': ['j', 'o'], 'editions': [{'id': 'e1'}]}
         absorbed = {'id': 'o', 'title': 'Channel Zero', 'lists': {}, 'apart': ['z', 'c'], 'editions': [{'id': 'e1'}]}

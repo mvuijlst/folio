@@ -1,0 +1,12 @@
+[
+  {"what": "a number and the other's label", "work": ["Hainish", 6, null], "from": ["Hainish", 4.5, "4/5"], "filled": ["Hainish", 6, null], "over": ["Hainish", 4.5, "4/5"]},
+  {"what": "a label and the other's number", "work": ["Hainish", 4.5, "4/5"], "from": ["Hainish", 6, null], "filled": ["Hainish", 4.5, "4/5"], "over": ["Hainish", 6, null]},
+  {"what": "a label without a number", "work": ["Hainish", null, "special"], "from": ["Hainish", 6, null], "filled": ["Hainish", null, "special"], "over": ["Hainish", 6, null]},
+  {"what": "the same number: its label comes along", "work": ["Hainish", 4.5, null], "from": ["Hainish", 4.5, "4/5"], "filled": ["Hainish", 4.5, "4/5"], "over": ["Hainish", 4.5, "4/5"]},
+  {"what": "the same number: the label stays", "work": ["Hainish", 4.5, "4/5"], "from": ["Hainish", 4.5, null], "filled": ["Hainish", 4.5, "4/5"], "over": ["Hainish", 4.5, "4/5"]},
+  {"what": "no place yet", "work": ["Hainish", null, null], "from": ["Hainish", 4.5, "4/5"], "filled": ["Hainish", 4.5, "4/5"], "over": ["Hainish", 4.5, "4/5"]},
+  {"what": "no series yet", "work": [null, null, null], "from": ["Hainish", 4.5, "4/5"], "filled": ["Hainish", 4.5, "4/5"], "over": ["Hainish", 4.5, "4/5"]},
+  {"what": "a number left of no series", "work": [null, 2, "2/3"], "from": ["Hainish", null, null], "filled": ["Hainish", null, null], "over": ["Hainish", null, null]},
+  {"what": "number 0 is a number", "work": ["Hainish", 0, null], "from": ["Hainish", 4.5, "4/5"], "filled": ["Hainish", 0, null], "over": ["Hainish", 4.5, "4/5"]},
+  {"what": "the other says nothing", "work": ["Hainish", 6, null], "from": [null, null, null], "filled": ["Hainish", 6, null], "over": ["Hainish", 6, null]}
+]

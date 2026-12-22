@@ -15,6 +15,7 @@
 // 56. What brings a book back on purpose still does: Undo of Combine, a restore.
 // 57. The number in a series corrected here, the series taken off there: never a number of no series.
 // 58. From the review of 3.27.5: the book restored from a backup after that; its form still doesn't save, a review goes on the book restored, and the book opened again can be changed.
+// 59. Michel, on what F-207 left: two books combined, or an edition added, take the number in a series and its label from one book.
 //
 // Needs Chrome (CHROME=path, else the usual places): chrome.mjs serves the app and drives it.
 import { start, seeding, log, until, check, sleep } from './chrome.mjs';
@@ -37,6 +38,9 @@ const BOOKS = [
   ...['Details', 'Edition', 'Review'].map((what) => book(`back${what}`, `Back ${what}`, [paper('e1'), ...(what === 'Edition' ? [paper('e2', { publisher: 'Second Press' })] : [])])),
   book('twin1', 'Twice Here', [paper('e1')]),
   book('twin2', 'Twice Here', [paper('e1', { format: 'ebook', lists: {} })]),
+  book('label1', 'Label Here', [paper('e1')], { series: 'Hainish', seriesNumber: 6 }),
+  book('label2', 'Label Here', [paper('e1', { format: 'ebook', lists: {} })], { series: 'Hainish', seriesNumber: 4.5, seriesLabel: '4/5' }),
+  book('label3', 'Label Only', [paper('e1')], { series: 'Hainish', seriesLabel: 'special' }),
   book('hain', 'The Dispossessed', [paper('e1')], { series: 'Hainish', seriesNumber: 4 }),
   book('status', 'Status Changed', [paper('e1')], { tags: ['old'], series: 'A Series', seriesNumber: 3, reads: reading() }),
 ];
@@ -302,6 +306,28 @@ try {
   await sleep(400);
   check((await onShelf()) === 1, '[A] it is on the shelf once');
   log('58. a form from before a deletion never writes the book restored since');
+
+  // 59. With other numbers they aren't suggested: through "Combine with another book…".
+  await edit(a, 'label1');
+  await a.click('#sheet .form-combine .link-btn', 'Combine with another book');
+  await a.type('#sheet input[type="search"]', 'Label Here');
+  await a.click('#sheet .cand', 'Label Here');
+  await until('[A] combined', async () => !(await a.stored('label2')));
+  await stored('label1', 'its two editions', (y) => y.editions.length === 2);
+  const one = await a.stored('label1');
+  check(one.seriesNumber === 6 && !one.seriesLabel, `[A] number and label of one book: ${JSON.stringify([one.seriesNumber, one.seriesLabel])}`);
+  // A book found, handed over by a public library, that is another edition of one here.
+  await a.eval(`localStorage.setItem('bookscan.handover', JSON.stringify({ at: Date.now(), book: { title: 'Label Only', author: 'Al Tester', series: 'Hainish', seriesNumber: 6, publisher: 'Found Press' } }))`);
+  await a.load(`${ORIGIN}/#/`);
+  await until('[A] the book found', () => a.eval(`!!document.querySelector('#sheet .proposal')`));
+  if (await a.eval(`!document.querySelector('.proposal input').checked`)) await a.click('.proposal input');
+  await a.click('.describe-format .chip', 'Audiobook');
+  await a.see('Another edition of “Label Only” on your shelf');
+  await a.click('.proposals > .btn-primary', 'Add 1 book');
+  await stored('label3', 'another edition', (y) => y.editions.length === 2);
+  const three = await a.stored('label3');
+  check(three.seriesNumber == null && three.seriesLabel === 'special', `[A] the book keeps its label: ${JSON.stringify([three.seriesNumber, three.seriesLabel])}`);
+  log('59. two books made one: the number in the series and its label are one book’s');
 
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
   console.log('ok: and what a form didn’t touch stays');

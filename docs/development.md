@@ -285,7 +285,9 @@ reads by id and keeps one listed read (`oneListedRead`, the side preferred); `wo
 gives the list of a read that ended to the latest read of that kind, as `toReads` does
 (`oneForTheList`: a review given a day on a book read once, not when, is that read, not a reread).
 Combining and splitting books still go through the kept shape and back (`W.combine`, `W.split`):
-they are rare, and the same rule as before. The server stores a book as the device sends it and
+they are rare, and the same rule as before. The number in a series and its label come from one of
+the two books (`W.seriesFrom`, also where a book found becomes another edition; `series_from` in
+`works.py`, with the same cases in `tests/fixtures/series/from.json`). The server stores a book as the device sends it and
 gives it out as stored (see [server.md](server.md)). Publishing and the booklog import read a
 flat view made from the reads, each row saying what it is (`works.booklog_view`), and write onto
 the reads by id (`works.onto_reads`, 3.14.0; see [booklog.md](booklog.md)); the other server jobs

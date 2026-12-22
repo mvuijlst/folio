@@ -30,7 +30,7 @@ import * as P from './places.js';
 import * as F from './forms.js';
 import * as X from './exports.js';
 
-const APP_VERSION = '3.27.6'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.27.7'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -7422,7 +7422,8 @@ async function addFound(flat, { say = true, match = false, sibling = null } = {}
   const status = Object.entries(flat.lists || {}).filter(([id]) => isStatus(id));
   for (const [id, entry] of status) putOn(same, null, id, entry.at);
   if (status.length && W.OPEN.includes(R.readingList(same))) same.main = edition.id;
-  for (const key of ['olid', 'series', 'seriesNumber', 'seriesLabel', 'originalLanguage', 'originalTitle']) if (!same[key] && flat[key]) same[key] = flat[key];
+  for (const key of ['olid', 'originalLanguage', 'originalTitle']) if (!same[key] && flat[key]) same[key] = flat[key];
+  W.seriesFrom(same, flat);
   await saveBook(same);
   findOriginal(same);
   const { undo, keepSeparate } = blank ? refillable(same, edition, before, flat) : detachable(same, edition, before, flat);

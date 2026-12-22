@@ -725,6 +725,23 @@ export function twins(books) {
 const PROGRESS = ['pagesRead', 'durationLeft', 'percentRead', 'progressUnit'];
 
 /**
+ * The place in a series of `from`, on `work` (in place) where it says none itself, or `over` what it says. The number
+ * sorts the book and the label is shown instead of it ("4/5"): the two come from one book, never one of each. A label
+ * of the same number does come along. A number left of no series goes when the series comes. As works.py series_from.
+ */
+export function seriesFrom(work, from, { over = false } = {}) {
+  const says = (b) => !empty(b.seriesNumber) || !empty(b.seriesLabel);
+  const newly = empty(work.series) && !empty(from.series);
+  if (!empty(from.series) && (over || newly)) work.series = clone(from.series);
+  if (!newly && !empty(work.seriesNumber) && Number(work.seriesNumber) === Number(from.seriesNumber)) {
+    if (!empty(from.seriesLabel) && (over || empty(work.seriesLabel))) work.seriesLabel = clone(from.seriesLabel);
+  } else if (newly || (says(from) && (over || !says(work)))) {
+    for (const key of ['seriesNumber', 'seriesLabel']) if (empty(from[key])) delete work[key]; else work[key] = clone(from[key]);
+  }
+  return work;
+}
+
+/**
  * `absorbed`'s editions and reads in `survivor` (both changed in place; → survivor). The
  * reading status of the absorbed book wins when a read of it is planned or running and none of
  * the survivor is; its edition is then the one being read.
@@ -746,7 +763,8 @@ export function combine(survivor, absorbed, { title = 'mine' } = {}) {
   if (differ && title === 'theirs') {
     for (const e of survivor.editions) if (!e.title) e.title = survivor.title;
     survivor.title = absorbed.title;
-    for (const key of ['series', 'seriesNumber', 'seriesLabel', 'olid']) if (!empty(absorbed[key])) survivor[key] = clone(absorbed[key]);
+    if (!empty(absorbed.olid)) survivor.olid = clone(absorbed.olid);
+    seriesFrom(survivor, absorbed, { over: true });
   }
   for (const e of absorbed.editions || []) {
     const copy = clone(e);
@@ -768,7 +786,8 @@ export function combine(survivor, absorbed, { title = 'mine' } = {}) {
     if (isOpen(theirs) && main) survivor.main = ids.get(main.id);
     for (const key of PROGRESS) { if (key in absorbed) survivor[key] = clone(absorbed[key]); else delete survivor[key]; }
   }
-  for (const key of ['olid', 'series', 'seriesNumber', 'seriesLabel', 'issues', 'originalLanguage', 'originalTitle']) if (empty(survivor[key]) && !empty(absorbed[key])) survivor[key] = clone(absorbed[key]);
+  seriesFrom(survivor, absorbed);
+  for (const key of ['olid', 'issues', 'originalLanguage', 'originalTitle']) if (empty(survivor[key]) && !empty(absorbed[key])) survivor[key] = clone(absorbed[key]);
   for (const key of ['categories', 'tags']) {
     const all = [...(survivor[key] || []), ...(absorbed[key] || [])];
     const seen = new Set();

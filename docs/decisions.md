@@ -227,6 +227,7 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-205](#f-205) | 2026-12-22 | The review of 3.27.3: every form saves only what was changed in it | in force |
 | [F-206](#f-206) | 2026-12-22 | The review of 3.27.4: a book deleted for good comes back only on purpose | in force |
 | [F-207](#f-207) | 2026-12-22 | The review of 3.27.5: its two findings mended now, not left on the list | in force |
+| [F-208](#f-208) | 2026-12-22 | Two books combined: the number in a series and its label come from one of them | in force |
 
 ---
 
@@ -2359,5 +2360,16 @@ An outside review of 3.27.5 found two more edge cases and advised to keep both f
 
 *Claude's call:* a review is the exception: it is written on the book as restored, found by its id, so that the words typed aren't lost; an *Undo* from before the deletion is refused as a form is; leaving the old form, or a page still open, shows the restored book.
 
-- **Still left:** the public library's title in two languages ([F-206](#f-206)). Combining two books, and adding an edition to a book, still fill in a label where the book has only a number, each from its own side; `works.py` has the same, so both change together.
+- **Still left:** the public library's title in two languages ([F-206](#f-206)). Combining two books, and adding an edition to a book, still mixed the number of one with the label of the other; mended in [F-208](#f-208).
 - **Sources:** the outside review of 3.27.5; [F-206](#f-206)
+
+### F-208 · 2026-12-22 · Two books combined: the number in a series and its label come from one of them
+**Status:** in force · **Version:** 3.27.7
+
+What [F-207](#f-207) had left. Michel: "fix the label mismatch when combining books too". Number 6 combined with *4/5* gave a book that showed *4/5* and sorted as 6. The two now come from the book that stays, or from the other where that one has neither, or where the book goes by the other's title. The server's `combine` does the same, and so does a book found that becomes another edition of one on the shelf.
+
+*Claude's call:* where both have the same number, a label only one of them has does come along; a number left of no series goes when the other book brings the series.
+
+- **Not changed:** a book in a series without a number still takes the number of the other book, also where that one names the series otherwise (a translation).
+- **Still left:** the public library's title in two languages ([F-206](#f-206)).
+- **Sources:** [F-207](#f-207)

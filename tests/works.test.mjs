@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import {
-  upgrade, settle, mainEdition, faceEdition, shelves, newWork, addEdition, findWork, volumeOf, combine, split, twins, twinsOf, setApart, flatView, fold,
+  upgrade, settle, mainEdition, faceEdition, shelves, newWork, addEdition, findWork, volumeOf, combine, seriesFrom, split, twins, twinsOf, setApart, flatView, fold,
   firstOut, writerOrder, categoriesLike, blankEdition, fillEdition, placeEdition, sameTitle, titleLikeness,
   mayFill, cameFrom, byHand, alike, SOURCED, YOU,
 } from '../works.js';
@@ -417,3 +417,19 @@ test('localDay: the calendar day where you are, not in UTC (review of 3.0.1)', a
   const book = { id: 'b', title: 'T', editions: [{ id: 'e1' }], lists: { reading: { at: '2026-12-17T23:30:00.000Z', started: '2026-12-18' } } };
   assert.equal(toReads(book).reads.find((r) => r.state === 'reading').started, '2026-12-18');
 });
+
+// The same cases for works.py series_from (server/shelf/test_works.py).
+const SERIES = ['series', 'seriesNumber', 'seriesLabel'];
+const inSeries = (values) => Object.fromEntries(SERIES.map((key, i) => [key, values[i]]).filter(([, v]) => v != null));
+const placeOf = (b) => SERIES.map((key) => b[key] ?? null);
+for (const c of JSON.parse(readFileSync(new URL('./fixtures/series/from.json', import.meta.url), 'utf8'))) {
+  test(`the number in a series and its label come from one book: ${c.what}`, () => {
+    assert.deepEqual(placeOf(seriesFrom(inSeries(c.work), inSeries(c.from))), c.filled);
+    assert.deepEqual(placeOf(seriesFrom(inSeries(c.work), inSeries(c.from), { over: true })), c.over, 'over');
+    const book = (id, title, values, reads) => ({ id, v: 2, title, author: 'A', ...inSeries(values), lists: {}, editions: [{ id: 'e1' }], ...(reads && { reads: [] }) });
+    for (const reads of [false, true]) {
+      assert.deepEqual(placeOf(combine(book('a', 'One', c.work, reads), book('b', 'One', c.from, reads))), c.filled, 'combined');
+      assert.deepEqual(placeOf(combine(book('a', 'Een', c.work, reads), book('b', 'One', c.from, reads), { title: 'theirs' })), c.over, 'by the other title');
+    }
+  });
+}

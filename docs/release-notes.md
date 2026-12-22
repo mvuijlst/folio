@@ -12,6 +12,12 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.27.7 · 2026-12-22
+
+- **Combining two books keeps a number in a series with its own label.** Number 6 combined with *4/5* gave a book that showed *4/5* and stood
+  at 6. The number and what is shown instead of it now come from one of the two books: the one that stays, or the one whose title you choose.
+  The same goes for a book found that is added to one you have as another edition.
+
 ## 3.27.6 · 2026-12-22
 
 - **A book you restored isn't overwritten by an old form.** A form that couldn't save, as its book was deleted for good, saved after all once you
