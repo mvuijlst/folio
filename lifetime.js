@@ -411,6 +411,8 @@ const NAMES = {
   en: LANGS.en,
 };
 const FORMATS = { nl: { paper: 'op papier', ebook: 'op een scherm', audiobook: 'met je oren' }, en: { paper: 'on paper', ebook: 'on a screen', audiobook: 'by ear' } };
+// "Met je oren" is said to the reader only.
+const byFormat = (lang, format, guest) => (guest && lang === 'nl' && format === 'audiobook' ? 'als luisterboek' : FORMATS[lang][format]);
 const pct = (x) => `${Math.round(x * 100)}%`;
 const dec = (x, lang) => x.toFixed(1).replace('.', lang === 'nl' ? ',' : '.');
 const NUMBERS = { nl: new Intl.NumberFormat('nl-BE'), en: new Intl.NumberFormat('en-GB') };
@@ -421,35 +423,43 @@ const name = (c, labels) => (labels && labels[c]) || c;
 
 /**
  * A discovery's words: { kicker, big, text }. `labels`: how categories and tags are called in
- * the language shown (the app's own names); the stored name otherwise.
+ * the language shown (the app's own names); the stored name otherwise. `guest`: read by a
+ * visitor of the public library, who is not the one who read these books.
  */
-export function describe(f, lang = 'nl', labels = null) {
+export function describe(f, lang = 'nl', labels = null, { guest = false } = {}) {
   const nl = lang === 'nl';
-  const S = (a, b) => (nl ? a : b);
+  // In Dutch and English to the reader; where that says "you", the same to a visitor.
+  const S = (a, b, c = a, d = b) => (guest ? (nl ? c : d) : nl ? a : b);
   switch (f.kind) {
-    case 'companion': return { kicker: S('Je trouwste schrijver', 'Your longest companion'), big: `${f.first}–${f.last}`,
+    case 'companion': return { kicker: S('Je trouwste schrijver', 'Your longest companion', 'De trouwste schrijver', 'The longest companion'), big: `${f.first}–${f.last}`,
       text: S(`${f.writer}: ${f.count} boeken in ${f.years} verschillende jaren.`, `${f.writer}: ${f.count} books in ${f.years} different years.`) };
     case 'foundAgain': {
       const [a, ...rest] = f.writers;
       return { kicker: S('Teruggevonden', 'Found again'), big: S(`${a.gap} jaar`, `${a.gap} years`),
         text: S(`zat er tussen ${a.writer} in ${a.before} en in ${a.after}.${rest.length ? ` Ook ${list(rest.slice(0, 3).map((w) => `${w.writer} (${w.gap})`), lang)} las je pas na tien jaar of langer weer.` : ''}`,
-          `between ${a.writer} in ${a.before} and in ${a.after}.${rest.length ? ` ${list(rest.slice(0, 3).map((w) => `${w.writer} (${w.gap})`), lang)} you also came back to after ten years or more.` : ''}`) };
+          `between ${a.writer} in ${a.before} and in ${a.after}.${rest.length ? ` ${list(rest.slice(0, 3).map((w) => `${w.writer} (${w.gap})`), lang)} you also came back to after ten years or more.` : ''}`,
+          `zat er tussen ${a.writer} in ${a.before} en in ${a.after}.${rest.length ? ` Ook ${list(rest.slice(0, 3).map((w) => `${w.writer} (${w.gap})`), lang)} ${rest.length > 1 ? 'werden' : 'werd'} pas na tien jaar of langer weer gelezen.` : ''}`,
+          `between ${a.writer} in ${a.before} and in ${a.after}.${rest.length ? ` ${list(rest.slice(0, 3).map((w) => `${w.writer} (${w.gap})`), lang)} also came back after ten years or more.` : ''}`) };
     }
     case 'seriesAgain': {
       const [a, ...rest] = f.series;
       return { kicker: S('Verder gelezen', 'Picked up again'), big: S(`${a.gap} jaar`, `${a.gap} years`),
         text: S(`na ${a.before} las je verder in ${a.series}, in ${a.after}.${rest.length ? ` Ook ${list(rest.slice(0, 2).map((s) => s.series), lang)} nam je na jaren weer op.` : ''}`,
-          `after ${a.before} you went on with ${a.series}, in ${a.after}.${rest.length ? ` ${list(rest.slice(0, 2).map((s) => s.series), lang)} you also took up again after years.` : ''}`) };
+          `after ${a.before} you went on with ${a.series}, in ${a.after}.${rest.length ? ` ${list(rest.slice(0, 2).map((s) => s.series), lang)} you also took up again after years.` : ''}`,
+          `na ${a.before} ging het verder met ${a.series}, in ${a.after}.${rest.length ? ` Ook met ${list(rest.slice(0, 2).map((s) => s.series), lang)} ging het na jaren weer verder.` : ''}`,
+          `after ${a.before}, ${a.series} went on in ${a.after}.${rest.length ? ` So did ${list(rest.slice(0, 2).map((s) => s.series), lang)}, after years.` : ''}`) };
     }
-    case 'settling': return { kicker: f.way === 'settled' ? S('Bij wie je kent', 'With those you know') : S('Op zoek', 'Exploring'), big: `${pct(f.first)} → ${pct(f.last)}`,
+    case 'settling': return { kicker: f.way === 'settled' ? S('Bij wie je kent', 'With those you know', 'Bij bekenden', 'With known names') : S('Op zoek', 'Exploring'), big: `${pct(f.first)} → ${pct(f.last)}`,
       text: S(`van je boeken was van een schrijver die je nog niet had gelezen: ${pct(f.first)} in ${f.from[0]}–${f.from[1]}, ${pct(f.last)} in ${f.to[0]}–${f.to[1]}.`,
-        `of your books were by a writer new to you: ${pct(f.first)} in ${f.from[0]}–${f.from[1]}, ${pct(f.last)} in ${f.to[0]}–${f.to[1]}.`) };
+        `of your books were by a writer new to you: ${pct(f.first)} in ${f.from[0]}–${f.from[1]}, ${pct(f.last)} in ${f.to[0]}–${f.to[1]}.`,
+          `van de boeken was van een schrijver die nog niet gelezen was: ${pct(f.first)} in ${f.from[0]}–${f.from[1]}, ${pct(f.last)} in ${f.to[0]}–${f.to[1]}.`,
+          `of the books were by a writer not read before: ${pct(f.first)} in ${f.from[0]}–${f.from[1]}, ${pct(f.last)} in ${f.to[0]}–${f.to[1]}.`) };
     case 'rereads': return f.way === 'changed'
       ? { kicker: S('Anders gelezen', 'Read differently'), big: `★ ${f.moved[0].first.rating} → ★ ${f.moved[0].last.rating}`,
         text: S(`${f.moved[0].title}, in ${f.moved[0].first.year} en in ${f.moved[0].last.year}.`, `${f.moved[0].title}, in ${f.moved[0].first.year} and in ${f.moved[0].last.year}.`) }
       : { kicker: S('Hetzelfde oordeel', 'The same verdict'), big: S(`${f.same} van ${f.count}`, `${f.same} of ${f.count}`),
         text: S(`herlezen boeken kregen opnieuw dezelfde score${f.most ? `, de andere hooguit ${f.most} ${f.most === 1 ? 'punt' : 'punten'} anders` : ''}. ${f.longest.title} na ${f.longest.gap} jaar: ★ ${f.longest.last.rating}, net als in ${f.longest.first.year}.`,
-          `books you read again got the same rating${f.most ? `, the others at most ${f.most} ${f.most === 1 ? 'point' : 'points'} apart` : ''}. ${f.longest.title} after ${f.longest.gap} years: ★ ${f.longest.last.rating}, as in ${f.longest.first.year}.`) };
+          `books ${guest ? '' : 'you '}read again got the same rating${f.most ? `, the others at most ${f.most} ${f.most === 1 ? 'point' : 'points'} apart` : ''}. ${f.longest.title} after ${f.longest.gap} years: ★ ${f.longest.last.rating}, as in ${f.longest.first.year}.`) };
     case 'phases': {
       const [a, ...rest] = f.rows;
       const when = (r) => (r.from === r.to ? `${r.from}` : `${r.from}–${r.to}`);
@@ -460,8 +470,10 @@ export function describe(f, lang = 'nl', labels = null) {
     }
     case 'shares': {
       const [a] = f.moved;
-      return { kicker: S('Wat je las', 'What you read'), big: `${pct(a.first)} → ${pct(a.last)}`,
-        text: S(`van je boeken was ${name(a.category, labels)}: in ${era(f.then)} en in ${era(f.now)}.`, `of your books were ${name(a.category, labels)}: in ${era(f.then)} and in ${era(f.now)}.`) };
+      return { kicker: S('Wat je las', 'What you read', 'Wat er gelezen werd', 'What was read'), big: `${pct(a.first)} → ${pct(a.last)}`,
+        text: S(`van je boeken was ${name(a.category, labels)}: in ${era(f.then)} en in ${era(f.now)}.`, `of your books were ${name(a.category, labels)}: in ${era(f.then)} and in ${era(f.now)}.`,
+          `van de boeken was ${name(a.category, labels)}: in ${era(f.then)} en in ${era(f.now)}.`,
+          `of the books were ${name(a.category, labels)}: in ${era(f.then)} and in ${era(f.now)}.`) };
     }
     // Said as what it is, not why: a higher average may be kinder rating or better chosen books
     // (review of 3.14.0); how many books each side rests on is part of it.
@@ -475,22 +487,31 @@ export function describe(f, lang = 'nl', labels = null) {
     case 'formats': {
       const steps = f.path.length < 2
         ? [S(`Tot ${f.eras[0].to} was dat ${pct(f.eras[0].shares.audiobook)}`, `Until ${f.eras[0].to} it was ${pct(f.eras[0].shares.audiobook)}`)]
-        : f.path.map((p, i) => (i === 0 ? S(`Tot ${p.to} las je vooral ${FORMATS.nl[p.format]}`, `Until ${p.to} you read mostly ${FORMATS.en[p.format]}`) : S(`daarna ${FORMATS.nl[p.format]}`, `then ${FORMATS.en[p.format]}`)));
+        : f.path.map((p, i) => (i === 0 ? S(`Tot ${p.to} las je vooral ${FORMATS.nl[p.format]}`, `Until ${p.to} you read mostly ${FORMATS.en[p.format]}`,
+          `Tot ${p.to} was dat vooral ${byFormat('nl', p.format, guest)}`,
+          `Until ${p.to} it was mostly ${FORMATS.en[p.format]}`) : S(`daarna ${byFormat('nl', p.format, guest)}`, `then ${FORMATS.en[p.format]}`)));
       return { kicker: S('Papier, scherm, oor', 'Paper, screen, ear'), big: pct(f.listened),
-        text: S(`van je boeken beluister je nu. ${steps.join(', ')}.`, `of your books you now listen to. ${steps.join(', ')}.`) };
+        text: S(`van je boeken beluister je nu. ${steps.join(', ')}.`, `of your books you now listen to. ${steps.join(', ')}.`,
+          `van de boeken wordt nu beluisterd. ${steps.join(', ')}.`,
+          `of the books are now listened to. ${steps.join(', ')}.`) };
     }
     case 'languages': {
       const others = f.era.others.map((o) => `${pct(o.share)} ${(NAMES[lang] || NAMES.en)[o.language] || o.language}`);
       return { kicker: S('Taal', 'Language'), big: pct(1 - f.era.share),
         text: S(`van je boeken in ${era(f.era)} was niet in ${LANGS.nl[f.language] || f.language} (${list(others, lang)}). Meestal is dat ${pct(1 - f.usual)}.`,
-          `of your books in ${era(f.era)} were not in ${LANGS.en[f.language] || f.language} (${list(others, lang)}). Usually it is ${pct(1 - f.usual)}.`) };
+          `of your books in ${era(f.era)} were not in ${LANGS.en[f.language] || f.language} (${list(others, lang)}). Usually it is ${pct(1 - f.usual)}.`,
+          `van de boeken in ${era(f.era)} was niet in ${LANGS.nl[f.language] || f.language} (${list(others, lang)}). Meestal is dat ${pct(1 - f.usual)}.`,
+          `of the books in ${era(f.era)} were not in ${LANGS.en[f.language] || f.language} (${list(others, lang)}). Usually it is ${pct(1 - f.usual)}.`) };
     }
     // Where the runs fall, not when a habit began (the reviewer, after 3.21.0): the other years
     // named when they are few, and the run that went furthest.
     case 'runs': {
-      const what = S('minstens vier boeken uit een reeks in één ruk las (telkens hoogstens twee dagen ertussen)', 'read at least four books of a series in one go (at most two days apart)');
+      const what = S('minstens vier boeken uit een reeks in één ruk las (telkens hoogstens twee dagen ertussen)', 'read at least four books of a series in one go (at most two days apart)',
+        'er minstens vier boeken uit een reeks in één ruk gelezen werden (telkens hoogstens twee dagen ertussen)', 'at least four books of a series were read in one go (at most two days apart)');
       const most = S(`Het verst ging je met ${f.most.series}: ${f.most.n} boeken in ${f.most.days} ${f.most.days === 1 ? 'dag' : 'dagen'}.`,
-        `You went furthest with ${f.most.series}: ${f.most.n} books in ${f.most.days} ${f.most.days === 1 ? 'day' : 'days'}.`);
+        `You went furthest with ${f.most.series}: ${f.most.n} books in ${f.most.days} ${f.most.days === 1 ? 'day' : 'days'}.`,
+          `Het verst ging het met ${f.most.series}: ${f.most.n} boeken in ${f.most.days} ${f.most.days === 1 ? 'dag' : 'dagen'}.`,
+          `The longest run was ${f.most.series}: ${f.most.n} books in ${f.most.days} ${f.most.days === 1 ? 'day' : 'days'}.`);
       const when = f.from === f.to ? `${f.from}` : `${f.from}–${f.to}`;
       const years = (ys) => list([...new Set(ys)].map(String), lang);
       const earlier = f.way === 'since';
@@ -498,11 +519,17 @@ export function describe(f, lang = 'nl', labels = null) {
         : f.others.length === 1 ? S(` De enige ${earlier ? 'eerdere' : 'andere'} keer was in ${f.others[0]}.`, ` The only ${earlier ? 'earlier' : 'other'} time was in ${f.others[0]}.`)
         : S(` De ${earlier ? 'eerdere' : 'andere'} keren waren in ${years(f.others)}.`, ` The ${earlier ? 'earlier' : 'other'} times were in ${years(f.others)}.`);
       if (f.way === 'always') return { kicker: S('In één ruk', 'In one go'), big: `${f.count}×`,
-        text: S(`las je minstens vier boeken uit een reeks in één ruk (telkens hoogstens twee dagen ertussen), verspreid over ${f.first}–${f.last}. ${most}`, `you ${what}, spread over ${f.first}–${f.last}. ${most}`) };
+        text: S(`las je minstens vier boeken uit een reeks in één ruk (telkens hoogstens twee dagen ertussen), verspreid over ${f.first}–${f.last}. ${most}`, `you ${what}, spread over ${f.first}–${f.last}. ${most}`,
+          `werden minstens vier boeken uit een reeks in één ruk gelezen (telkens hoogstens twee dagen ertussen), verspreid over ${f.first}–${f.last}. ${most}`,
+          `${what}, spread over ${f.first}–${f.last}. ${most}`) };
       return { kicker: S('In één ruk', 'In one go'), big: S(`${f.within} van ${f.count}`, `${f.within} of ${f.count}`),
         text: f.way === 'since'
-          ? S(`keer dat je ${what}, vielen sinds ${f.from}.${others} ${most}`, `times you ${what} were since ${f.from}.${others} ${most}`)
-          : S(`keer dat je ${what}, vielen in ${when}.${others} ${most}`, `times you ${what} were in ${when}.${others} ${most}`) };
+          ? S(`keer dat je ${what}, vielen sinds ${f.from}.${others} ${most}`, `times you ${what} were since ${f.from}.${others} ${most}`,
+          `keer dat ${what}, vielen sinds ${f.from}.${others} ${most}`,
+          `times that ${what} were since ${f.from}.${others} ${most}`)
+          : S(`keer dat je ${what}, vielen in ${when}.${others} ${most}`, `times you ${what} were in ${when}.${others} ${most}`,
+          `keer dat ${what}, vielen in ${when}.${others} ${most}`,
+          `times that ${what} were in ${when}.${others} ${most}`) };
     }
     case 'life': return { kicker: S('Sinds ' + f.first, 'Since ' + f.first), big: num(f.reads, lang),
       text: [S(`${num(f.books, lang)} boeken`, `${num(f.books, lang)} books`), f.comics && `${num(f.comics, lang)} comics`,
@@ -533,21 +560,21 @@ export function evidenceOf(f) {
 export const booksIn = (groups) => new Set(groups.flatMap((g) => g.reads.map((r) => r.book))).size;
 
 /** A group's title, in Dutch or English; null when the discovery itself says it (one writer). */
-export function evidenceTitle(g, lang = 'nl', labels = null) {
+export function evidenceTitle(g, lang = 'nl', labels = null, { guest = false } = {}) {
   const nl = lang === 'nl';
   const S = (a, b) => (nl ? a : b);
   const k = g.reads.length;
   switch (g.about) {
     case 'writer': return g.before == null ? null : `${g.name}: ${g.before} → ${g.after}`;
     case 'series': return `${g.name}: ${g.before} → ${g.after}`;
-    case 'new': return S(`${era(g)}: ${k} van ${g.n} van een schrijver die nieuw was`, `${era(g)}: ${k} of ${g.n} by a writer new to you`);
+    case 'new': return S(`${era(g)}: ${k} van ${g.n} van een schrijver die nieuw was`, `${era(g)}: ${k} of ${g.n} by a ${guest ? 'new writer' : 'writer new to you'}`);
     case 'same': return S(`Dezelfde score (${g.n})`, `The same rating (${g.n})`);
     case 'other': return S(`Een andere score (${g.n})`, `Another rating (${g.n})`);
     case 'phase': return `${g.parts.map((p) => name(p, labels)).join(' + ')} (${era(g)})`;
     case 'share': return S(`${era(g)}: ${k} van ${g.n} boeken`, `${era(g)}: ${k} of ${g.n} books`);
     case 'before': return S(`Voor ${g.since}: ${k} boeken, gemiddeld ★ ${dec(g.average, lang)}`, `Before ${g.since}: ${k} books, ★ ${dec(g.average, lang)} on average`);
     case 'since': return S(`Sinds ${g.since}: ${k} boeken, gemiddeld ★ ${dec(g.average, lang)}`, `Since ${g.since}: ${k} books, ★ ${dec(g.average, lang)} on average`);
-    case 'formats': return `${era(g)}: ${Object.entries(g.counts).filter(([, n]) => n).map(([f, n]) => `${n} ${FORMATS[nl ? 'nl' : 'en'][f]}`).join(', ')}`;
+    case 'formats': return `${era(g)}: ${Object.entries(g.counts).filter(([, n]) => n).map(([f, n]) => `${n} ${byFormat(nl ? 'nl' : 'en', f, guest)}`).join(', ')}`;
     case 'run': return S(`${g.name}: ${g.n} boeken in ${g.days} ${g.days === 1 ? 'dag' : 'dagen'} (${g.from.slice(0, 4)})`, `${g.name}: ${g.n} books in ${g.days} ${g.days === 1 ? 'day' : 'days'} (${g.from.slice(0, 4)})`);
     case 'language': return S(`${era(g)}: ${k} van ${g.n} niet in ${LANGS.nl[g.language] || g.language}`, `${era(g)}: ${k} of ${g.n} not in ${LANGS.en[g.language] || g.language}`);
     default: return null;

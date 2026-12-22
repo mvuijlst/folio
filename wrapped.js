@@ -674,7 +674,7 @@ const MONTHS = {
   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
 };
 // Under the shelves of the close.
-const rateWords = (c, lang) => describe({ ...c, kind: 'ratingsWords' }, lang);
+const rateWords = (c, lang, how) => describe({ ...c, kind: 'ratingsWords' }, lang, how);
 const SHORT_MONTHS = {
   nl: ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'],
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
@@ -687,36 +687,52 @@ const num = (n, lang) => NUMBERS[lang === 'nl' ? 'nl' : 'en'].format(Math.round(
 const pct = (x) => `${Math.round(x * 100)}%`;
 const yrs = (y, lang) => { const whole = Math.floor(y + 0.25), half = y - Math.floor(y) >= 0.25 && y - Math.floor(y) < 0.75; return lang === 'nl' ? `${Math.floor(y)}${half ? '½' : ''} jaar` : `${half ? `${Math.floor(y)}½` : whole} years`; };
 
-/** A card's words: { kicker, big, text } (`big` the line set large, `text` a sentence or two). */
-export function describe(c, lang = 'nl') {
+/**
+ * A card's words: { kicker, big, text } (`big` the line set large, `text` a sentence or two).
+ * `guest`: read by a visitor of the public library, who is not the one who read these books.
+ */
+export function describe(c, lang = 'nl', { guest = false } = {}) {
   const nl = lang === 'nl';
-  const S = (a, b) => (nl ? a : b);
+  // In Dutch and English to the reader; where that says "you", the same to a visitor.
+  const S = (a, b, c = a, d = b) => (guest ? (nl ? c : d) : nl ? a : b);
   switch (c.kind) {
     case 'toTheDay': return {
       kicker: S('Terug', 'Back'), big: c.off === 0 ? S(`${c.years} jaar later, op de dag`, `${c.years} years later, to the day`) : S(`${c.years} jaar later`, `${c.years} years later`),
       text: S(`Op ${day(c.left, lang)} legde je ${c.thread} weg${c.leftNumber != null ? `, na deel ${c.leftNumber}` : ''}. Op ${day(c.back, lang)} was je terug, met ${c.backTitle}.`,
-        `On ${day(c.left, lang)} you put ${c.thread} down${c.leftNumber != null ? `, after book ${c.leftNumber}` : ''}. On ${day(c.back, lang)} you were back, with ${c.backTitle}.`) };
+        `On ${day(c.left, lang)} you put ${c.thread} down${c.leftNumber != null ? `, after book ${c.leftNumber}` : ''}. On ${day(c.back, lang)} you were back, with ${c.backTitle}.`,
+          `Op ${day(c.left, lang)} werd ${c.thread} weggelegd${c.leftNumber != null ? `, na deel ${c.leftNumber}` : ''}. Op ${day(c.back, lang)} ging het verder, met ${c.backTitle}.`,
+          `On ${day(c.left, lang)} ${c.thread} was put down${c.leftNumber != null ? `, after book ${c.leftNumber}` : ''}. On ${day(c.back, lang)} it went on, with ${c.backTitle}.`) };
     case 'longWait': return c.what === 'reread'
-      ? { kicker: S('Opnieuw', 'Again'), big: yrs(c.years, lang), text: S(`zaten er tussen je twee keer ${c.title}: ${day(c.then, lang)} en ${day(c.now, lang)}.`, `between your two reads of ${c.title}: ${day(c.then, lang)} and ${day(c.now, lang)}.`) }
-      : { kicker: S('Een oude bekende', 'An old friend'), big: yrs(c.years, lang), text: S(`had je niets van ${c.writer} gelezen, tot ${c.title}.`, `since you last read ${c.writer}, until ${c.title}.`) };
+      ? { kicker: S('Opnieuw', 'Again'), big: yrs(c.years, lang), text: S(`zaten er tussen je twee keer ${c.title}: ${day(c.then, lang)} en ${day(c.now, lang)}.`, `between your two reads of ${c.title}: ${day(c.then, lang)} and ${day(c.now, lang)}.`,
+          `zaten er tussen twee keer ${c.title}: ${day(c.then, lang)} en ${day(c.now, lang)}.`,
+          `between two reads of ${c.title}: ${day(c.then, lang)} and ${day(c.now, lang)}.`) }
+      : { kicker: S('Een oude bekende', 'An old friend'), big: yrs(c.years, lang), text: S(`had je niets van ${c.writer} gelezen, tot ${c.title}.`, `since you last read ${c.writer}, until ${c.title}.`,
+          `zonder iets van ${c.writer}, tot ${c.title}.`,
+          `without ${c.writer}, until ${c.title}.`) };
     case 'binge': return { kicker: S('In één ruk', 'In one go'), big: S(`${c.count} ${c.comic ? 'comics' : 'boeken'} in ${c.span} dagen`, `${c.count} ${c.comic ? 'comics' : 'books'} in ${c.span} days`),
       text: S(`${c.series ? `${c.count} delen ${c.thread}` : `${c.count} keer ${c.thread}`}, van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}, het ene na het andere.`, `${c.count} ${c.series ? `of ${c.thread}` : `by ${c.thread}`}, from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}, one after the other.`) };
     case 'slide': return { kicker: S('Doorzetten', 'Keeping on'), big: S(`${c.count} ${c.comic ? 'comics' : 'boeken'} in ${c.span} dagen`, `${c.count} ${c.comic ? 'comics' : 'books'} in ${c.span} days`),
       text: S(`Je las ${c.thread} van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}. Elk deel vond je minder goed dan het vorige (${c.ratings.join(', ')}). Je las toch door.`,
-        `You read ${c.thread} from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}. Each one you liked less than the last (${c.ratings.join(', ')}). You kept going.`) };
+        `You read ${c.thread} from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}. Each one you liked less than the last (${c.ratings.join(', ')}). You kept going.`,
+          `${c.thread}, gelezen van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}. Elk deel kreeg een lagere score dan het vorige (${c.ratings.join(', ')}), en toch ging het door.`,
+          `${c.thread}, read from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}. Each one got a lower rating than the last (${c.ratings.join(', ')}), and still it went on.`) };
     case 'silence': return { kicker: S('Stilte', 'Quiet'), big: S(`${c.days} dagen`, `${c.days} days`),
       text: S(`zonder een boek uit, na ${c.after} (${day(c.afterDate, lang, false)}). ${c.until} brak de stilte, op ${day(c.untilDate, lang, false)}.`, `without finishing a book, after ${c.after} (${day(c.afterDate, lang, false)}). ${c.until} broke the silence, on ${day(c.untilDate, lang, false)}.`) };
     case 'rhythm': {
       const months = SHORT_MONTHS[lang] || SHORT_MONTHS.en;
-      if (c.way === 'ahead' || c.way === 'behind') return { kicker: S('Je ritme', 'Your pace'), big: pct(c.share), months,
+      if (c.way === 'ahead' || c.way === 'behind') return { kicker: S('Je ritme', 'Your pace', 'Het ritme', 'The pace'), big: pct(c.share), months,
         text: c.way === 'ahead'
-          ? S(`van je boeken had je al uit op ${day(c.date, lang, false)}. Meestal is dat dan ${pct(c.usual)}.`, `of your books you had finished by ${day(c.date, lang, false)}. Usually it is ${pct(c.usual)} by then.`)
-          : S(`van je boeken had je pas uit op ${day(c.date, lang, false)}. Meestal is dat dan al ${pct(c.usual)}.`, `of your books you had finished by ${day(c.date, lang, false)}. Usually it is ${pct(c.usual)} by then.`) };
-      return { ...describe({ ...c, kind: c.way }, lang), months };
+          ? S(`van je boeken had je al uit op ${day(c.date, lang, false)}. Meestal is dat dan ${pct(c.usual)}.`, `of your books you had finished by ${day(c.date, lang, false)}. Usually it is ${pct(c.usual)} by then.`,
+            `van de boeken was al uit op ${day(c.date, lang, false)}. Meestal is dat dan ${pct(c.usual)}.`, `of the books were finished by ${day(c.date, lang, false)}. Usually it is ${pct(c.usual)} by then.`)
+          : S(`van je boeken had je pas uit op ${day(c.date, lang, false)}. Meestal is dat dan al ${pct(c.usual)}.`, `of your books you had finished by ${day(c.date, lang, false)}. Usually it is ${pct(c.usual)} by then.`,
+            `van de boeken was pas uit op ${day(c.date, lang, false)}. Meestal is dat dan al ${pct(c.usual)}.`, `of the books were finished by ${day(c.date, lang, false)}. Usually it is ${pct(c.usual)} by then.`) };
+      return { ...describe({ ...c, kind: c.way }, lang, { guest }), months };
     }
     case 'oldFriends': return { kicker: S('Oude vrienden', 'Old friends'), big: S(`${c.count} schrijvers`, `${c.count} writers`),
-      text: S(`van dit jaar las je al vóór ${c.before}. ${c.first} al sinds ${c.since}.`, `of this year you were reading before ${c.before}. ${c.first} since ${c.since}.`) };
-    case 'ratings': return { ...rateWords(c, lang), months: SHORT_MONTHS[lang] || SHORT_MONTHS.en, level: `★ ${c.average.toFixed(1).replace('.', nl ? ',' : '.')}` };
+      text: S(`van dit jaar las je al vóór ${c.before}. ${c.first} al sinds ${c.since}.`, `of this year you were reading before ${c.before}. ${c.first} since ${c.since}.`,
+          `van dit jaar werden al vóór ${c.before} gelezen. ${c.first} al sinds ${c.since}.`,
+          `of this year were read before ${c.before} too. ${c.first} since ${c.since}.`) };
+    case 'ratings': return { ...rateWords(c, lang, { guest }), months: SHORT_MONTHS[lang] || SHORT_MONTHS.en, level: `★ ${c.average.toFixed(1).replace('.', nl ? ',' : '.')}` };
     case 'ratingsWords': {
       const f = (x) => x.toFixed(1).replace('.', nl ? ',' : '.');
       if (c.way === 'goodRun' || c.way === 'badRun') return { kicker: c.way === 'goodRun' ? S('Een goede reeks', 'A good run') : S('Een mindere reeks', 'A bad patch'), big: S(`${c.count} op rij`, `${c.count} in a row`),
@@ -727,37 +743,67 @@ export function describe(c, lang = 'nl') {
       return { kicker: S('Twee helften', 'Two halves'), big: `★ ${f(c.first)} → ★ ${f(c.second)}`,
         text: S(`gemiddeld, van de eerste helft van het jaar naar de tweede.`, `on average, from the first half of the year to the second.`) };
     }
-    case 'burst': return { kicker: S('Een sprint', 'A sprint'), big: S(`${c.count} van ${c.of}`, `${c.count} of ${c.of}`), text: S(`boeken las je in zes weken, van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}.`, `books you read in six weeks, from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}.`) };
-    case 'weekday': return { kicker: S('Je dag', 'Your day'), big: WEEKDAYS[lang][c.weekday], text: S(`${c.count} van je ${c.of} boeken las je uit op een ${WEEKDAYS.nl[c.weekday]}.`, `You finished ${c.count} of your ${c.of} books on a ${WEEKDAYS.en[c.weekday]}.`) };
+    case 'burst': return { kicker: S('Een sprint', 'A sprint'), big: S(`${c.count} van ${c.of}`, `${c.count} of ${c.of}`), text: S(`boeken las je in zes weken, van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}.`, `books you read in six weeks, from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}.`,
+          `boeken werden in zes weken gelezen, van ${day(c.from, lang, false)} tot ${day(c.to, lang, false)}.`,
+          `books read in six weeks, from ${day(c.from, lang, false)} to ${day(c.to, lang, false)}.`) };
+    case 'weekday': return { kicker: S('Je dag', 'Your day', 'De dag', 'The day'), big: WEEKDAYS[lang][c.weekday], text: S(`${c.count} van je ${c.of} boeken las je uit op een ${WEEKDAYS.nl[c.weekday]}.`, `You finished ${c.count} of your ${c.of} books on a ${WEEKDAYS.en[c.weekday]}.`,
+          `${c.count} van de ${c.of} boeken raakten uit op een ${WEEKDAYS.nl[c.weekday]}.`,
+          `${c.count} of the ${c.of} books were finished on a ${WEEKDAYS.en[c.weekday]}.`) };
     case 'thread': return { kicker: S('Een rode draad', 'A thread'), big: `${c.count} ${S('van', 'of')} ${c.of}`,
       text: S(`boeken hadden iets met “${c.theme}”${c.close >= 3 ? `, ${c.close} ervan binnen drie weken` : ''}.`, `books had to do with “${c.theme}”${c.close >= 3 ? `, ${c.close} of them within three weeks` : ''}.`) };
     case 'lowest': return { kicker: S('Waar het misging', 'Where it went wrong'), big: `★ ${c.rating}`,
-      text: S(`Je laagste scores, ${c.titles.join(' en ')}, hadden iets gemeen: ${c.theme ? `“${c.theme}”` : c.writer || c.category}.`, `Your lowest ratings, ${c.titles.join(' and ')}, had something in common: ${c.theme ? `“${c.theme}”` : c.writer || c.category}.`) };
+      text: S(`Je laagste scores, ${c.titles.join(' en ')}, hadden iets gemeen: ${c.theme ? `“${c.theme}”` : c.writer || c.category}.`, `Your lowest ratings, ${c.titles.join(' and ')}, had something in common: ${c.theme ? `“${c.theme}”` : c.writer || c.category}.`,
+          `De laagste scores, ${c.titles.join(' en ')}, hadden iets gemeen: ${c.theme ? `“${c.theme}”` : c.writer || c.category}.`,
+          `The lowest ratings, ${c.titles.join(' and ')}, had something in common: ${c.theme ? `“${c.theme}”` : c.writer || c.category}.`) };
     case 'noPaper': return c.streak > 1
       ? { kicker: S('Geen papier', 'No paper'), big: S(`${c.streak} jaar op rij`, `${c.streak} years running`), text: S(`geen enkel boek op papier uitgelezen. Dit jaar ${c.ebook} e-books en ${c.audio} luisterboeken.`, `without finishing a book on paper. This year ${c.ebook} e-books and ${c.audio} audiobooks.`) }
       : { kicker: S('Geen papier', 'No paper'), big: '0', text: S(`boeken op papier uitgelezen: ${c.ebook} e-books en ${c.audio} luisterboeken.`, `books finished on paper: ${c.ebook} e-books and ${c.audio} audiobooks.`) };
-    case 'mostListened': return { kicker: S('Met je oren', 'By ear'), big: pct(c.share), text: S(`van je boeken beluisterde je: meer dan in elk ander jaar.`, `of your books you listened to: more than in any other year.`) };
-    case 'kinder': return { kicker: S('Je scores', 'Your ratings'), big: `★ ${c.average.toFixed(1).replace('.', nl ? ',' : '.')}`,
-      text: c.way === 'kindest' ? S(`gemiddeld: je mildste jaar van de ${c.years}.`, `on average: your kindest of ${c.years} years.`) : S(`gemiddeld: je strengste jaar van de ${c.years}.`, `on average: your hardest of ${c.years} years.`) };
-    case 'newVoices': return { kicker: S('Nieuwe namen', 'New names'), big: `${c.count}`, text: c.way === 'most' ? S(`schrijvers las je voor het eerst: nooit was dat aandeel zo groot.`, `writers you read for the first time: a bigger share than ever.`) : S(`nieuwe schrijvers maar: je bleef bij wie je kende.`, `new writers only: you stayed with those you knew.`) };
-    case 'languages': return { kicker: S('Taal', 'Language'), big: pct(c.count / c.of), text: S(`van je boeken las je in ${LANGS.nl[c.language] || c.language}; anders is dat ${pct(c.usual)}.`, `of your books were in ${LANGS.en[c.language] || c.language}; usually it is ${pct(c.usual)}.`) };
-    case 'ofItsTime': return { kicker: S('Van nu', 'Of now'), big: `${c.count}`, text: S(`boeken verschenen dit jaar zelf${c.best ? `, ook je beste: ${c.best} (★ ${c.bestRating})` : ''}.`, `books came out this very year${c.best ? `, your best among them: ${c.best} (★ ${c.bestRating})` : ''}.`) };
-    case 'oldest': return { kicker: S('De oudste', 'The oldest'), big: `${c.published}`, text: S(`${c.title} was het oudste boek van je jaar.`, `${c.title} was the oldest book of your year.`) };
+    case 'mostListened': return { kicker: S('Met je oren', 'By ear', 'Geluisterd', 'By ear'), big: pct(c.share), text: S(`van je boeken beluisterde je: meer dan in elk ander jaar.`, `of your books you listened to: more than in any other year.`,
+          `van de boeken werd beluisterd: meer dan in elk ander jaar.`,
+          `of the books were listened to: more than in any other year.`) };
+    case 'kinder': return { kicker: S('Je scores', 'Your ratings', 'De scores', 'The ratings'), big: `★ ${c.average.toFixed(1).replace('.', nl ? ',' : '.')}`,
+      text: c.way === 'kindest' ? S(`gemiddeld: je mildste jaar van de ${c.years}.`, `on average: your kindest of ${c.years} years.`,
+          `gemiddeld: het mildste jaar van de ${c.years}.`,
+          `on average: the kindest of ${c.years} years.`) : S(`gemiddeld: je strengste jaar van de ${c.years}.`, `on average: your hardest of ${c.years} years.`,
+          `gemiddeld: het strengste jaar van de ${c.years}.`,
+          `on average: the hardest of ${c.years} years.`) };
+    case 'newVoices': return { kicker: S('Nieuwe namen', 'New names'), big: `${c.count}`, text: c.way === 'most' ? S(`schrijvers las je voor het eerst: nooit was dat aandeel zo groot.`, `writers you read for the first time: a bigger share than ever.`,
+          `schrijvers voor het eerst gelezen: nooit was dat aandeel zo groot.`,
+          `writers read for the first time: a bigger share than ever.`) : S(`nieuwe schrijvers maar: je bleef bij wie je kende.`, `new writers only: you stayed with those you knew.`,
+          `nieuwe schrijvers maar: verder bekende namen.`,
+          `new writers only: the others were known names.`) };
+    case 'languages': return { kicker: S('Taal', 'Language'), big: pct(c.count / c.of), text: S(`van je boeken las je in ${LANGS.nl[c.language] || c.language}; anders is dat ${pct(c.usual)}.`, `of your books were in ${LANGS.en[c.language] || c.language}; usually it is ${pct(c.usual)}.`,
+          `van de boeken werd in ${LANGS.nl[c.language] || c.language} gelezen; anders is dat ${pct(c.usual)}.`,
+          `of the books were in ${LANGS.en[c.language] || c.language}; usually it is ${pct(c.usual)}.`) };
+    case 'ofItsTime': return { kicker: S('Van nu', 'Of now'), big: `${c.count}`, text: S(`boeken verschenen dit jaar zelf${c.best ? `, ook je beste: ${c.best} (★ ${c.bestRating})` : ''}.`, `books came out this very year${c.best ? `, your best among them: ${c.best} (★ ${c.bestRating})` : ''}.`,
+          `boeken verschenen dit jaar zelf${c.best ? `, ook het beste: ${c.best} (★ ${c.bestRating})` : ''}.`,
+          `books came out this very year${c.best ? `, the best among them: ${c.best} (★ ${c.bestRating})` : ''}.`) };
+    case 'oldest': return { kicker: S('De oudste', 'The oldest'), big: `${c.published}`, text: S(`${c.title} was het oudste boek van je jaar.`, `${c.title} was the oldest book of your year.`,
+          `${c.title} was het oudste boek van het jaar.`,
+          `${c.title} was the oldest book of the year.`) };
     case 'longest': return { kicker: S('Het dikste', 'The longest'), big: S(`${num(c.pages, lang)} bladzijden`, `${num(c.pages, lang)} pages`),
-      text: c.way === 'letDown' ? S(`${c.title} was je langste boek, en kreeg ★ ${c.rating}.`, `${c.title} was your longest book, and got ★ ${c.rating}.`) : S(`${c.title} was je langste boek, en je beste.`, `${c.title} was your longest book, and your best.`) };
-    case 'hours': return { kicker: S('Je oren', 'Your ears'), big: S(`${num(c.minutes / 60, lang)} uur`, `${num(c.minutes / 60, lang)} hours`), text: S(`${c.thread}: ${pct(c.share)} van alles wat je beluisterde.`, `${c.thread}: ${pct(c.share)} of everything you listened to.`) };
-    case 'wrote': return { kicker: S('Je schreef', 'You wrote'), big: S(`${num(c.words, lang)} woorden`, `${num(c.words, lang)} words`),
-      text: S(`over je boeken${c.rank === 1 ? ', meer dan in elk ander jaar' : ''}. Het meest over ${c.most}.`, `about your books${c.rank === 1 ? ', more than in any other year' : ''}. Most about ${c.most}.`) };
+      text: c.way === 'letDown' ? S(`${c.title} was je langste boek, en kreeg ★ ${c.rating}.`, `${c.title} was your longest book, and got ★ ${c.rating}.`,
+          `${c.title} was het dikste boek, en kreeg ★ ${c.rating}.`,
+          `${c.title} was the longest book, and got ★ ${c.rating}.`) : S(`${c.title} was je langste boek, en je beste.`, `${c.title} was your longest book, and your best.`,
+          `${c.title} was het dikste boek, en het beste.`,
+          `${c.title} was the longest book, and the best.`) };
+    case 'hours': return { kicker: S('Je oren', 'Your ears', 'Geluisterd', 'Listened'), big: S(`${num(c.minutes / 60, lang)} uur`, `${num(c.minutes / 60, lang)} hours`), text: S(`${c.thread}: ${pct(c.share)} van alles wat je beluisterde.`, `${c.thread}: ${pct(c.share)} of everything you listened to.`,
+          `${c.thread}: ${pct(c.share)} van alles wat beluisterd werd.`,
+          `${c.thread}: ${pct(c.share)} of everything listened to.`) };
+    case 'wrote': return { kicker: S('Je schreef', 'You wrote', 'Geschreven', 'Written'), big: S(`${num(c.words, lang)} woorden`, `${num(c.words, lang)} words`),
+      text: S(`over je boeken${c.rank === 1 ? ', meer dan in elk ander jaar' : ''}. Het meest over ${c.most}.`, `about your books${c.rank === 1 ? ', more than in any other year' : ''}. Most about ${c.most}.`,
+          `over de boeken${c.rank === 1 ? ', meer dan in elk ander jaar' : ''}. Het meest over ${c.most}.`,
+          `about the books${c.rank === 1 ? ', more than in any other year' : ''}. Most about ${c.most}.`) };
     // The deck's own slides (slides()): the year, the best, the whole year.
     case 'open': case 'close': return {
-      kicker: c.kind === 'open' ? S(`Jouw ${c.year}`, `Your ${c.year}`) : S(`Gelezen in ${c.year}`, `Read in ${c.year}`), big: String(c.year),
+      kicker: c.kind === 'open' ? S(`Jouw ${c.year}`, `Your ${c.year}`, `${c.year} in boeken`, `${c.year} in books`) : S(`Gelezen in ${c.year}`, `Read in ${c.year}`), big: String(c.year),
       text: [S(`${num(c.books, lang)} ${c.books === 1 ? 'boek' : 'boeken'}`, `${num(c.books, lang)} ${c.books === 1 ? 'book' : 'books'}`),
         c.comics && `${num(c.comics, lang)} ${c.comics === 1 ? 'comic' : 'comics'}`, c.pages > 0 && S(`${num(c.pages, lang)} bladzijden`, `${num(c.pages, lang)} pages`),
         c.minutes >= 60 && S(`${num(c.minutes / 60, lang)} uur geluisterd`, `${num(c.minutes / 60, lang)} hours listened`)].filter(Boolean).join(' · '),
       more: c.writer ? S(`Meest gelezen: ${c.writer} (${c.times})`, `Read most: ${c.writer} (${c.times})`) : '',
       ...(c.kind === 'close' && { months: SHORT_MONTHS[lang] || SHORT_MONTHS.en }) };
     case 'best': return { kicker: S('Het beste', 'The best'), big: '', text: '' };
-    case 'finding': return describe(c.card, lang);
+    case 'finding': return describe(c.card, lang, { guest });
     default: return { kicker: c.kind, big: '', text: c.error || '' };
   }
 }

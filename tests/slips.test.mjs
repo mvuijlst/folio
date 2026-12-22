@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seriesSlips, slipCount, rightAsIs, oneRecord, seriesNo } from '../slips.js';
-import { copiesOf, twins, setApart, combine } from '../works.js';
+import { copiesOf, twins, setApart, combine, withFormat } from '../works.js';
 
 const book = (id, series, no, more = {}) => ({ id, title: `Book ${id}`, author: 'Ann Writer', ...(series && { series }), ...(no != null && { seriesNumber: no }), editions: [{ id: 'e1' }], ...more });
 const said = (books, asis) => seriesSlips(books, asis && ((name) => asis[name])).map((x) => [x.kind, x.series, x.number ?? x.names?.map((n) => `${n.name} ${n.n}`).join(' / '), (x.books || []).map((b) => b.id).join('')]);
@@ -73,4 +73,19 @@ test('copiesOf: a paper copy is one where something says so, an e-book by itself
   assert.deepEqual(has({ format: 'paper', lists: { library: {}, study: {} } }, { format: 'ebook' }), [['paper', 'library,study', 'keep'], ['ebook', '', 'keep']]);
   assert.deepEqual(has({ format: 'paper', have: 'go', lists: { library: {} } }, { format: 'paper', have: 'gone' }), [['paper', 'library', 'go'], ['paper', '', 'gone']]);
   assert.deepEqual(has({ format: 'ebook', have: 'gone' }, {}), [['ebook', '', 'keep']], 'an e-book is never gone; no format is no copy');
+});
+
+test('a copy whose format isn’t said is one where a list says where it is', () => {
+  const has = (...editions) => copiesOf({ editions }, { format: (e) => e.format || '', isStatus: (id) => id === 'to-read' }).map((c) => [c.format, c.lists.join()]);
+  assert.deepEqual(has({ lists: { library: {} } }), [['', 'library']]);
+  assert.deepEqual(has({}, { lists: { 'to-read': {} } }), []);
+});
+
+test('a format said for a book found that says none', () => {
+  const found = { title: 'Dune', pages: 400, duration: '21h' };
+  assert.deepEqual(withFormat(found, 'paper'), { title: 'Dune', pages: 400, format: 'paper' });
+  assert.deepEqual(withFormat(found, 'audiobook'), { title: 'Dune', duration: '21h', format: 'audiobook' });
+  assert.equal(withFormat(found, ''), found, 'nothing said: as it was found');
+  const says = { ...found, format: 'ebook' };
+  assert.equal(withFormat(says, 'paper'), says, 'what it says itself wins');
 });

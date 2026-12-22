@@ -1490,6 +1490,8 @@ div.list-name { cursor: default; }
 .pick-bar .link-btn { padding: 8px 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pick-bar .btn { min-height: 40px; padding: 0 16px 0 13px; font-size: .94rem; }
 .pick-bar .btn .icon { width: 16px; height: 16px; }
+.pick-undo { display: inline-flex; align-items: center; gap: 6px; }
+.pick-undo .icon { width: 16px; height: 16px; flex: none; }
 .pick-short { display: none; align-items: center; gap: 5px; }
 .pick-short .icon { width: 16px; height: 16px; }
 
@@ -1567,11 +1569,13 @@ div.list-name { cursor: default; }
   .pick-bar .pick-straighten ~ .pick-propose ~ .btn-primary { padding: 0 13px; }
   .pick-bar .pick-straighten ~ .pick-propose ~ .btn-primary span { display: none; }
   .pick-count { padding-left: 4px; }
-  /* Selected books out of view: an eye and their number, and Edit its pencil to make room. */
-  .pick-hidden .pick-long { display: none; }
-  .pick-hidden .pick-short { display: inline-flex; }
+  /* Selected books out of view: an eye and their number, and Edit its pencil to make room.
+     A change to take back, offered with nothing selected: Edit, which can't be used then, makes room. */
+  .pick-hidden .pick-long, .pick-undo .pick-long { display: none; }
+  .pick-hidden .pick-short, .pick-undo .pick-short { display: inline-flex; }
   .pick-bar .pick-hidden ~ .btn-primary { padding: 0 13px; }
   .pick-bar .pick-hidden ~ .btn-primary span { display: none; }
+  .pick-bar .pick-undo ~ .btn-primary { display: none; }
   .pick-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* In the toolbar of a wide screen (styles above, at 900px) the bar has the toolbar's width:

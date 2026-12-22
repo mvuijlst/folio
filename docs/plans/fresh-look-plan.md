@@ -9,7 +9,7 @@ and production was looked at (answer 6): no book has two reads under one id, 18 
 id `<book>-open` (17 planned, one being read) and are the ones stage 0 protects; the book with
 original language `myz` is right (a Mandaean text), so only the name of the language is missing.
 Stages 0 (3.21.3), 1 (3.21.4), 2 (3.21.5) and 3 (3.22.0) are built, and of stage 5 the four points
-moved up (3.23.0), and his three features of stage 6 (3.24.0); the rest is not.
+moved up (3.23.0) and the eight fixes left of it (3.25.0), and his three features of stage 6 (3.24.0); the rest is not.
 
 The same evening an outside reviewer read the plan against 3.21.2 and endorsed it, with
 amendments. Each was checked against the code. The ones that sharpen a stage are folded into
@@ -415,8 +415,8 @@ for its last 350 lines of eight features.
 ## Stage 5: UX, each on his say
 
 **The four points moved up (order, 5) are built as 3.23.0, 2026-12-22**: the start day, error
-messages on screen, focus in sheets, another edition by hand. The rest of this list waits for his
-choice. Found while building:
+messages on screen, focus in sheets, another edition by hand. **The other eight points are built as 3.25.0,
+the same day** ("The eight fixes"). The Dutch wording and the matters of taste wait for him. Found while building the four:
 
 - The import also lost a start day corrected to later than the date of the *Reading* post.
 - A start day not known has to be said (`started: ''` on the list entry), or the day the book went to
@@ -425,6 +425,18 @@ choice. Found while building:
 - Closing a book changes the address, which draws the shelf again: the focus given back was lost
   with the row. The shelf now keeps the focus on a book it draws again.
 - Another edition by hand keeps the format and the language of the one beside it (Claude's call).
+
+Of the eight (*Claude's call* where nothing else is said):
+
+- Another place stays in Statistics, as he had answered (F-193, 4).
+- A review with a day puts a book on no reading list on *Read* ([F-196](../decisions.md#f-196)). Only for a day given now:
+  a correction of an old review leaves a book he took off *Read* alone. Without a day it says nothing of when, so nothing changes.
+- The format isn't obligatory in *Describe it*: a book only on *To read* has no copy to say it of. The 19 of the
+  public library are under *Needs attention*, *Without a format*.
+- The late Undo is in the bar of *Select*, for bulk edit and *Categories*. Straightened covers, roles and
+  series names keep the Undo of their message only. A cover can be straightened again from its photo.
+- To a visitor the sentences are written without a person (*2025 in boeken*, *de trouwste schrijver*): the page
+  doesn't know what the owner is called.
 
 What needs no change, in the readers' words: places, filters and order; scanning with no taps
 per book; one tap with Undo for every status change; never losing typed text; Statistics

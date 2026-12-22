@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as L from '../lifetime.js';
 import { readsOf, bulkDays } from '../wrapped.js';
 
@@ -306,4 +307,35 @@ test('runs: four books or more of one series, at most two days apart, said when 
   // Five books finished on one bulk day are not a run of reading.
   const bulk = [...base, ...Array.from({ length: 8 }, (_, i) => [...run(`K${i}`, `${2002 + i * 3}-05-01`, 4, 0), ...plain(2002 + i * 3, 2002 + i * 3, 1).map((r) => ({ ...r, date: `${2002 + i * 3}-05-01`, key: r.key + 'x' }))]).flat()];
   assert.equal(find(bulk, 'runs'), undefined);
+});
+
+test('no discovery speaks to a visitor of the public library as the one who read the books', () => {
+  const r = (more) => ({ before: 1990, after: 2015, gap: 25, ...more });
+  const run = { series: 'Dune', n: 6, days: 9, from: '2005-01-01', to: '2005-01-09' };
+  const pair = { title: 'Dune', gap: 20, first: { year: 2000, rating: 7 }, last: { year: 2020, rating: 7 } };
+  const samples = [
+    { kind: 'companion', writer: 'A', first: 1990, last: 2020, count: 9, years: 8 }, { kind: 'foundAgain', writers: [r({ writer: 'A' })] }, { kind: 'foundAgain', writers: [r({ writer: 'A' }), r({ writer: 'B' }), r({ writer: 'C' })] },
+    { kind: 'seriesAgain', series: [r({ series: 'S' }), r({ series: 'T' })] }, { kind: 'settling', way: 'settled', first: 0.7, last: 0.2, from: [1990, 1995], to: [2020, 2025] }, { kind: 'settling', way: 'exploring', first: 0.2, last: 0.7, from: [1990, 1995], to: [2020, 2025] },
+    { kind: 'rereads', way: 'changed', moved: [pair] }, { kind: 'rereads', way: 'constant', same: 5, count: 7, most: 1, longest: pair },
+    { kind: 'phases', rows: [{ parts: ['war'], from: 1990, to: 1995, count: 9, share: 0.8 }] }, { kind: 'shares', moved: [{ category: 'fantasy', first: 0.2, last: 0.6 }], then: { from: 1990, to: 2000 }, now: { from: 2010, to: 2020 } },
+    { kind: 'ratingsOver', then: 6, now: 8, since: 2010, n: [90, 80] }, { kind: 'ratingsOver', then: 6, now: 8, since: 2010, n: [90, 80], category: 'fantasy' },
+    { kind: 'formats', listened: 0.8, path: [{ format: 'paper', to: 2010 }, { format: 'ebook', to: 2018 }, { format: 'audiobook' }], eras: [] }, { kind: 'formats', listened: 0.8, path: [{ format: 'audiobook' }], eras: [{ to: 2010, shares: { audiobook: 0.1 } }] },
+    { kind: 'formats', listened: 0.8, path: [{ format: 'audiobook', to: 2010 }, { format: 'paper' }], eras: [] },
+    { kind: 'languages', language: 'en', usual: 0.9, era: { from: 1990, to: 2000, share: 0.5, others: [{ language: 'nl', share: 0.5 }] } },
+    ...['always', 'since', 'within'].map((way) => ({ kind: 'runs', way, count: 9, within: 7, from: 2020, to: 2022, first: 2000, last: 2022, others: [2005, 2010], most: run })), { kind: 'life', first: 1990, reads: 900, books: 800, comics: 3, pages: 9000, minutes: 900, tens: 4 },
+  ];
+  const source = readFileSync(new URL('../lifetime.js', import.meta.url), 'utf8');
+  const words = source.slice(source.indexOf('export function describe'), source.indexOf('export function evidenceOf'));
+  assert.deepEqual([...words.matchAll(/case '(\w+)'/g)].map((m) => m[1]).filter((kind) => !samples.some((f) => f.kind === kind)), []);
+  const you = /\b(je|jij|jou|jouw|you|your)\b/i;
+  let toYou = 0;
+  for (const f of samples) for (const lang of ['nl', 'en']) {
+    const said = (guest) => { const d = L.describe(f, lang, null, { guest }); return `${d.kicker} | ${d.big} | ${d.text}`; };
+    if (you.test(said(false))) toYou += 1;
+    assert.doesNotMatch(said(true), you, `${f.kind} ${f.way || ''} ${lang}`);
+    assert.doesNotMatch(said(true), /undefined|NaN/, `${f.kind} ${f.way || ''} ${lang}`);
+  }
+  assert.ok(toYou > 18, `to the reader it still says you (${toYou})`);
+  for (const lang of ['nl', 'en']) for (const g of [{ about: 'new', from: 1990, to: 2000, n: 9, reads: [] }, { about: 'formats', from: 1990, to: 2000, counts: { paper: 2, audiobook: 3 }, reads: [] }])
+    assert.doesNotMatch(L.evidenceTitle(g, lang, null, { guest: true }), you);
 });

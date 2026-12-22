@@ -23,8 +23,10 @@ import * as R from './reading.js';
 import * as L from './lifetime.js';
 import * as G from './goodreads.js';
 import { seriesNo, seriesSlips, slipCount, rightAsIs, oneRecord } from './slips.js';
+import { VIEWS, startLayout, toRemember } from './layout.js';
+import { takenBack, partly } from './bulk.js';
 
-const APP_VERSION = '3.24.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.25.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -492,6 +494,31 @@ async function saveBooks(changed) {
   return unwanted;
 }
 
+/* The last change made to the books selected, kept until Folio closes: it can be taken back long after
+   its message went (the bar of Select offers it), with what was changed since left alone (bulk.js). */
+let lastMany = null;
+/** Keeps the change just saved to `changed`: `before` has each book as it was ({book: copy}). → its Undo. */
+function keepMany(changed, before) {
+  const kept = lastMany = changed.map((b) => ({ id: b.id, before: before.get(b), after: structuredClone(b) }));
+  return () => undoMany(kept);
+}
+async function undoMany(kept) {
+  const back = [];
+  let left = 0;
+  for (const { id, before, after } of kept) {
+    const book = books.find((b) => b.id === id);
+    if (!book) continue;   // deleted since: it stays deleted
+    const was = takenBack(before, after, book);
+    if (partly(before, after, was)) left += 1;
+    W.intoPlace(book, was);
+    back.push(book);
+  }
+  await saveBooks(back);
+  if (lastMany === kept) lastMany = null;
+  drawPicking();
+  toast(left ? t('Undone. What was changed since stays: {n}', { n: plural(left, 'book') }) : t('Undone'), left ? { ms: 6000 } : {});
+}
+
 /** What follows from a change, before a book is saved. → true when it is no longer on its way to the booklog. */
 function settle(book) {
   // A reading list put among the book's lists (as books were kept before 3.13.0) goes on its reads.
@@ -647,13 +674,17 @@ const FIXED = new Map(STANDARD_LISTS.filter((l) => l.group === READING).map((l) 
 /** The user's lists, in their order. */
 let lists = [];
 /** What the library shows: one list, or every book when `list` is null. */
-const VIEWS = ['list', 'covers', 'cards', 'stats'];
 // Where you are (the scope): every book, a list (`list`), all series (`seriesIndex`), one
 // series (`series`, its name) or one person's books (`author`, the name). Within it, `filters`
 // narrow what is shown ({facet: [values]}, see facetsOf) and `sort` orders it ({key, dir};
 // null: the order kept for this scope, or its own default, see sortOf).
 const NOWHERE = { list: null, series: null, seriesIndex: false, author: null, tag: null };
-const view = { ...NOWHERE, filters: {}, sort: null, mode: store.get('view', 'list') === 'journal' ? 'stats' : VIEWS.includes(store.get('view', 'list')) ? store.get('view', 'list') : 'list' };   // 3.6 had the journal as a view of its own
+const view = { ...NOWHERE, filters: {}, sort: null, mode: startLayout(store.get('view', 'list')) };
+/** Shows the shelf in another way; list, covers or cards is remembered on this device (layout.js). */
+function showAs(mode) {
+  view.mode = mode;
+  if (toRemember(mode)) store.set('view', toRemember(mode));
+}
 
 // The standard lists (and their group and note) are stored under their English names, so
 // they are the same list on a Dutch and an English device. Until they are renamed, they
@@ -986,11 +1017,8 @@ function backTo(state) {
   readRoute();
   if (typeof state?.q === 'string') $('search').value = state.q;
   // Covers on an author's page, say, and Back: the list you came from as you had it.
-  if (VIEWS.includes(state?.mode) && state.mode !== view.mode) {
-    view.mode = state.mode;
-    store.set('view', state.mode);
-  }
-  if (STATS_FORMS.includes(state?.form)) { journal.form = state.form; store.set('statsForm', state.form); }
+  if (VIEWS.includes(state?.mode) && state.mode !== view.mode) showAs(state.mode);
+  if (STATS_FORMS.includes(state?.form)) journal.form = state.form;
   if (typeof state?.kind === 'string') journal.kind = state.kind;
   renderLibrary();
   const y = state?.y || 0;
@@ -1018,10 +1046,8 @@ function aroundRead(book, read, day = null) {
     $('search').value = '';
     history.replaceState({ ...history.state, view: true, ...leaving }, '');
     history.pushState({ view: true }, '', addressOf());
-    view.mode = 'stats';
-    store.set('view', 'stats');
+    showAs('stats');
     journal.form = 'events';
-    store.set('statsForm', 'events');
     journal.jump = true;
     journal.arriving = true;
     renderLibrary();
@@ -3103,8 +3129,9 @@ function facetsOf() {
   facets.push({ key: 'format', name: t('Format'),
     values: [...FORMATS.map((format) => ({ value: format, name: formatName(format), ...ofCopy((b, e) => formatIn(b, e) === format) })),
       { value: 'none', name: t('Not said'), ...ofCopy((b, e) => !formatIn(b, e)) }] });
-  // Whether a paper copy is still here; e-books and audiobooks are none of these.
-  facets.push({ key: 'have', name: t('This copy'),
+  // Whether a paper copy is still here; e-books and audiobooks are none of these. A visitor isn't told
+  // which can go (the server leaves it out), so there is nothing to choose.
+  if (!VISITING) facets.push({ key: 'have', name: t('This copy'),
     values: HAVE.map((value) => ({ value, name: HAVE_NAME[value](), ...ofCopy((b, e) => formatIn(b, e) === 'paper' && haveOf({ ...e, boeken: b.boeken }) === value) })) });
   const having = (key, pick, name = (v) => v, order = (a, b) => a.localeCompare(b)) => {
     const all = [...new Set(books.flatMap(pick))].filter(Boolean).sort(order);
@@ -4133,6 +4160,7 @@ function renderLibrary() {
   for (const button of $('viewSeg').children) button.setAttribute('aria-pressed', String(button.dataset.view === view.mode));
   renderNav();
   $('viewSeg').hidden = $('filterBtn').hidden = view.seriesIndex;
+  $('sortBtn').hidden = view.seriesIndex || !!view.series || view.mode === 'stats';   // the series have an order of their own
   $('pickBtn').hidden = view.seriesIndex || view.mode === 'stats' || !!VISITING;
   $('activeFilters').hidden = true;
   $('searchWrap').hidden = false;
@@ -4151,7 +4179,6 @@ function renderLibrary() {
   // 3. In order. A series has its own; anything else the one chosen for the place. Books
   //    without what is sorted by come last, whichever way the order runs.
   const sort = sortOf(), by = SORTS[sort.key];
-  $('sortBtn').hidden = !!view.series || view.mode === 'stats';
   $('sortName').textContent = by.name();
   let rowsInOrder;
   if (view.series) rowsInOrder = [...found].sort(bySeriesOrder);
@@ -4660,7 +4687,7 @@ function statsOf(rows, faces, facets) {
   const span = has('year') ? yearRange(view.filters.year) : null;
   const oneYear = span && span[0] === span[1] && finished.length > 0 ? span[0] : null;
   return h('div', { class: 'stats' },
-    oneYear && h('p', { class: 'stat-year' }, h('button', { class: 'link-btn', type: 'button', onclick: () => openYear(oneYear) }, icon('sparkles'), t('Your {year}', { year: oneYear }))),
+    oneYear && h('p', { class: 'stat-year' }, h('button', { class: 'link-btn', type: 'button', onclick: () => openYear(oneYear) }, icon('sparkles'), yearTitle(oneYear))),
     statFigures(rows, reads),
     finished.length > 0 && yearChart(finished, facets),
     ageChart(finished),
@@ -4795,7 +4822,7 @@ function yearsPage(reads) {
     }
   };
   return h('div', { class: 'stats years' }, head, found.filter((f) => f.kind !== 'error').map((f) => {
-    const words = L.describe(f, lang, labels);
+    const words = L.describe(f, lang, labels, { guest: !!VISITING });
     const linked = more(f);
     const groups = L.evidenceOf(f).filter((g) => g.reads.length);
     const fold = groups.length > 0 && evidenceFold(f, groups, byId, labels);
@@ -4827,7 +4854,7 @@ function evidenceFold(f, groups, byId, labels) {
     if (drawn) return;
     drawn = true;
     if (groups.length === 1) {
-      const title = L.evidenceTitle(groups[0], lang, labels);
+      const title = L.evidenceTitle(groups[0], lang, labels, { guest: !!VISITING });
       fold.append(title ? h('h3', { class: 'evidence-title', text: title }) : '', evidenceReads(groups[0], byId, f.kind));
       return;
     }
@@ -4836,7 +4863,7 @@ function evidenceFold(f, groups, byId, labels) {
       // A few reads in all: every group open; many (the formats of every era): each opened in turn.
       const open = yearsOpen.has(id) ? yearsOpen.get(id) : total <= 60;
       const part = h('details', { class: 'evidence-group', ...(open && { open: '' }) },
-        h('summary', { class: 'evidence-title', text: L.evidenceTitle(g, lang, labels) }));
+        h('summary', { class: 'evidence-title', text: L.evidenceTitle(g, lang, labels, { guest: !!VISITING }) }));
       let filled = false;
       const fillPart = () => { if (!filled && part.open) { filled = true; part.append(evidenceReads(g, byId, f.kind)); } };
       part.addEventListener('toggle', () => { yearsOpen.set(id, part.open); fillPart(); });
@@ -5005,7 +5032,7 @@ function journalEvents(rows, within) {
   // (arriving, the kind was made Everything where it didn't: statsPage, arriveAt).
   const everything = J.eventsOf(rows, within);
   const all = everything.filter((e) => journal.kind === 'all' || e.kind === journal.kind);
-  if (!all.length) return h('p', { class: 'no-results', text: t('Nothing in the journal for these books yet: it fills as you start and finish books.') });
+  if (!all.length) return h('p', { class: 'no-results', text: VISITING ? t('Nothing in the journal for these books.') : t('Nothing in the journal for these books yet: it fills as you start and finish books.') });
   const named = eventAt(everything);
   const target = named && all.includes(named) ? named : null;
   if (!target) journal.jump = false;
@@ -5232,6 +5259,8 @@ function readingCalendar(rows, within = {}) {
  * on this device. Back, Escape or the × close it; each card can be saved or shared.
  */
 let yearOpen = false;
+/** What the deck is called; to a visitor of a public library it isn't theirs. */
+const yearTitle = (year) => (VISITING ? t('{year} in books', { year }) : t('Your {year}', { year }));
 async function openYear(year) {
   if (yearOpen) return;
   yearOpen = true;
@@ -5246,8 +5275,8 @@ async function openYear(year) {
       return r && { title: r.title, rating: r.rating, src: r.cover ? abs(r.cover) : r.thumb, large: r.large ? abs(r.large) : '' };
     };
     const foot = VISITING ? '' : booklogHost() || '';
-    const words = (i) => Y.describe(slides[i], lang);
-    const kickerOf = (w) => `${t('Your {year}', { year })} · ${w.kicker}`;
+    const words = (i) => Y.describe(slides[i], lang, { guest: !!VISITING });
+    const kickerOf = (w) => `${yearTitle(year)} · ${w.kicker}`;
     const stop = D.openDeck(slides, {
       draw: (i) => D.drawSlide(slides[i], words(i), coverOf, { foot, kickerOf }),
       icon,
@@ -5375,6 +5404,9 @@ function drawPicking() {
       class: 'link-btn', type: 'button', onclick: pickAll,
       text: all ? (hidden ? t('Deselect {n}', { n: statNumber(shown.rows.length) }) : t('None')) : hidden ? t('Add all {n}', { n: statNumber(shown.rows.length) }) : t('All {n}', { n: statNumber(shown.rows.length) }),
     }),
+    // Nothing selected yet: the last change to a selection can still be taken back.
+    !n && lastMany && h('button', { class: 'link-btn pick-undo', type: 'button', title: t('Undo the last change: {n}', { n: plural(lastMany.length, 'book') }), 'aria-label': t('Undo the last change: {n}', { n: plural(lastMany.length, 'book') }), onclick: () => undoMany(lastMany) },
+      icon('undo'), h('span', { class: 'pick-long', text: t('Undo the last change: {n}', { n: plural(lastMany.length, 'book') }) }), h('span', { class: 'pick-short', text: statNumber(lastMany.length) })),
     photos.length > 0 && h('button', {
       class: 'btn btn-outline pick-straighten', type: 'button', title: t('Straighten covers'), 'aria-label': t('Straighten covers'),
       onclick: () => openStraightenCovers(photos),
@@ -5748,25 +5780,17 @@ function openBulkEdit(chosen) {
     e.preventDefault();
     const active = parts.filter((p) => p.changed());
     if (!active.length) return;
-    const before = new Map(chosen.map((b) => [b, JSON.stringify(b)]));
+    const before = new Map(chosen.map((b) => [b, structuredClone(b)]));
     chosen.forEach((book, i) => { for (const p of active) p.apply(book, i); });
-    const changed = chosen.filter((b) => JSON.stringify(b) !== before.get(b));
+    const changed = chosen.filter((b) => JSON.stringify(b) !== JSON.stringify(before.get(b)));
     const unwanted = changed.length ? await saveBooks(changed) : 0;
     const said = changed.length
       ? [t('{books} changed', { books: plural(changed.length, 'book') }),
         unwanted > 0 && t('{n} won’t be added to {host}: no reading status.', { n: unwanted, host })].filter(Boolean).join(' · ')
       : t('Nothing to change: they already were like that.');
     // Done: the sheet closes, and so does selecting.
-    closeLayersThen(() => toast(said, changed.length ? {
-      action: t('Undo'), ms: 8000,
-      onAction: async () => {
-        for (const book of changed) {
-          for (const key of Object.keys(book)) delete book[key];
-          Object.assign(book, JSON.parse(before.get(book)));
-        }
-        await saveBooks(changed);
-      },
-    } : {}));
+    const undo = changed.length > 0 && keepMany(changed, before);
+    closeLayersThen(() => toast(said, undo ? { action: t('Undo'), ms: 8000, onAction: undo } : {}));
   }
 
   sheet.open(form);
@@ -6062,23 +6086,15 @@ function openProposeCategories(chosen) {
     busy = true;
     items.forEach(draw);
     refresh();
+    const changed = picked.map((it) => it.book);
+    const before = new Map(changed.map((b) => [b, structuredClone(b)]));
     for (const it of picked) {
-      it.hadFrom = it.book.workFrom ? { ...it.book.workFrom } : null;
       it.book.categories = [...it.categories];
       W.cameFrom(it.book, 'categories', it.from, 'workFrom');
     }
-    const changed = picked.map((it) => it.book);
     await saveBooks(changed);
-    closeLayersThen(() => toast(t('{books} categorised', { books: plural(changed.length, 'book') }), {
-      action: t('Undo'), ms: 8000,
-      onAction: async () => {
-        for (const it of picked) {
-          if (it.had) it.book.categories = [...it.had]; else delete it.book.categories;
-          if (it.hadFrom) it.book.workFrom = it.hadFrom; else delete it.book.workFrom;
-        }
-        await saveBooks(changed);
-      },
-    }));
+    const undo = keepMany(changed, before);
+    closeLayersThen(() => toast(t('{books} categorised', { books: plural(changed.length, 'book') }), { action: t('Undo'), ms: 8000, onAction: undo }));
   }
 }
 
@@ -6411,13 +6427,21 @@ function openCoverRoom({ subject, query, onChoose, queue = null }) {
     if (straightenFirst) startStraighten();
   }
 
+  // What is said under the covers there are: the catalogues are asked, or have (or show) no others.
+  let answered = false;
+  const sayOthers = () => {
+    stripNote.hidden = !!strip.querySelector('.room-tile:not(.room-now)');
+    stripNote.textContent = answered ? t('The catalogues have no other covers of it.') : t('Looking in the catalogues…');
+  };
+  const gone = (el) => { el.remove(); sayOthers(); };
+
   // The current cover first, then what the catalogues have.
   const tile = (src, url, onPick, label) => {
     const img = h('img', { alt: '', loading: 'lazy' });
     const el = h('button', { class: 'room-tile', type: 'button', 'aria-label': label, title: label, onclick: onPick }, img);
     el.dataset.url = url;
-    img.addEventListener('load', () => { if (img.naturalWidth < 8) el.remove(); else el.style.setProperty('--r', (img.naturalWidth / img.naturalHeight).toFixed(3)); });
-    img.addEventListener('error', () => { el.remove(); if (!strip.querySelector('.room-tile')) stripNote.hidden = false; });
+    img.addEventListener('load', () => { if (img.naturalWidth < 8) gone(el); else el.style.setProperty('--r', (img.naturalWidth / img.naturalHeight).toFixed(3)); });
+    img.addEventListener('error', () => gone(el));
     img.src = src;
     return el;
   };
@@ -6435,8 +6459,7 @@ function openCoverRoom({ subject, query, onChoose, queue = null }) {
   coverCandidates(query).then((found) => {
     if (!coverRoom) return;
     const fresh = found.filter((c) => !have.has(c.url));
-    stripNote.hidden = fresh.length > 0;
-    if (!fresh.length) stripNote.textContent = t('The catalogues have no other covers of it.');
+    answered = true;
     for (const c of fresh) {
       const el = tile(c.small, c.url, () => {
         const img = el.querySelector('img');
@@ -6444,6 +6467,7 @@ function openCoverRoom({ subject, query, onChoose, queue = null }) {
       }, t('Another cover'));
       strip.append(el);
     }
+    sayOthers();
   });
 
   // Other ways to a cover: a photo, a picture, the clipboard, the web.
@@ -6935,7 +6959,9 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
     }
     let result = book, target = ed;
     if (isNew) {
-      const done = await addFound({ ...book, ...work, ...copy, lists: listed });
+      const flat = { ...book, ...work, ...copy, lists: listed };
+      if (flat.language !== book.language && flat.from?.language) W.cameFrom(flat, 'language', W.YOU);
+      const done = await addFound(flat);
       result = done.book;
       target = done.edition;
       rememberTarget(Object.keys(listed));
@@ -7556,13 +7582,29 @@ function openDescribe(shared, found) {
   // One book seen on a photograph: until its catalogue cover is known, the photograph shows it.
   const photo = found && found.from !== 'library' && found.books.length === 1 && !found.books[0].cover ? { thumb: found.thumb } : null;
   let proposals = (found?.books || []).map((p) => ({ ...p, ...photo, picked: !onShelfAlready(p) })), toBooklog = false, saved = false;
+  // The format of the books found that say none: a description finds the book, not which copy you
+  // have. (On a photograph it is paper, draftOf.) With it said, the audiobook of a book you have on
+  // paper is another edition of it, not the copy that is there.
+  const asksFormat = !found || found.from === 'library';
+  const silent = (p) => !formatOf(p);
+  let format = '';
+  const withFormat = (p) => (silent(p) ? W.withFormat(p, format) : p);
+  function sayFormat(value) {
+    const there = new Map(proposals.map((p) => [p, !!onShelfAlready(withFormat(p))]));
+    format = value;
+    for (const p of proposals) { const now = !!onShelfAlready(withFormat(p)); if (now !== there.get(p)) p.picked = !now; }
+    drawResults();
+  }
 
   function drawResults() {
     const picked = proposals.filter((p) => p.picked);
-    const row = (p) => {
+    const formats = asksFormat && proposals.some((p) => silent(p) && (p.picked || !onShelfAlready(p))) && formatPicker(format);
+    if (formats) formats.onChange = sayFormat;
+    const row = (raw) => {
+      const p = withFormat(raw), pick = (on) => { raw.picked = on; };
       const there = onShelfAlready(p), other = !there && (adding.into || editionOfShelf(p));
       // Already on the shelf, it is unticked: ticked, the one in your hand is another copy of it.
-      const box = h('input', { type: 'checkbox', checked: p.picked, onchange: () => { p.picked = box.checked; drawResults(); } });
+      const box = h('input', { type: 'checkbox', checked: p.picked, onchange: () => { pick(box.checked); drawResults(); } });
       return h('label', { class: 'proposal' + (there && !p.picked ? ' is-there' : '') },
         box, coverEl(p),
         h('div', { class: 'book-text' },
@@ -7576,7 +7618,7 @@ function openDescribe(shared, found) {
           p.unknown && h('p', { class: 'card-excerpt unknown', text: t('The assistant doesn’t know this book, so it says nothing about what it is about.') }),
           h('div', { class: 'book-tags' }, [...(p.categories || []).map(categoryName), ...(p.tags || []).map(tagName)].map((text) => h('span', { class: 'tag', text }))),
           // Nearly right (the number in the series, say): put it right before it is added.
-          !there && h('button', { class: 'link-btn proposal-edit', type: 'button', onclick: (e) => { e.preventDefault(); edit(p); } },
+          !there && h('button', { class: 'link-btn proposal-edit', type: 'button', onclick: (e) => { e.preventDefault(); edit(raw); } },
             icon('pencil'), t('Edit before adding'))));
     };
     const booklog = host && h('label', { class: 'check-line' },
@@ -7584,6 +7626,7 @@ function openDescribe(shared, found) {
       h('span', { text: t('Also add to {host}', { host }) }));
     fill(results,
       ...proposals.map(row),
+      formats && h('div', { class: 'field describe-format' }, h('span', { text: t('Format') }), formats.el),
       proposals.length > 0 && hasStatus() && booklog,
       proposals.length > 0 && h('button', { class: 'btn btn-primary btn-block', type: 'button', disabled: !picked.length, onclick: add },
         icon('check'), t('Add {n}', { n: plural(picked.length, 'book') })),
@@ -7623,7 +7666,8 @@ function openDescribe(shared, found) {
   }
 
   /** A proposal as the book it is added as. `one`: the only book taken from the photograph. → {book, other} */
-  function draftOf({ picked: _, unknown: __, note, ...p }, one) {
+  function draftOf(proposal, one) {
+    const { picked: _, unknown: __, note, ...p } = withFormat(proposal);
     const book = { ...p, pages: p.pages ?? null, lists: placed(Object.keys(on)) };
     // From a photograph of one book: that photograph is its cover until a better one is found,
     // and a barcode that was scanned first but found nowhere is its ISBN.
@@ -7651,7 +7695,7 @@ function openDescribe(shared, found) {
   async function add() {
     const picked = proposals.filter((p) => p.picked);
     let attached = false;
-    for (const p of picked) {
+    for (const p of picked.map(withFormat)) {
       // Already on the shelf: another copy of that edition, on the lists of where a copy is (the reading status is the book's).
       const known = onShelfAlready(p) && copyOnShelf(p);
       if (known) {
@@ -8538,7 +8582,7 @@ function editionRow(book, e, again) {
     coverEl(look(book, e)),
     h('span', { class: 'review-what' },
       h('span', { text: editionLine(e, book) || formatName(formatOf({ ...e, boeken: book.boeken })) || t('Edition') }),
-      (reading || reads.length > 0) && h('small', { text: [reading && t('reading this one'), reads.join(' · ')].filter(Boolean).join(' · ') }),
+      (reading || reads.length > 0) && h('small', { text: [reading && (VISITING ? t('being read') : t('reading this one')), reads.join(' · ')].filter(Boolean).join(' · ') }),
       tags.length > 0 && h('span', { class: 'book-tags' }, tags.map((text) => h('span', { class: 'tag', text })))),
     !VISITING && icon('chevron'));
 }
@@ -10282,6 +10326,7 @@ const ATTENTION = [
   { key: 'pages', address: '#/?other=nopages', name: () => t('Without a page count'), about: () => t('Paper and e-book copies') },
   { key: 'language', address: '#/?language=none', name: () => t('Without a language'), about: () => t('The language a copy is in') },
   { key: 'original', address: '#/?original=none', name: () => t('Original language unknown'), about: () => t('The language a book was written in') },
+  { key: 'format', address: '#/?format=none', name: () => t('Without a format'), about: () => t('Select them, then Edit: paper, e-book or audiobook') },
   { key: 'category', address: '#/?category=none', name: () => t('Without a category'), about: () => t('Select them, then Propose categories') },
   { key: 'twins', address: '#/?other=twins', name: () => t('Possibly the same book'), about: () => t('Combine them, or say they are not the same') },
   { key: 'slips', page: () => openSlipsPage(), count: () => slipCount(slipsNow()), name: () => t('Numbers and names in series'), about: () => t('Numbers twice or missing, a name written two ways') },
@@ -11361,9 +11406,14 @@ async function onIsbn(isbn) {
   }
 }
 
+/** The details typed in. With the ISBN of a book scanned but found nowhere, what that says is filled in: it is on paper, and in the language of where it was published. */
 function manualEntry(isbn = '') {
+  const book = { isbn, lists: targetLists() };
+  const language = isbn && isbnLanguage(isbn);
+  if (isbn) book.format = 'paper';
+  if (language) { book.language = language; W.cameFrom(book, 'language', 'isbn'); }
   openBookForm({
-    book: { isbn, lists: targetLists() }, isNew: true,
+    book, isNew: true,
     onSaved: () => { scanner.added++; updateScanCount(); },
     onClose: (saved) => { if (saved && scanner.open) { setMode(scanner.home); addedToast(); } },
   });
@@ -11569,8 +11619,7 @@ function bindEvents() {
   $('viewSeg').addEventListener('click', (e) => {
     const mode = e.target.closest('button')?.dataset.view;
     if (!VIEWS.includes(mode) || mode === view.mode) return;
-    view.mode = mode;
-    store.set('view', mode);
+    showAs(mode);
     renderLibrary();
   });
 

@@ -343,6 +343,19 @@ try {
   await look('two books changed');
   await t.click('#toast button', nl('Undo'));
   await until('the tag gone again', async () => js(await tagsOf()) === js(tagsBefore));
+  // Once more, and taken back later: the bar of Select offers it.
+  await t.click('#pickBtn');
+  for (const id of picked) await t.click(`#library [data-id="${id}"]`);
+  await t.click('#pickBar .btn-primary');
+  await t.type('#sheet input[list="bulkTags"]', 'proefdruk');
+  await t.click('#sheet .bulk button[type="submit"]');
+  await until('the bulk sheet closed again', async () => !(await sheetOpen()));
+  await until('the message gone', () => t.eval(`document.getElementById('toast').hidden`));
+  await t.click('#pickBtn');
+  await look('Select, with a change to take back');
+  await t.click('.pick-undo');
+  await until('the tag gone from the bar as well', async () => js(await tagsOf()) === js(tagsBefore));
+  await t.click('#pickBtn');
   await closeAll();
   log('the sheets of the shelf; a tag on two books, and undone');
 
@@ -436,6 +449,14 @@ try {
   }
   await sheet('Settings', () => t.click('#settingsBtn'), () => settings([nl('Settings')]));
   for (const must of ['Account', 'Words', 'Tags', 'Roles', 'As a file', 'Trash', 'About']) check(pages.includes(nl(must)), `Settings should have led to ${must}: ${pages.join(', ')}`);
+
+  /* A book found that says no format (from a public library, as the assistant finds them): asked. */
+  await t.eval(`localStorage.setItem('bookscan.handover', JSON.stringify({ at: Date.now(), book: { title: 'De lange weg naar een onvindbaar boek', author: 'Ann Onbekend', pages: 312, language: 'nl' } }))`);
+  await t.load(`${ORIGIN}/#/`);
+  await until('the book found', () => t.eval(`!!document.querySelector('#sheet .describe-format')`));
+  await look('A book found, its format asked');
+  await t.eval('history.back()');
+  await until('the sheet closed', async () => !(await sheetOpen()));
 
   /* The page for series behind Needs attention, and what a book scanned says you have of it. */
   const attention = async () => { await t.click('#settingsBtn'); await t.click('.nav-row .list-name', nl('Needs attention')); };

@@ -525,6 +525,17 @@ export function fillEdition(work, edition, flat, { status } = {}) {
 }
 
 /**
+ * `found` (a book as a lookup or the assistant has it) in the format said for it, where it says none
+ * itself: an audiobook has a length and no pages, the others pages and no length.
+ */
+export function withFormat(found, format) {
+  if (found.format || !format) return found;
+  const out = { ...found, format };
+  delete out[format === 'audiobook' ? 'pages' : 'duration'];
+  return out;
+}
+
+/**
  * An edition of `format` that no scan or catalogue has said the ISBN of (one added as "the
  * paperback, bought", or by hand): the copy found in that format fills it in instead of being
  * added beside it. Not one with a title of its own (a translation). → the edition, or undefined.
@@ -642,15 +653,16 @@ const otherNumbers = (a, b) => {
 
 /**
  * The copies you have of `book`, or had: [{edition, format, lists, have}]. An e-book or an audiobook is one by
- * itself; a paper copy where something says so: a list of where it is, or that it can go or is gone. A
- * paper edition nothing says that of (a book on To read, one read long ago) is no copy: it isn't known.
+ * itself; a paper copy, and one whose format isn't said, where something says so: a list of where it is, or
+ * that it can go or is gone. One nothing says that of (a book on To read, one read long ago) is no copy: it
+ * isn't known.
  * `format(edition)`: its format; `isStatus(id)`: whether a list is a reading status, which says nothing of a copy.
  */
 export function copiesOf(book, { format, isStatus }) {
   return (book.editions || []).flatMap((edition) => {
     const kind = format(edition), lists = Object.keys(edition.lists || {}).filter((id) => !isStatus(id));
     const have = kind === 'paper' && ['go', 'gone'].includes(edition.have) ? edition.have : 'keep';
-    const known = kind === 'paper' ? lists.length > 0 || have !== 'keep' : !!kind;
+    const known = ['ebook', 'audiobook'].includes(kind) || lists.length > 0 || have !== 'keep';
     return known ? [{ edition, format: kind, lists, have }] : [];
   });
 }

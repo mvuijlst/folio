@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as W from '../wrapped.js';
 
 // A shelf built from short descriptions: one book per entry, each with its reads.
@@ -436,4 +437,32 @@ test('ratings: silent beside a slide of the same books, and with fewer than 12 r
   assert.ok(card(books, 2025, 'slide'));
   assert.equal(card(books, 2025, 'ratings'), undefined);
   assert.equal(card(rated([7, 6, 7, 1, 9, 7, 6, 7, 6, 7, 6]), 2025, 'ratings'), undefined);
+});
+
+/* ───────────── For a visitor of the public library ───────────── */
+
+test('no sentence of the deck speaks to a visitor as the one who read the books', () => {
+  const D = '2025-03-04', x = { from: D, to: '2025-04-05', years: 12, count: 5, of: 20, share: 0.4, usual: 0.2, title: 'Dune', writer: 'Herbert', thread: 'Dune', theme: 'sand', date: D };
+  const samples = [
+    { kind: 'toTheDay', left: D, back: D, leftNumber: 2, backTitle: 'Dune' }, { kind: 'longWait', what: 'reread', then: D, now: D }, { kind: 'longWait', what: 'writer' },
+    { kind: 'binge', span: 4, series: true }, { kind: 'binge', span: 4 }, { kind: 'slide', span: 9, ratings: [8, 7, 5] }, { kind: 'silence', days: 50, after: 'A', afterDate: D, until: 'B', untilDate: D },
+    { kind: 'rhythm', way: 'ahead' }, { kind: 'rhythm', way: 'behind' }, { kind: 'rhythm', way: 'burst' }, { kind: 'rhythm', way: 'silence', days: 50, after: 'A', afterDate: D, until: 'B', untilDate: D },
+    { kind: 'oldFriends', before: 2015, first: 'Pratchett', since: 1988 }, { kind: 'ratings', way: 'goodRun', average: 7, record: true }, { kind: 'ratings', way: 'badRun', average: 5 },
+    { kind: 'ratings', way: 'jump', average: 6, from: 1, to: 9, before: 'A', after: 'B' }, { kind: 'ratings', way: 'halves', average: 6, first: 5, second: 8 }, { kind: 'ratingsWords', way: 'halves', first: 5, second: 8 },
+    { kind: 'burst' }, { kind: 'weekday', weekday: 1 }, { kind: 'thread', close: 3 }, { kind: 'lowest', rating: 3, titles: ['A', 'B'] }, { kind: 'noPaper', streak: 3, ebook: 5, audio: 6 }, { kind: 'noPaper', streak: 1, ebook: 5, audio: 6 },
+    { kind: 'mostListened' }, { kind: 'kinder', way: 'kindest', average: 8 }, { kind: 'kinder', way: 'hardest', average: 4 }, { kind: 'newVoices', way: 'most' }, { kind: 'newVoices', way: 'least' },
+    { kind: 'languages', language: 'nl' }, { kind: 'ofItsTime', best: 'Dune', bestRating: 9 }, { kind: 'oldest', published: 1810 }, { kind: 'longest', pages: 900, way: 'letDown', rating: 4 }, { kind: 'longest', pages: 900 },
+    { kind: 'hours', minutes: 900 }, { kind: 'wrote', words: 9000, rank: 1, most: 'Dune' }, { kind: 'open', year: 2025, books: 9, times: 2 }, { kind: 'close', year: 2025, books: 9 }, { kind: 'best' }, { kind: 'finding', card: { kind: 'weekday', ...x, weekday: 2 } },
+  ].map((c) => ({ ...x, ...c }));
+  // Every kind describe() knows is among them: a new card comes with its words for a visitor.
+  const source = readFileSync(new URL('../wrapped.js', import.meta.url), 'utf8');
+  const known = [...source.slice(source.indexOf('export function describe')).matchAll(/case '(\w+)'/g)].map((m) => m[1]);
+  assert.deepEqual(known.filter((kind) => !samples.some((c) => c.kind === kind)), []);
+  const said = (c, lang, guest) => { const d = W.describe(c, lang, { guest }); return `${d.kicker} | ${d.big} | ${d.text}`; };
+  let toYou = 0;
+  for (const c of samples) for (const lang of ['nl', 'en']) {
+    if (/\b(je|jij|jou|jouw|you|your)\b/i.test(said(c, lang))) toYou += 1;
+    assert.doesNotMatch(said(c, lang, true), /\b(je|jij|jou|jouw|you|your)\b|undefined|NaN/i, `${c.kind} ${c.way || ''} ${lang}`);
+  }
+  assert.ok(toYou > 40, `to the reader it still says you (${toYou})`);
 });

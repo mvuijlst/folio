@@ -734,6 +734,12 @@ export function saveReview(book, said, opening, { review = null, goingId = null,
   const target = into && !(midwayNow && nothing && !review)
     ? editReading(book, into, { ...fields, ...(starts && said.started && { started: said.started }) }, { midway: midwayNow }) : null;
   if (finish) finishReading(book, { review: target?.id ?? null, day: said.date, group });
+  // A day it was read, given now, to a book on no reading list: it is a book you have read (or gave
+  // up). Only for a day given now, so that correcting an old review leaves a book taken off Read alone.
+  const day = target && readById(book, target.id);
+  if (day?.date && said.date && said.date !== (review?.date || '') && !listedRead(book) && !group.some((x) => book.lists?.[x])) {
+    onReads(book, (b) => move(b, day.state === 'abandoned' ? 'abandoned' : 'read', { group }));
+  }
   const read = (target && readById(book, target.id)) || (midwayNow ? readGoingOn(book) : listedRead(book));
   if (starts && read && !(said.started && read.date && said.started.slice(0, 10) > read.date)) setStartDay(book, read.id, said.started);
   return { target: target && reviewById(book, target.id), read, ended, fields: review || ended ? fields : said };

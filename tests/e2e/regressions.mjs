@@ -11,16 +11,17 @@
 //    waits to sync are as stored, and a reload shows the same (2.2).
 // 4. Back from Type the ISBN leaves no empty scanner behind (2.4).
 // (5–9 below; 10: an audiobook's lengths in English, and the time left typed as h:mm.)
+// (20 and on: regressions-2.mjs, which runs beside this one.)
 // (18–19: Needs attention’s page for series; what the scanner says you have.)
 // (15–17: the start day corrected and taken off, focus in sheets, another edition by hand.)
 //
 // Needs Chrome (CHROME=path, else the usual places): chrome.mjs serves the app and drives it.
 import { start, seeding, log, sleep, until, check } from './chrome.mjs';
 
-const { ORIGIN, tab, tabs, finish } = await start('folio-regress-', { ms: 120000 });
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const at = '2026-12-10T08:00:00.000Z';
+const { ORIGIN, tab, tabs, finish } = await start('folio-regress-', { ms: 120000 });
 const BOOKS = [
   { id: 'two-eds', v: 2, title: 'Two Editions', author: 'Ada Tester', added: '2026-12-01T10:00:00.000Z', main: 'blue', lists: {}, modified: at,
     editions: [{ id: 'blue', format: 'paper', publisher: 'Blue Press', pages: 342, added: '2026-12-01T10:00:00.000Z' },

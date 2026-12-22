@@ -12,6 +12,29 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.25.0 · 2026-12-22
+
+Eight things put right.
+
+- **Statistics isn't remembered.** A look at the journal made Folio open in statistics the next time.
+  A device now remembers list, covers or cards only. Another place still stays in statistics, and an
+  address that names the journal still opens it.
+- **A review with a day puts the book on *Read*** when it was on no reading list, so *Start reading* is no
+  longer offered for a book you have just reviewed. A book on *To read* stays there, and one you took off
+  *Read* stays off when you correct an old review.
+- **A change to several books can be taken back until you close Folio**: tap *Select*, and the bar offers
+  *Undo the last change*. What was changed in those books since stays, and the message says so.
+- **A book found by description is asked its format**: *Paper*, *E-book* or *Audiobook*, where nothing says
+  it. *Needs attention* has a new kind, *Without a format*, for the ones added before. One of those that is
+  on a list such as *Library* is no longer said to have no copy, and counts as owned in the export for Goodreads.
+- **By hand after a scan no catalogue knew** has the language and the format filled in: the ISBN and the
+  barcode say them.
+- **The cover page** says there are no other covers when none can be shown. It kept saying *Looking in
+  the catalogues…*.
+- **The page of all series** has no *Order* button any more. It did nothing there, and changed the order of *All books*.
+- **A public library speaks to its visitors.** The year is *2025 in books*, not *Your 2025*, and no card or
+  discovery says *you* or *your* for the owner. The filter *This copy*, with one choice, is gone there.
+
 ## 3.24.0 · 2026-12-22
 
 Slips in series, what you have of a book, and half stars.

@@ -194,3 +194,39 @@ test('ended elsewhere while the form was open: the words are that read’s, and 
   assert.equal(ended.id, 'b-open');
   assert.deepEqual([target.id, target.date, target.text, !!target.begun], ['b-open', '2026-12-20', 'Good.', false]);
 });
+
+test('a day it was read, given to a book on no reading list, puts it on Read', () => {
+  const book = (more = {}) => ({ id: 'b', v: 2, title: 'B', main: 'e1', lists: {}, editions: [{ id: 'e1' }], reads: [], ...more });
+  const said = words({ date: '2024-03-02', rating: 8, text: 'Good.' });
+  let b = book();
+  R.saveReview(b, said, words(), { id: 'n' });
+  assert.equal(R.readingList(b), 'read');
+  assert.deepEqual(b.reads.map((r) => [r.id, r.state, r.date, r.review.rating, !!r.listed]), [['n', 'finished', '2024-03-02', 8, true]]);
+  assert.deepEqual(thereAndBack(b), b);
+  // The form can open with the day filled in: it is given all the same.
+  R.saveReview(b = book(), said, words({ date: '2024-03-02' }), { id: 'n' });
+  assert.equal(R.readingList(b), 'read');
+  // A second one, earlier: the list stays with the later read.
+  R.saveReview(b, words({ date: '2010-01-01' }), words(), { id: 'o' });
+  assert.deepEqual(b.reads.filter((r) => r.listed).map((r) => r.id), ['n']);
+});
+
+test('a review without a day, one corrected, and a book on a list leave the reading list alone', () => {
+  const book = (more = {}) => ({ id: 'b', v: 2, title: 'B', main: 'e1', lists: {}, editions: [{ id: 'e1' }], reads: [], ...more });
+  let b = book();
+  R.saveReview(b, words({ rating: 8, text: 'Good.' }), words(), { id: 'n' });
+  assert.equal(R.readingList(b) || '', '', 'when it was read is not said');
+  // Taken off Read by hand, then a word in its review corrected.
+  const opening = words({ date: '2024-03-02', text: 'Goood.' });
+  b = book({ reads: [{ id: 'r', ed: 'e1', state: 'finished', date: '2024-03-02', review: { text: 'Goood.', rating: null } }] });
+  R.saveReview(b, { ...opening, text: 'Good.' }, opening, { review: R.reviewById(b, 'r') });
+  assert.equal(R.readingList(b) || '', '');
+  // To read again: a read of years ago doesn't take it off.
+  b = book({ reads: [{ id: 'p', ed: 'e1', state: 'planned', date: '', listed: { at: AT } }] });
+  R.saveReview(b, words({ date: '2010-01-01', rating: 7 }), words(), { id: 'n' });
+  assert.equal(R.readingList(b), 'to-read');
+  // On a list of his own among the reading lists: that is its reading status.
+  b = book({ lists: { shared: { at: AT } } });
+  R.saveReview(b, words({ date: '2010-01-01' }), words(), { id: 'n', group: ['to-read', 'reading', 'read', 'abandoned', 'shared'] });
+  assert.deepEqual([Object.keys(b.lists), R.listedRead(b)], [['shared'], null]);
+});

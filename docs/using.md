@@ -25,7 +25,8 @@ What the app does and how, screen by screen. For running it yourself see
    (then *Try again*). Photograph the front cover. Where the server has an assistant (see [The assistant](#the-assistant)) it
    looks at the photograph and names the book, for you to confirm.
 3. **Still nothing?** Without an assistant (no account, or offline), or when it cannot tell,
-   the photograph becomes the cover of a book you fill in by hand.
+   the photograph becomes the cover of a book you fill in by hand. *By hand* on the card has the format
+   and the language filled in, as the ISBN says them.
 
 Older paperbacks (mostly American) carry a shop barcode (UPC) instead of an ISBN one, with the
 ISBN only printed above or below it. The scanner notices this and reads the printed number
@@ -241,7 +242,10 @@ returns to the view as it was. Back, Escape or the × end it, and so does going 
 
 Each part starts out changing nothing and shows, with a count on each choice, how many of the
 books have it now. A part that would change something says so (its name lit, with *Reset*),
-and only those parts are applied. *Undo* in the message afterwards puts every book back.
+and only those parts are applied. *Undo* in the message afterwards puts every book back. The message
+goes, the Undo stays until you close Folio: tap *Select* again and, with nothing selected yet, the bar
+offers *Undo the last change* (on a phone an arrow and the number of books). What was changed in those
+books since stays, and the message says of how many. It is there for *Categories* (below) too.
 
 With books selected, the bar also has *Categories* (the sparkles). It looks up what kind of
 book each of them is and shows what it would get, the
@@ -269,7 +273,8 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
 - **Four views** of every list, chosen with the buttons beside the search box: the *list*
   (as it always was), *covers* (a shelf of covers with their ratings, grouped by year),
   *cards* (larger cover, details, lists and the start of the latest review, grouped by month)
-  and *statistics*.
+  and *statistics*. The device remembers list, covers or cards for the next time; statistics stay on
+  while you go from place to place, and a fresh start is without them.
 - **Statistics** count what the place shows with its filters and search on, so an author's
   books, *Read* in Dutch or one year each get their own: how many books and reads, pages read,
   hours listened, writers and the average rating; reads per year by format, in books or in
@@ -347,7 +352,7 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   dated reads only, and a gap between two reads counts only from the year your log is kept: a
   writer missing from a thin early log was most likely read, just not logged.
 - **Your year in books.** Statistics narrowed to one year (the *Year read* filter on a single year)
-  begin with **Your 2025** (*Jouw 2025*): that year as a deck of cards, full screen, of your whole
+  begin with **Your 2025** (*Jouw 2025*; to visitors of a public library *2025 in books*): that year as a deck of cards, full screen, of your whole
   shelf whatever the place. It opens on the year (books, comics apart, pages, hours, the writer
   read most), then tells what the year says that you might not notice, chosen from all your reads
   and set against your other years: a series picked up again on the day it was left, years
@@ -512,6 +517,7 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
 - **Reviews.** A book can have any number, each with an optional reading date, an optional day it was
   started and an optional rating from 0 to 10, written in Markdown (emphasis, links, quotes, lists, images). The rating
   shown in lists is that of the latest review that gives one. Reviews are searched too.
+  A review with a day it was read puts a book that is on no reading list on *Read*.
   A review written while the book is still on *Reading* has no reading date: it stays with that
   read, *Mark as read* finishes it (dated today, with Undo) without asking again, and only then
   does it go to the booklog. The book's sentence (from the assistant, or typed when it was added
@@ -678,7 +684,8 @@ only the title and author of (read off a cover, or in your words), gets no sente
 rather than ones guessed from the title; the proposal says so. For each, Open Library is
 asked for the ISBN and cover, and only believed when title and author really match; series,
 tags and authors are matched with what the booklog already has. You tick the ones you want,
-choose the lists they go on, and they are added like any scanned book; with a reading status
+choose the lists they go on, say the format where the proposals don't (*Paper*, *E-book* or
+*Audiobook*; it can be left open), and they are added like any scanned book; with a reading status
 they can go to the booklog in the same move.
 
 A photographed cover goes the same way: the photograph (made no larger than 1024 pixels) is
@@ -744,7 +751,7 @@ lists say: reviews, ratings and read dates when *Read* or *Did not finish* is pu
 when *Reading* is (a review begun while reading stays home until you finish the book, and so
 does its rating: a book's rating there is worked out from the reviews visitors see). A list that is not public does not exist for them, a copy that is only on
 private lists is left out, and the notes on lists ("lent to …") never go along. They can search,
-filter, order, see the statistics and the series, author and tag pages, and with *Add to my own
+filter, order, see the statistics (worded for them, not for you) and the series, author and tag pages, and with *Add to my own
 Folio* a book is proposed for their own shelf. Tapping a book's cover shows it large.
 
 Search engines are asked not to list a public library, but it is not secret: anyone with the
@@ -759,7 +766,7 @@ can open (signed in); a line at the top says so, with the way back to your shelf
 
 Settings → *Needs attention* is where the shelf's loose ends are, for five minutes at a time.
 It counts, a kind at a time: books without a cover, paper and e-book copies without a page count,
-copies without a language, books whose original language isn't known, books without a category,
+copies without a language, copies without a format (select them, then *Edit*), books whose original language isn't known, books without a category,
 books that may be the same (a translation and what it is of too, by the original title), numbers and
 names in series, books scanned that no catalogue knew, books whose publishing to the
 booklog failed, reviews begun while reading and not finished, books that may be reference works

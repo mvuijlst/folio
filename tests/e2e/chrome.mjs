@@ -43,8 +43,9 @@ export const seeding = (databases) => `Promise.all(Object.entries(${JSON.stringi
     tx.oncomplete = () => { q.result.close(); ok(true); }; tx.onerror = () => fail(tx.error); };
 })))`;
 
-/** `ms`: the longest the whole script may take. */
-export async function start(name, { ms }) {
+/** `ms`: the longest the whole script may take. `libraries`: public libraries by name, each what
+    the server answers for it; its page is at /u/<name>, as the server makes it (views.public_page). */
+export async function start(name, { ms, libraries = {} }) {
   const tmp = mkdtempSync(join(tmpdir(), name));
   const cleanups = [];
   const cleanUp = () => { for (const c of cleanups.splice(0).reverse()) { try { c(); } catch {} } };
@@ -52,6 +53,13 @@ export async function start(name, { ms }) {
 
   const http = createServer((req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
+    const [, api, slug] = path.replaceAll('\\', '/').match(/^(u|api\/public)\/([a-z0-9-]+)$/) || [];
+    if (api && libraries[slug]) {
+      const page = api === 'u';
+      res.writeHead(200, { 'Content-Type': page ? 'text/html' : 'application/json', 'Cache-Control': 'no-store' });
+      res.end(page ? readFileSync(join(ROOT, 'index.html'), 'utf8').replace('<head>', '<head><base href="/">') : JSON.stringify(libraries[slug]));
+      return;
+    }
     let file = join(ROOT, path || 'index.html');
     if (!(file + sep).startsWith(ROOT + sep) || !existsSync(file)) { res.writeHead(404).end(); return; }
     if (statSync(file).isDirectory()) file = join(file, 'index.html');

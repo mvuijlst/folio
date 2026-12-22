@@ -212,9 +212,10 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-190](#f-190) | 2026-12-21 | An audiobook's length: 20h 27m in English, stored as the booklog has it | in force |
 | [F-191](#f-191) | 2026-12-21 | A decision log, kept current with every decision | in force |
 | [F-192](#f-192) | 2026-12-21 | A fresh look at 3.21.2: the plan first, nothing fixed yet | done; answered in [F-193](#f-193) |
-| [F-193](#f-193) | 2026-12-21 | The fresh look answered: both big files stay whole | in force; stages 0 to 3, four points of stage 5 and his three features built (3.24.0); order and Dutch words completed in [F-195](#f-195) |
+| [F-193](#f-193) | 2026-12-21 | The fresh look answered: both big files stay whole | in force; stages 0 to 3, the fixes of stage 5 and his three features built (3.25.0); order and Dutch words completed in [F-195](#f-195) |
 | [F-194](#f-194) | 2026-12-21 | New work: rules in tested modules, compound selectors, development.md as it is now | in force |
-| [F-195](#f-195) | 2026-12-21 | The reviewer's order, the start day first, ten Dutch words, and a search that says why | in force; stages 0 to 3, four points of stage 5 and his three features built (3.24.0) |
+| [F-195](#f-195) | 2026-12-21 | The reviewer's order, the start day first, ten Dutch words, and a search that says why | in force; stages 0 to 3, the fixes of stage 5 and his three features built (3.25.0) |
+| [F-196](#f-196) | 2026-12-22 | A review with a day puts a book on Read | in force |
 
 ---
 
@@ -2177,7 +2178,7 @@ Michel asked for a fresh look at the whole project. Thirty-one readers went over
 
 <a id="f-193"></a>
 ### F-193 · 2026-12-21 · The fresh look answered: both big files stay whole
-**Status:** in force; stages 0 to 3, four points of stage 5 and his three features built (3.24.0); order and Dutch words completed in [F-195](#f-195) · **Version:** —
+**Status:** in force; stages 0 to 3, the fixes of stage 5 and his three features built (3.25.0); order and Dutch words completed in [F-195](#f-195) · **Version:** —
 
 His answers to the ten questions of the plan (plans/fresh-look-plan.md):
 
@@ -2207,7 +2208,7 @@ Three rules in CLAUDE.md, proposed by the fresh look to hold the growth of `app.
 
 <a id="f-195"></a>
 ### F-195 · 2026-12-21 · The reviewer's order, the start day first, ten Dutch words, and a search that says why
-**Status:** in force; stages 0 to 3, four points of stage 5 and his three features built (3.24.0); *ISBN typen* and *Zoeken…* are in the app · **Version:** —
+**Status:** in force; stages 0 to 3, the fixes of stage 5 and his three features built (3.25.0); *ISBN typen* and *Zoeken…* are in the app · **Version:** —
 
 An outside reviewer read the fresh-look plan ([F-192](#f-192), [F-193](#f-193)) and endorsed it with amendments; Claude checked each against 3.21.2 and folded the technical ones into the plan (a reread's id must survive, not only be unique; a look back through earlier versions for reviews already lost; the search cache cleared with the terms). Four were his to decide:
 
@@ -2219,3 +2220,15 @@ An outside reviewer read the fresh-look plan ([F-192](#f-192), [F-193](#f-193)) 
 - **Rejected:** the plan's own order (stages 0 to 3, then his features, then the rest of stage 5); moving *Export what the view shows* up (it stays in stage 6); *recensie*, *serie*, *plank*, *beoordeling*, *Laten zo*, *Niet gezegd*, *Niet misschien hetzelfde boek*, *Typ het ISBN*, *Aan het zoeken…*; ordering search results by relevance. The reviewer's *exemplaar* for an edition was not taken up: *kopie* stands.
 - **In his words:** "Reviewer's order (Recommended)" "Start day (Recommended)" "Take all ten" "Mark why found (Recommended)" (his choices in the question dialog)
 - **Sources:** plans/fresh-look-plan.md, *Questions from the review*
+
+<a id="f-196"></a>
+### F-196 · 2026-12-22 · A review with a day puts a book on Read
+**Status:** in force · **Version:** 3.25.0
+
+A review with the day it was read, on a book that is on no reading list, left the book off *Read*, with *Start reading* still offered. The day says it was read, so the book now goes on *Read* by itself. Claude suggested it with the list of what was left of stage 5 ([F-193](#f-193)), as one of two points that were his to decide; he chose all eight without changing it. The other, leaving Statistics when another place is tapped, he had answered before (no). No reading status still doesn't mean unread ([F-094](#f-094)): this is about a day he gives.
+
+*Claude's call:* only a day given now counts, so a correction of an old review doesn't put back a book he took off *Read*; a book on *To read* stays there; a review without a day changes nothing.
+
+- **Rejected:** leaving the status to be set by hand.
+- **In his words:** "The eight fixes" (his choice of what to start with)
+- **Sources:** plans/fresh-look-plan.md, stage 5
