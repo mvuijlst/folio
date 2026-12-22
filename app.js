@@ -11,6 +11,7 @@
 import NL from './lang-nl.js';
 import * as W from './works.js';
 import * as T from './terms.js';
+import * as Q from './search.js';
 import { findCover, coverRatio } from './corners.js';
 import * as B from './backup.js';
 import * as N from './national.js';
@@ -21,7 +22,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.21.5'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.22.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -649,7 +650,8 @@ const VIEWS = ['list', 'covers', 'cards', 'stats'];
 // series (`series`, its name) or one person's books (`author`, the name). Within it, `filters`
 // narrow what is shown ({facet: [values]}, see facetsOf) and `sort` orders it ({key, dir};
 // null: the order kept for this scope, or its own default, see sortOf).
-const view = { list: null, series: null, seriesIndex: false, author: null, filters: {}, sort: null, mode: store.get('view', 'list') === 'journal' ? 'stats' : VIEWS.includes(store.get('view', 'list')) ? store.get('view', 'list') : 'list' };   // 3.6 had the journal as a view of its own
+const NOWHERE = { list: null, series: null, seriesIndex: false, author: null, tag: null };
+const view = { ...NOWHERE, filters: {}, sort: null, mode: store.get('view', 'list') === 'journal' ? 'stats' : VIEWS.includes(store.get('view', 'list')) ? store.get('view', 'list') : 'list' };   // 3.6 had the journal as a view of its own
 
 // The standard lists (and their group and note) are stored under their English names, so
 // they are the same list on a Dutch and an English device. Until they are renamed, they
@@ -801,7 +803,7 @@ const authorsOf = (b) => String(b.author || '').split(',').map((name) => name.tr
    language of the app. Your changes to the standard roles, and roles of your own, are `terms`. */
 let terms = [];
 let roleCache = null;
-function termsChanged() { roleCache = null; wordCache = {}; }
+function termsChanged() { roleCache = null; wordCache = {}; searchCache = new WeakMap(); }
 /** The roles, and an index of every way of writing them. */
 function roleVocab() {
   if (!roleCache) { const all = T.vocabulary(terms, 'role'); roleCache = { all, by: T.index(all) }; }
@@ -842,6 +844,16 @@ const personLink = (name) => h('a', {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;   // let the browser open a new tab
     e.preventDefault();
     leaveFor({ author: name });
+  },
+});
+
+/** A tag that leads to all the books that have it. */
+const tagLink = (slug) => h('a', {
+  class: 'author-link', href: `#/tag/${encodeURIComponent(slug)}`, text: tagName(slug),
+  onclick: (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    leaveFor({ tag: slug });
   },
 });
 
@@ -897,12 +909,13 @@ function seriesMap() {
 /** Where the address says you are (a saved search's `hash` says it of a place not open). */
 function readRoute(hash = location.hash) {
   const part = (s) => { try { return decodeURIComponent(s); } catch { return ''; } };
-  Object.assign(view, { list: null, series: null, seriesIndex: false, author: null, filters: {}, sort: null, book: null, at: null });
+  Object.assign(view, { ...NOWHERE, filters: {}, sort: null, book: null, at: null });
   const [path, query = ''] = hash.split('?');
   let m;
   if ((m = path.match(/^#\/list\/(.+)$/))) view.list = listById(part(m[1])) ? part(m[1]) : null;
   else if ((m = path.match(/^#\/series\/(.+)$/))) view.series = part(m[1]) || null;
   else if ((m = path.match(/^#\/author\/(.+)$/))) view.author = part(m[1]) || null;
+  else if ((m = path.match(/^#\/tag\/(.+)$/))) view.tag = part(m[1]) || null;
   else if (/^#\/series\/?$/.test(path)) view.seriesIndex = true;
   // What narrows the view is in the address too: ?format=audiobook&in:Plaats=<list id>
   // `book` is the book that is open (openBook), not a filter.
@@ -926,7 +939,8 @@ function addressOf({ book } = {}) {
   const path = view.list ? `#/list/${encodeURIComponent(view.list)}`
     : view.series ? `#/series/${encodeURIComponent(view.series)}`
       : view.author ? `#/author/${encodeURIComponent(view.author)}`
-        : view.seriesIndex ? '#/series' : '';
+        : view.tag ? `#/tag/${encodeURIComponent(view.tag)}`
+          : view.seriesIndex ? '#/series' : '';
   const pairs = Object.entries(view.filters).flatMap(([key, values]) => values.map((value) => [key, value]));
   if (view.at) pairs.push(['at', view.at]);
   if (book) pairs.push(['book', book]);
@@ -934,19 +948,21 @@ function addressOf({ book } = {}) {
   return location.pathname + location.search + (path || (query ? '#/' : '')) + (query ? `?${query}` : '');
 }
 
-/** Open every book (null), a list (its id), all series ({seriesIndex: true}), one ({series: name}) or an author's books ({author: name}). */
-function setView(target) {
+/** Open every book (null), a list (its id), all series ({seriesIndex: true}), one ({series: name}), an author's
+    books ({author: name}) or a tag's ({tag: slug}). `keep`: with what is typed in the search. */
+function setView(target, { keep = false } = {}) {
   // Going somewhere else ends selecting books (it is a step in history of its own).
-  if (picking.on) { closeLayersThen(() => setView(target)); return; }
-  const wasSeries = view.seriesIndex || view.series || view.author;
+  if (picking.on) { closeLayersThen(() => setView(target, { keep })); return; }
+  const wasSeries = view.seriesIndex || view.series || view.author || view.tag;
   // Another place: its own filters, and the order kept for it.
-  Object.assign(view, { list: null, series: null, seriesIndex: false, author: null, filters: {}, sort: null, at: null });
+  Object.assign(view, { ...NOWHERE, filters: {}, sort: null, at: null });
   if (typeof target === 'string') view.list = listById(target) ? target : null;
   else if (target?.series) view.series = target.series;
   else if (target?.seriesIndex) view.seriesIndex = true;
   else if (target?.author) view.author = target.author;
+  else if (target?.tag) view.tag = target.tag;
   const leaving = { q: $('search').value, y: Math.round(window.scrollY), mode: view.mode };
-  if (wasSeries || view.seriesIndex || view.series || view.author) $('search').value = '';   // what you looked for among series isn't what you look for in one
+  if (!keep && (wasSeries || view.seriesIndex || view.series || view.author || view.tag)) $('search').value = '';   // what you looked for among series isn't what you look for in one
   const address = addressOf();
   // Every view is a step in the browser's history, so Back always returns to the one before
   // (and only leaves the app from where you came in). Opening the view you are on adds nothing.
@@ -998,7 +1014,7 @@ function aroundRead(book, read, day = null) {
     // What Statistics showed is kept with the step too: the journal opened at a read, and the
     // calendar from there, are not a choice made for next time.
     const leaving = { q: $('search').value, y: Math.round(window.scrollY), mode: view.mode, form: journal.form, kind: journal.kind, ...(from && { reopen: from }) };
-    Object.assign(view, { list: null, series: null, seriesIndex: false, author: null, filters: {}, sort: null, at: [book.id, read.id, day].filter(Boolean).join('|') });
+    Object.assign(view, { ...NOWHERE, filters: {}, sort: null, at: [book.id, read.id, day].filter(Boolean).join('|') });
     $('search').value = '';
     history.replaceState({ ...history.state, view: true, ...leaving }, '');
     history.pushState({ view: true }, '', addressOf());
@@ -2070,6 +2086,12 @@ function metaLine(b, book, { words = false } = {}) {
     .filter(Boolean).join(' · ');
 }
 
+/** That line of a row or card, and before it why a search found the book: a phone cuts the end off. */
+function metaEl(b, book, why) {
+  const facts = metaLine(b, book);
+  return h('div', { class: 'book-meta' }, why && h('span', { class: 'why', text: why }), why && facts && ' · ', facts);
+}
+
 /** On a series' own page its name needn't be repeated on every book. */
 const inOpenSeries = (b) => !!view.series && b.series === view.series;
 const seriesLine = (b) => (b.series ? `${b.series}${seriesNo(b) ? ` #${seriesNo(b)}` : ''}` : '');
@@ -2484,6 +2506,15 @@ document.addEventListener('keydown', (e) => {
   if (cancel) cancel.click(); else closeLayer();
 });
 
+// "/" puts the cursor in the search, where nothing else is open or being typed in.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.target.matches?.('input, textarea, select, [contenteditable]') || document.body.classList.contains('locked') || $('tools').hidden) return;
+  e.preventDefault();
+  $('search').focus();
+  $('search').select();
+});
+
 // A field you type in stays clear of the sheet's buttons. The keyboard shrinks the page after
 // the field has the focus, and the browser then scrolls it into view behind them.
 function clearOfActions() {
@@ -2612,13 +2643,13 @@ function withHaveTag(b, tags) {
 }
 
 /** A book in the list view, as its edition `face` (its main one unless said). */
-function bookRow(book, onPick, extra, tags, face) {
+function bookRow(book, onPick, extra, tags, face, why = '') {
   const b = look(book, face);
   tags = withHaveTag(b, tags);
   let meta;
   if (b.pending) meta = h('div', { class: 'book-meta flag' }, icon('cloud-off'), t('Will be looked up when you’re online'));
   else if (b.unresolved) meta = h('div', { class: 'book-meta flag', text: t('No match found — tap to fill in') });
-  else meta = h('div', { class: 'book-meta', text: metaLine(b, book) });
+  else meta = metaEl(b, book, why);
   return h('button', { class: 'book', type: 'button', onclick: (e) => onPick(book, e) },
     coverEl(b),
     h('div', { class: 'book-text' },
@@ -2699,7 +2730,7 @@ function excerpt(b) {
 }
 
 /** A book in the cards view: a larger cover, the details, the lists and the start of the review. */
-function bookCard(book, onPick, tags, face) {
+function bookCard(book, onPick, tags, face, why = '') {
   const b = look(book, face);
   const text = excerpt(b);
   tags = withHaveTag(b, tags);
@@ -2708,7 +2739,7 @@ function bookCard(book, onPick, tags, face) {
     h('div', { class: 'book-text' },
       h('div', { class: 'book-title', text: displayTitle(b) }),
       h('div', { class: 'book-author', text: [b.author, inOpenSeries(b) ? '' : seriesLine(b)].filter(Boolean).join(' · ') }),
-      h('div', { class: 'book-meta', text: metaLine(b, book) }),
+      metaEl(b, book, why),
       text && h('p', { class: 'card-excerpt', text }),
       tags));
 }
@@ -2753,9 +2784,9 @@ function placeFound(address, q = '', facets = null) {
   try {
     readRoute(address || '');
     if (view.seriesIndex || (view.list && !listById(view.list))) return [];
-    const query = fold((q || '').trim());
+    const parts = Q.asked(q);
     const { filtered } = placeBooks(undefined, facets);
-    return query ? filtered.filter((b) => searchText(b).includes(query)) : filtered;
+    return parts.length ? filtered.filter((b) => Q.finds(parts, searchFields(b))) : filtered;
   } finally { Object.assign(view, kept); }
 }
 /** How many books a saved search finds. */
@@ -2829,7 +2860,7 @@ function renderNav() {
     setView(target);
   };
   const here = searchOpen();
-  const plain = !view.series && !view.seriesIndex && !view.author && !here;
+  const plain = !view.series && !view.seriesIndex && !view.author && !view.tag && !here;
   // `inSheet`: the link is in the More sheet, which closes first; only then is there a new view.
   const link = (target, href, isCurrent, name, count, inSheet) => h('a', {
     class: 'nav-item', href, 'aria-current': isCurrent ? 'page' : null, 'data-list': typeof target === 'string' ? target : null,
@@ -2961,7 +2992,7 @@ const SORTS = {
 };
 
 /** What the order is kept under: each place has its own. */
-const scopeKey = () => (view.series ? 'series' : view.author ? 'author' : view.list || 'all');
+const scopeKey = () => (view.series ? 'series' : view.author ? 'author' : view.tag ? 'tag' : view.list || 'all');
 /** The order that suits a place when none was chosen: what you'd ask of it. */
 function defaultSort() {
   if (view.list === 'reading') return { key: 'changed', dir: -1 };   // where was I?
@@ -3838,10 +3869,9 @@ async function wantVolumes(name, volumes) {
   });
 }
 
-function renderSeriesIndex(query) {
+function renderSeriesIndex(query, parts) {
   const all = [...seriesMap()].sort((a, b) => sortKey(a[0]).localeCompare(sortKey(b[0]), LOCALE, { sensitivity: 'base' }) || a[0].localeCompare(b[0], LOCALE));
-  const found = query ? all.filter(([name, members]) => fold(name + ' ' + members.map((b) => b.author).join(' ')).includes(query)) : all;
-  $('searchWrap').hidden = all.length < 8 && !query;
+  const found = query ? all.filter(([name, members]) => Q.has(parts, Q.fold(`${name} ${members.map((b) => b.author).join(' ')}`))) : all;
   shown = { rows: [], next: 0, lastDay: '', key: 'series', current: null, query, series: null, heading: () => '' };
   $('library').className = 'library mode-series';
   // Quietly, at the head: the series the monthly check found new volumes of (no notifications).
@@ -3864,22 +3894,33 @@ function renderSeriesIndex(query) {
   if (!found.length) $('library').append(h('p', { class: 'no-results', text: query ? t('No series match that search.') : t('No books in a series yet. Give a book a series in its details.') }));
 }
 
-// Everything a search looks through, folded once per version of a book: with reviews in it,
-// that is too much text to redo for every book on every keystroke.
-const searchCache = new WeakMap();
-function searchText(b) {
+// Everything a search looks through (search.js), folded once per version of a book: with reviews
+// in it, that is too much text to redo for every book on every keystroke. The names of tags and
+// categories are in it too, so when those change all of it is done again (termsChanged).
+let searchCache = new WeakMap();
+function searchFields(b) {
   const cached = searchCache.get(b);
-  if (cached && cached.modified === b.modified) return cached.text;
-  const text = fold([b.title, b.author, b.series, ...listsOf(b).map((m) => m.note), ...R.reviewsOf(b).map((r) => r.text),
-    ...editionsOf(b).flatMap((e) => [e.title, e.publisher, e.publication, e.isbn, e.date, ...(e.people || []).map((person) => person.name)])].join(' '));
-  searchCache.set(b, { modified: b.modified, text });
-  return text;
+  if (cached && cached.modified === b.modified) return cached.of;
+  const words = (kind, slugs) => (slugs || []).map((slug) => ({ slug, words: T.wordsOf(wordMap(kind), slug) }));
+  const of = Q.fields(b, {
+    editions: editionsOf(b), notes: listsOf(b).map((m) => m.note), reviews: R.reviewsOf(b).map((r) => r.text),
+    tags: words('tag', b.tags), categories: words('category', b.categories),
+  });
+  searchCache.set(b, { modified: b.modified, of });
+  return of;
 }
+/** Why a search found a book, where its row can't show it ("in a review", "tag: dragons"); '' when it can. */
+const whyFound = (b, parts) => (parts?.length ? Q.why(parts, searchFields(b)) : []).map((reason) => ({
+  original: () => t('original title: {name}', { name: b.originalTitle }),
+  tag: () => t('tag: {name}', { name: tagName(reason.slug) }),
+  category: () => t('category: {name}', { name: categoryName(reason.slug) }),
+  review: () => t('in a review'),
+})[reason.kind]()).join(' · ');
 
 // A shelf can hold thousands of books, so the library is drawn a page at a time: more rows
 // are added as you scroll towards the end.
 const PAGE = 120;
-let shown = { rows: [], next: 0, lastDay: '', key: '', current: null, query: '', heading: () => '' };
+let shown = { rows: [], next: 0, lastDay: '', key: '', current: null, query: '', parts: [], heading: () => '' };
 window.addEventListener('scroll', () => {
   const more = $('more');
   if (more && more.getBoundingClientRect().top < window.innerHeight + 800) appendRows();
@@ -3973,8 +4014,8 @@ function appendRows(upTo = shown.next + PAGE) {
     };
     const face = shown.faces?.get(b) || undefined;
     const el = view.mode === 'covers' ? bookTile(b, open, !!shown.series, face)
-      : view.mode === 'cards' ? bookCard(b, open, listTags(b, shown.current), face)
-        : bookRow(b, open, number, listTags(b, shown.current), face);
+      : view.mode === 'cards' ? bookCard(b, open, listTags(b, shown.current), face, whyFound(b, shown.parts))
+        : bookRow(b, open, number, listTags(b, shown.current), face, whyFound(b, shown.parts));
     // The mark that says it is selected: beside the book in the list, on its cover elsewhere.
     el.dataset.id = b.id;
     const mark = h('span', { class: 'pick-mark', 'aria-hidden': 'true' }, icon('check'));
@@ -3991,13 +4032,16 @@ function appendRows(upTo = shown.next + PAGE) {
   $('library').append(frag);
 }
 
+/** The tag that is open: the one of its address, or the one it was merged into since. */
+const openTag = () => (books.some((b) => b.tags?.includes(view.tag)) ? view.tag : tagsOf([view.tag])[0] || view.tag);
 /** The books of the place that is open (`current`: its list), as `view` says: all of them
     (inScope), and those the filters leave (filtered), each as the edition that passes them (faces). */
 function placeBooks(current = view.list ? listById(view.list) : null, facets = null) {
-  // 1. The place: every book, a list, a series, a person's books.
-  const writer = view.author && fold(view.author);
+  // 1. The place: every book, a list, a series, a person's books, a tag's.
+  const writer = view.author && fold(view.author), tag = view.tag && openTag();
   const inScope = view.series ? books.filter((b) => b.series === view.series)
     : writer ? books.filter((b) => everyoneIn(b).has(writer))
+    : tag ? books.filter((b) => b.tags?.includes(tag))
     : current ? books.filter((b) => shelves(b)[current.id]) : books;
   // 2. Narrowed by the filters (and in renderLibrary by what is searched for).
   // Each book as the edition that is there and passes the filters (its face); without one, it isn't shown.
@@ -4006,14 +4050,32 @@ function placeBooks(current = view.list ? listById(view.list) : null, facets = n
   return { inScope, facets, faces, filtered: inScope.filter((b) => faces.get(b)) };
 }
 
+/** How many books a search or the filters leave: beside the active filters, and said to a screen reader. */
+function sayFound(n, narrowed) {
+  $('foundSaid').textContent = narrowed ? (n ? t('{n} found', { n: statNumber(n) }) : t('No books match that.')) : '';
+  if (!narrowed || !n) return;   // none: the library says it
+  $('activeFilters').append(h('span', { class: 'found', 'aria-hidden': 'true', text: t('{n} found', { n: statNumber(n) }) }));
+  $('activeFilters').hidden = false;
+}
+/** A search or filters that find nothing here: that, and what the search finds on the whole shelf. */
+function nothingFound(query) {
+  const n = query ? placeFound('', $('search').value).length : 0;
+  const byFilters = /^(#\/)?(\?|$)/.test(placeHash());   // in All books already: it is the filters that are in the way
+  const count = { n: statNumber(n) };
+  return h('div', { class: 'no-results' }, h('p', { text: t('No books match that.') }),
+    n > 0 && h('button', { class: 'link-btn', type: 'button', onclick: () => setView(null, { keep: true }) },
+      byFilters ? t('{n} without the filters', count) : t('{n} in All books', count)));
+}
+
 function renderLibrary() {
   if (view.list && !listById(view.list)) view.list = null;   // the open list was deleted
   const current = view.list ? listById(view.list) : null;
-  const query = fold($('search').value.trim());
+  const parts = Q.asked($('search').value), query = parts.join(' ');
   $('count').textContent = books.length ? plural(books.length, 'book') : VISITING ? '' : t('Nothing scanned yet');
   $('search').placeholder = view.seriesIndex ? t('Search series')
     : view.series ? t('Search {list}', { list: view.series })
       : view.author ? t('Search {list}', { list: view.author })
+      : view.tag ? t('Search {list}', { list: tagName(openTag()) })
       : current ? t('Search {list}', { list: listName(current) }) : VISITING ? t('Search this library') : t('Search your shelf');
   $('empty').hidden = books.length > 0;
   $('tools').hidden = !books.length;
@@ -4023,7 +4085,8 @@ function renderLibrary() {
   $('viewSeg').hidden = $('filterBtn').hidden = view.seriesIndex;
   $('pickBtn').hidden = view.seriesIndex || view.mode === 'stats' || !!VISITING;
   $('activeFilters').hidden = true;
-  if (view.seriesIndex) { renderSeriesIndex(query); drawPicking(); return; }
+  $('searchWrap').hidden = false;
+  if (view.seriesIndex) { renderSeriesIndex(query, parts); $('foundSaid').textContent = ''; drawPicking(); return; }
 
   const since = (b) => (current ? shelves(b)[current.id].at || b.added : b.added);
   const { inScope, facets, faces, filtered } = placeBooks(current);
@@ -4032,9 +4095,9 @@ function renderLibrary() {
   if (only) for (const b of inScope) if (picking.ids.has(b.id) && !faces.get(b)) faces.set(b, W.mainEdition(b));
   drawActiveFilters(facets, only);
   $('filterBtn').onclick = () => openFilterSheet(inScope);
-  $('searchWrap').hidden = inScope.length < 8 && !query;
   const found = only ? inScope.filter((b) => picking.ids.has(b.id))
-    : query ? filtered.filter((b) => searchText(b).includes(query)) : filtered;
+    : query ? filtered.filter((b) => Q.finds(parts, searchFields(b))) : filtered;
+  if (!only) sayFound(found.length, query || Object.keys(view.filters).length > 0);
   // 3. In order. A series has its own; anything else the one chosen for the place. Books
   //    without what is sorted by come last, whichever way the order runs.
   const sort = sortOf(), by = SORTS[sort.key];
@@ -4058,7 +4121,7 @@ function renderLibrary() {
   // A person's books in the order of their series: under each series' title the whole series,
   // book by book (seriesStrip), with the books that aren't theirs as outlines.
   const whole = view.author && sort.key === 'series' ? seriesMap() : null, theirs = whole && new Set(inScope);
-  shown = { rows: rowsInOrder, faces, next: 0, lastDay: '', key, current, query, series: view.series, heading: (b) => by.heading(by.value(b, since), b),
+  shown = { rows: rowsInOrder, faces, next: 0, lastDay: '', key, current, query, parts, series: view.series, heading: (b) => by.heading(by.value(b, since), b),
     strip: whole && ((b) => (whole.get(b.series)?.length > 1 ? seriesStrip(whole.get(b.series), theirs) : null)) };
   $('library').replaceChildren();
   if (view.series) {
@@ -4087,18 +4150,24 @@ function renderLibrary() {
       h('h2', { text: view.author }),
       h('p', { text: inScope.length ? `${plural(inScope.length, 'book')} · ${t('{n} read', { n: read })}` : t('No books by this author.') })));
   }
-  if (!view.series && !view.author && current && !isScope(current)) {
+  if (view.tag) {
+    const read = inScope.filter((b) => shelves(b).read).length;
+    $('library').append(h('div', { class: 'series-head' },
+      h('h2', { text: tagName(openTag()) }),
+      h('p', { text: inScope.length ? `${plural(inScope.length, 'book')} · ${t('{n} read', { n: read })}` : t('No books with this tag.') })));
+  }
+  if (!view.series && !view.author && !view.tag && current && !isScope(current)) {
     // A list that is a filter elsewhere, opened by its address: say where you are.
     $('library').append(h('div', { class: 'series-head' }, h('h2', { text: listName(current) })));
   }
   if (view.mode === 'stats') {
     $('library').append(found.length ? statsPage(found, faces, facets)
-      : h('p', { class: 'no-results', text: query || Object.keys(view.filters).length ? t('No books match that.') : t('No books here yet.') }));
+      : query || Object.keys(view.filters).length ? nothingFound(query) : h('p', { class: 'no-results', text: t('No books here yet.') }));
     drawPicking();
     return;
   }
   appendRows(rows);
-  if ((query || Object.keys(view.filters).length) && !found.length) $('library').append(h('p', { class: 'no-results', text: t('No books match that.') }));
+  if ((query || Object.keys(view.filters).length) && !found.length) $('library').append(nothingFound(query));
   else if (current && !found.length && books.length && !VISITING) {
     $('library').append(h('p', { class: 'no-results', text: t('Nothing on “{list}” yet. Add a book while this list is open, or open a book and put it here.', { list: listName(current) }) }));
   }
@@ -7277,13 +7346,13 @@ function openCombine(book, back) {
   const results = h('div', { class: 'cand-list' });
   const alike = W.twins(books);
   function draw() {
-    const query = fold(search.value.trim());
-    const rank = (b) => (W.findWork(b, [book]) ? 0 : fold(b.title).includes(query) ? 1 : 2);
-    const found = books.filter((b) => b !== book && (query ? searchText(b).includes(query) : alike.has(b.id) && W.twins([b, book]).size))
+    const parts = Q.asked(search.value), query = parts.length > 0;
+    const rank = (b) => (W.findWork(b, [book]) ? 0 : Q.has(parts, Q.fold(b.title)) ? 1 : 2);
+    const found = books.filter((b) => b !== book && (query ? Q.finds(parts, searchFields(b)) : alike.has(b.id) && W.twins([b, book]).size))
       .sort((a, b) => rank(a) - rank(b)).slice(0, 30);
     // A suggestion (no search) can also be told apart: it is another book, and stops being suggested.
     fill(results, ...found.map((b) => {
-      const row = bookRow(b, () => combineWith(book, b, back));
+      const row = bookRow(b, () => combineWith(book, b, back), null, null, undefined, whyFound(b, parts));
       row.classList.add('cand');
       return query ? row : h('div', { class: 'cand-twin' }, row,
         h('button', { class: 'link-btn', type: 'button', onclick: () => notTheSame(book, b, () => openCombine(book, back)) }, icon('split'), t('Not the same book')));
@@ -7716,14 +7785,14 @@ async function openCoverFor(blob) {
     search.hidden = true;
   }
   function draw() {
-    const query = fold(search.value.trim());
+    const parts = Q.asked(search.value);
     // Searching also reads reviews, so a book whose title or author has the words comes before
     // one that merely mentions them.
-    const rank = (b) => (fold(b.title).includes(query) ? 0 : fold(`${b.author} ${b.series || ''}`).includes(query) ? 1 : 2);
-    const found = (query
-      ? books.filter((b) => searchText(b).includes(query)).sort((a, b) => rank(a) - rank(b))
+    const rank = (b) => (Q.has(parts, Q.fold(b.title)) ? 0 : Q.has(parts, Q.fold(`${b.title} ${b.author} ${b.series || ''}`)) ? 1 : 2);
+    const found = (parts.length
+      ? books.filter((b) => Q.finds(parts, searchFields(b))).sort((a, b) => rank(a) - rank(b))
       : [...books].sort((a, b) => ((a.modified || a.added) < (b.modified || b.added) ? 1 : -1))).slice(0, 30);
-    fill(results, ...found.map((b) => { const row = bookRow(b, choose); row.classList.add('cand'); return row; }),
+    fill(results, ...found.map((b) => { const row = bookRow(b, choose, null, null, undefined, whyFound(b, parts)); row.classList.add('cand'); return row; }),
       !found.length && h('p', { class: 'no-results', text: t('No books match that search.') }));
   }
   search.addEventListener('input', draw);
@@ -8351,7 +8420,7 @@ function openBook(book, rows) {
         // What it is in and about, quietly: the language and categories, then the tags.
         (b.language || book.originalLanguage || book.categories?.length > 0 || book.tags?.length > 0 || book.reference) && h('p', { class: 'book-meta page-about' },
           [languageLine(b, book), ...(book.categories || []).map(categoryName), book.reference && t('reference work')].filter(Boolean).join(' · '),
-          book.tags?.length > 0 && h('span', { text: (b.language || book.originalLanguage || book.categories?.length ? ' · ' : '') + book.tags.map(tagName).join(', ') })),
+          book.tags?.length > 0 && h('span', { text: (b.language || book.originalLanguage || book.categories?.length ? ' · ' : '') }, book.tags.flatMap((slug, i) => [i > 0 && ', ', tagLink(slug)]))),
         listTags(book, null),
         !VISITING && coverSearch(book, viewer, main)),
       h('div', { class: 'page-corner' },

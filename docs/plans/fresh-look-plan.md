@@ -8,7 +8,7 @@ the three rules of stage 4 are in `CLAUDE.md`. The VPS visit of answer 7 was mad
 and production was looked at (answer 6): no book has two reads under one id, 18 reads carry the
 id `<book>-open` (17 planned, one being read) and are the ones stage 0 protects; the book with
 original language `myz` is right (a Mandaean text), so only the name of the language is missing.
-Stages 0 (3.21.3), 1 (3.21.4) and 2 (3.21.5) are built; the rest is not.
+Stages 0 (3.21.3), 1 (3.21.4), 2 (3.21.5) and 3 (3.22.0) are built; the rest is not.
 
 The same evening an outside reviewer read the plan against 3.21.2 and endorsed it, with
 amendments. Each was checked against the code. The ones that sharpen a stage are folded into
@@ -308,6 +308,17 @@ What follows is the stage as it was written.
   18.5 s. Gather the redraws into one; leave the merge itself alone.
 
 ## Stage 3: finding a book
+
+**Built as 3.22.0, 2026-12-22**, all of it. Different from what is written below, or found:
+
+- He has no saved searches, so none changed. Compared over the public library (3,563 books): of
+  2,026 searches made from its titles, writers and series none lost a book; a writer's surname with
+  a word of the title found 62 of 1,737 books before and finds all of them now.
+- The reason stands first on the row's line, not last: on a phone the end of the line is cut off.
+- The note of a list gives no reason: the row already shows it (*Lent out: Jan*). The original title
+  and a category do, being searched now as well.
+- Searches of small common words find much more through the reviews: *de zee* 29 books before, 346
+  now, against 29 for *"de zee"* between quotes.
 
 The weakest flow, found independently by four readers and at the top of the feature list. It is
 one design and one release, because every part changes the same forty lines (`searchText`, the

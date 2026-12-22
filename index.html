@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#100d2a">
   <meta name="color-scheme" content="dark light">
   <!-- The same as APP_VERSION in app.js (see pageInStep there); a deploy refuses them apart. -->
-  <meta name="folio-version" content="3.21.5">
+  <meta name="folio-version" content="3.22.0">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-48.png" type="image/png" sizes="48x48">
@@ -126,10 +126,11 @@
       <button type="button" data-view="stats" aria-label="Statistics" title="Statistics"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg></button>
     </div>
     <div class="chips active-filters" id="activeFilters" hidden></div>
+    <p class="found-said" id="foundSaid" role="status"></p>
   </div>
   </div>
 
-  <main id="library" class="library" aria-live="polite"></main>
+  <main id="library" class="library"></main>
 
   <div class="empty" id="empty" hidden>
     <svg class="empty-art" viewBox="0 0 160 120" aria-hidden="true">

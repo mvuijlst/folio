@@ -303,6 +303,14 @@ try {
   await isBack('a writer');
   log('filters count right, and Back returns to the place, the search and the scroll');
 
+  /* A tag as a place, a search that says why, and one that finds nothing there. */
+  const typed = async (q, step, test) => { await t.type('#search', q, { replace: true }); await until(step, () => t.eval(test)); await look(step); };
+  await to('#/tag/gent', 'a tag');
+  await typed('ruimtevaart', 'nothing found in a tag', `!!document.querySelector('.no-results button')`);
+  await t.click('.no-results button');
+  await until('the whole shelf, found by a tag', () => t.eval(`[...document.querySelectorAll('#library .book-meta')].some((e) => e.querySelector('.why')?.textContent === 'tag: ruimtevaart' && e.querySelector('.why').getBoundingClientRect().right <= e.getBoundingClientRect().right)`));
+  await look('found by a tag');
+
   /* The other sheets of the shelf. */
   await t.eval(`(() => { const s = document.getElementById('search'); s.value = ''; s.dispatchEvent(new Event('input')); })()`);
   await to('#/');

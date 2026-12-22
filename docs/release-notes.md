@@ -12,6 +12,24 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.22.0 · 2026-12-22
+
+Finding a book.
+
+- **Words in any order.** *pratchett guards* finds *Guards! Guards!*: every word has to occur
+  somewhere in what a book says, not all of them in one run. Words between quotes are still one
+  phrase: *"de zee"*. A saved search of several words can find more than it did, never less.
+- **Tags, categories and the original title are searched**, tags and categories by their Dutch and
+  their English names. *young-adult* is on 115 books, and typing it found none.
+- **Why a book was found** is said first on its line where the row can't show it: *in a review*,
+  *tag: dragons*, *category: fantasy*, *original title: …*.
+- **A tag opens.** On a book's page a tag leads to all the books that have it: a place with its own
+  address, order, covers and Statistics, as a writer has.
+- **Nothing found here, but on the shelf:** *3 in All books* takes the search there.
+- **How many were found** stands beside the chips of the filters, and a screen reader says that
+  number instead of the whole list.
+- The search box is there in a place with a few books too, and `/` puts the cursor in it.
+
 ## 3.21.5 · 2026-12-22
 
 Small things that were wrong.

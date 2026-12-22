@@ -167,6 +167,21 @@ What you see is decided in three steps.
 
 Books scanned before lists existed count as being in the *Library* (their edition is).
 
+**Searching.** The search box looks through the place that is open, with its filters on: titles
+(the original one too), everyone on the book, series, publisher, year, ISBN, notes on lists,
+reviews, and tags and categories by their names in both languages. The words can come in any order
+and each has to occur somewhere (*pratchett guards*); between quotes they are one phrase
+(*"the last hero"*), which helps when the words are common. Capitals and accents don't matter. The
+order stays the one you chose. A book found by something its row doesn't show says so first on its
+line: *in a review*, *tag: dragons*, *category: fantasy*, *original title: …*. How many were found
+stands under the search box, beside the chips. When nothing is found, a link says how many the
+whole shelf has (*3 in All books*, or *3 without the filters*) and takes the search there. On a
+keyboard, `/` puts the cursor in the search.
+
+**A tag is a place.** Tap one on a book's page for all the books that have it, with their own
+filters, order, covers and statistics (`#/tag/<tag>`). The address of a tag merged into another
+leads to the other.
+
 **Saved searches.** With a filter on, *Save search* (beside the chips under the search box)
 keeps the place, its filters and what is typed in the search under a name of your choosing
 (*Paper, English*, as the chips say, until you change it). They are under your lists, under
@@ -721,7 +736,7 @@ lists say: reviews, ratings and read dates when *Read* or *Did not finish* is pu
 when *Reading* is (a review begun while reading stays home until you finish the book, and so
 does its rating: a book's rating there is worked out from the reviews visitors see). A list that is not public does not exist for them, a copy that is only on
 private lists is left out, and the notes on lists ("lent to …") never go along. They can search,
-filter, order, see the statistics and the series and author pages, and with *Add to my own
+filter, order, see the statistics and the series, author and tag pages, and with *Add to my own
 Folio* a book is proposed for their own shelf. Tapping a book's cover shows it large.
 
 Search engines are asked not to list a public library, but it is not secret: anyone with the

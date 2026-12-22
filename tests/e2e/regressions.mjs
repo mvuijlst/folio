@@ -43,7 +43,7 @@ const BOOKS = [
       { id: 'grey', format: 'paper', publisher: 'Grey Press', pages: 320, added: '2026-12-02T10:00:00.000Z' }],
     reads: [{ id: 'sw', ed: 'red', state: 'reading', started: '2026-12-10', date: '', listed: { at },
       review: { text: 'BeganHere', rating: 5, draft: true } }] },
-  { id: 'planned', v: 2, title: 'Planned Book', author: 'Jo Tester', added: '2026-12-01T10:00:00.000Z', lists: {}, modified: at,
+  { id: 'planned', v: 2, title: 'Planned Book', author: 'Jo Tester', originalTitle: 'Het Voornemen', tags: ['small-dragons'], categories: ['fantasy'], added: '2026-12-01T10:00:00.000Z', lists: {}, modified: at,
     editions: [{ id: 'e1', format: 'paper', publisher: 'Later Press', pages: 210, added: '2026-12-01T10:00:00.000Z' }],
     reads: [{ id: 'pl', ed: 'e1', state: 'planned', date: '', listed: { at } }] },
   { id: 'binned', v: 2, title: 'Binned Book', author: 'Fay Tester', added: '2026-12-01T10:00:00.000Z', lists: {}, modified: at, trashed: '2026-12-15T10:00:00.000Z',
@@ -326,6 +326,55 @@ try {
   await a.eval('history.back()');
   await until('[A] one step back from About to be Settings', async () => (await head()) === 'Settings', 3000);
   log('13. the release notes left no step behind in the history');
+
+  // 14. The search: words in any order, why a book was found, a tag as a place, what the whole
+  // shelf has when a place has nothing, and "/" for the cursor.
+  const search = async (q) => { await a.eval(`(() => { const s = document.getElementById('search'); s.value = ${JSON.stringify(q)}; s.dispatchEvent(new Event('input')); })()`); };
+  const rows = () => a.eval(`[...document.querySelectorAll('#library .book')].map((e) => [e.querySelector('.book-title').textContent, e.querySelector('.book-meta').textContent])`);
+  const finds = async (q, title, reason) => {
+    await search(q);
+    // The rows are drawn a moment after the last key: the row of the search before may still be there.
+    const right = (meta) => (reason ? meta.startsWith(`${reason} · `) : !/tag:|review|original|category/.test(meta));
+    await until(`[A] “${q}” to find ${title} alone, ${reason ? `saying “${reason}”` : 'with no reason'}`, async () => { const all = await rows(); return all.length === 1 && all[0][0] === title && right(all[0][1]); });
+  };
+  await a.eval(`localStorage.setItem('bookscan.view', '"list"')`);
+  await a.load(`${ORIGIN}/#/`);
+  await until('[A] the shelf', async () => (await rows()).length > 5);
+  await finds('tester planned', 'Planned Book', '');
+  await finds('dragons tester', 'Planned Book', 'tag: small dragons');
+  await finds('voornemen', 'Planned Book', 'original title: Het Voornemen');
+  await finds('fantasy', 'Planned Book', 'category: fantasy');
+  await finds('"good the first"', 'Twice Read', 'in a review');
+  check((await a.eval(`document.getElementById('foundSaid').textContent`)) === '1 found' && (await a.eval(`document.querySelector('#activeFilters .found').innerText`)) === '1 found', '[A] it should say how many were found');
+  await a.load(`${ORIGIN}/#/?book=planned`);
+  await a.click('.page-about .author-link', 'small dragons');
+  await until('[A] the tag as a place', async () => (await a.eval('location.hash')) === '#/tag/small-dragons' && (await rows()).length === 1);
+  check((await a.eval(`document.querySelector('.series-head h2').textContent`)) === 'small dragons', '[A] the place should be called by its tag');
+  await a.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }))`);
+  check(await a.eval(`document.activeElement?.id === 'search'`), '[A] / should put the cursor in the search, in a place with one book too');
+  await search('twice');
+  await until('[A] nothing here, one on the whole shelf', () => a.eval(`document.querySelector('.no-results button')?.textContent === '1 in All books'`));
+  await a.click('.no-results button', '1 in All books');
+  await until('[A] the book, on the whole shelf', async () => !(await a.eval('location.hash')).includes('tag') && (await rows()).length === 1);
+  check((await a.eval(`document.getElementById('search').value`)) === 'twice', '[A] the search should have come along');
+  await a.eval('history.back()');
+  await until('[A] Back at the tag, with the search', async () => (await a.eval('location.hash')) === '#/tag/small-dragons' && (await a.eval(`document.getElementById('search').value`)) === 'twice');
+  // A tag given another name: found by it at once, though no book changed.
+  await search('dragons');
+  await until('[A] nothing by that name yet looked up', () => a.eval(`!!document.querySelector('.no-results button')`));
+  await a.click('#settingsBtn');
+  await a.click('.nav-row .list-name', 'Words');
+  await until('[A] Words', async () => (await head()) === 'Words');
+  await a.click('.nav-row .list-name', 'Tags');
+  await until('[A] Tags', async () => (await head()) === 'Tags');
+  await a.click('#sheet button.list-name', 'small dragons');
+  await a.type('#sheet input[name="en"]', 'wyrmlings');
+  await a.click('#sheet button[type="submit"]', 'Save');
+  await until('[A] Tags again', async () => (await head()) === 'Tags');
+  await a.click('#sheet.open .icon-btn[aria-label="Close"]');   // not loaded again: that would fold every book anew
+  await until('[A] Settings closed', () => a.eval(`!document.querySelector('#sheet.open')`));
+  await finds('wyrmlings', 'Planned Book', 'tag: wyrmlings');
+  log('14. the search found words in any order and said why; a tag opened as a place; nothing found there led to the whole shelf and back');
 
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
   console.log('ok: the regressions of the reviews of 3.18.0 and 3.19.0 stay fixed, and Around this date and the hollow dots work');

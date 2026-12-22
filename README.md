@@ -46,8 +46,8 @@ has not.
 - **Finding and changing.** Filters (a choice can also be left out), orders, four views (list,
   covers, cards, statistics that follow the filters, with a journal of your reads in time (what you read on
   this day in other years, and the journal around any read), a calendar of reads side by side, a month of it listed with covers, and what your reads say
-  over the years: writers you came back to, how you rate, how your taste moved), searches saved under a name that keep
-  themselves up to date, and editing many books at once. Each detail says where it came from,
+  over the years: writers you came back to, how you rate, how your taste moved), a search that takes words in any order, looks in reviews and tags too and says
+  why it found a book, searches saved under a name that keep themselves up to date, and editing many books at once. Each detail says where it came from,
   and what you correct by hand is never filled in again by a lookup; *Needs attention* gathers
   what could be better (covers, page counts, languages, categories, duplicates…) a kind at a time.
 - **Your year in books.** A year as a deck of cards, with what it says that you might not notice

@@ -8,6 +8,7 @@
 | `works.js` | a book and its editions: the pure functions for them (upgrading an old record, which edition a row shows, finding the book a find is another edition of, combining, splitting; and, for 3.0, a book's reviews and reading lists as reads and back: `toReads`, `fromReads`, tested on `tests/fixtures/reads/`), shared in spirit with `server/shelf/works.py` |
 | `sync.js` | syncing's order of things: what goes up in which batch, what counts as kept by the server (and what it refused), and when a cursor may move; the app does the talking, saving and drawing. Tested with a fake server and a fake device in `tests/sync.test.mjs` |
 | `merge.js` | a book changed on two devices, put together against the copy both started from (`merge3`); where both changed the same thing, says so. Tested in `tests/merge.test.mjs` |
+| `search.js` | what a search finds and why: the words and phrases in what is typed, what of a book is looked through, and what its row can't show of it. The search box, saved searches, *Combine* and *Whose cover is this?* all use it; `app.js` keeps each book's folded text until the book or a term changes |
 | `terms.js` | words kept in two languages (for now the roles of people on a book): the standard ones, yours on top, and how a role is stored, shown and tidied |
 | `tests/` | the app's tests (`node --test "tests/*.test.mjs"`, Node 22: books and editions, syncing, backup, national catalogues, the website export and its zip, corner finding, roles, that every script parses, imports what it calls and is cached by the service worker, that the page, the script and the release notes are of one version, and that the Dutch dictionary has everything the app says, once, and nothing more; `tests/source.mjs` reads the source for those), `tests/fixtures/works/`: old records and what each must become, which the server is tested against too, `tests/fixtures/goodreads/`: a Goodreads book page (trimmed to the data the server reads from it, `server/shelf/test_intake.py`), and `tests/e2e/`: three scripts in Chrome, `journey.mjs`, `regressions.mjs` and `walk.mjs` (see below) |
 | `backup.js` | the backup file: what it holds, and how a restore compares it with the device before anything is written |
@@ -58,7 +59,9 @@ from the review of 3.19.0: an edition switched in one tab while the review is op
 a Delete for good the storage refuses, a journal on *Started* opened at the day a read ended,
 and the calendar's hollow dots (also under a search); an audiobook's lengths said in English
 (*20h 27m*) but kept as the booklog's `20u 27m`, with the time left typed as *10:05*; Undo of an
-edition added, seen on the open page; a drop the storage refuses; and Back from the release notes.
+edition added, seen on the open page; a drop the storage refuses; Back from the release notes; and the
+search: words in any order, why a book was found, a tag as a place and renamed, nothing found there,
+and `/`.
 Each was a bug the unit suites couldn't see; add the next such one here. It takes about twenty
 seconds. The deploy runs it after the journey.
 

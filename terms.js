@@ -222,11 +222,17 @@ export const nameOf = (map, slug, lang) => {
   return clean(entry?.[lang]) || clean(entry?.nl) || prettify(slug);
 };
 
+/** Every way of writing a slug: itself, its names in both languages, the slugs merged into it. */
+export function wordsOf(map, slug) {
+  const entry = map.get(slug);
+  return [slug, prettify(slug), entry?.nl, entry?.en, ...(entry?.aliases || [])].filter(Boolean);
+}
+
 /** fold(any way of writing it: slug, names, slugs merged into it) → slug. */
 export function nameIndex(map) {
   const by = new Map();
   for (const entry of map.values()) {
-    for (const word of [entry.value, prettify(entry.value), entry.nl, entry.en, ...(entry.aliases || [])]) {
+    for (const word of wordsOf(map, entry.value)) {
       const key = fold(word);
       if (key && !by.has(key)) by.set(key, entry.value);
     }
