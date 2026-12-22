@@ -244,7 +244,9 @@ try {
   await a.load();
   await a.see(`ISBN ${ISBN}`);
   if (await waitingChanges(a) < 1) throw new Error('[A] the book should be waiting to sync');
-  const reached = requestsSince(mark);
+  // Chrome itself asks for sw.js now and then, to see whether there is a newer one, also while the page is
+  // set offline (the deploy of 7912158 stopped on that): not a request of the app.
+  const reached = requestsSince(mark).filter((line) => !line.includes('"GET /sw.js '));
   if (reached.length) throw new Error(`[A] offline, yet the server was asked:\n${reached.join('\n')}`);
   log('A reloaded offline: the book is there, waiting');
 
