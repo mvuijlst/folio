@@ -108,7 +108,12 @@ renaming them would cut existing installs off from their shelf.
 
 Dutch lives in [`lang-nl.js`](../lang-nl.js), a dictionary from the English sentences in the
 code; another language is another such file plus a line in `LANGS` and `DICTIONARIES` in
-`app.js`.
+`app.js`. Where English has one word and Dutch two, the second has a key with a bar (`Series|one` is
+*Reeks*, `Series` is *Reeksen*; `Length|order` is *Lengte*): `t()` leaves the bar and what follows it out of the English.
+
+There is one Dutch word for an idea ([F-193 and F-195](decisions.md#f-195)): *bespreking*, *reeks*, *boekenkast*,
+*score*, *kopie* for an edition (*exemplaar* for a copy you hold), *het boeklog*, *opslaan* for what a Save button does and *bewaren* for keeping,
+*bladzijde* in a book and *pagina* elsewhere. `tests/lang.test.mjs` refuses the words they replaced.
 
 ## Icon and colours
 

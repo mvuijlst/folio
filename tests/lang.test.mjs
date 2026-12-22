@@ -60,3 +60,30 @@ test('the Dutch fills in the same words as the English', () => {
   const words = (text) => [...new Set([...String(text).matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort().join();
   assert.deepEqual(Object.entries(NL).filter(([key, value]) => words(key) !== words(value)).map(([key]) => key), []);
 });
+
+/** One Dutch word for an idea, as Michel chose them (docs/decisions.md, F-193 and F-195): the others, and what to write. */
+const NOT = [
+  [/recensie/i, 'bespreking'], [/\bseries?\b/i, 'reeks'], [/\bplank(en)?\b/i, 'boekenkast'], [/beoordeling/i, 'score'],
+  [/boekenlog|booklog/i, 'boeklog'], [/\bedities?\b|\buitgaven?\b/i, 'kopie'], [/laten zo\b/i, 'zo laten'],
+  [/niet gezegd/i, 'onbekend'], [/pagina \{page\}/i, 'bladzijde'], [/^(aan het zoeken|typ het isbn)\W*$/i, 'zoeken…, ISBN typen'],
+];
+// *Uitgave* is the word for coming out, too.
+const MEANT = new Set(['Jaar van uitgave']);
+
+test('one Dutch word for an idea', () => {
+  const wrong = (text) => (MEANT.has(text) ? [] : NOT.filter(([no]) => no.test(text)).map(([, yes]) => `${text} (${yes})`));
+  // {series} and the like are filled in, not said.
+  assert.deepEqual(Object.values(NL).flatMap((text) => wrong(text.replace(/\{(?!page)\w+\}/g, '…'))), []);
+  // Saving is opslaan; keeping is bewaren.
+  assert.deepEqual(Object.entries(NL).filter(([key, text]) => /^(Save|Saved)\b/.test(key) && /bewa/i.test(text)).map(([key]) => key), []);
+  // The cards and discoveries have their Dutch beside their English.
+  for (const name of ['wrapped.js', 'lifetime.js']) {
+    const { strings } = SCRIPTS.find(([file]) => file === name)[1];
+    assert.deepEqual(strings.flatMap(({ value }) => NOT.filter(([no], i) => i !== 1 && no.test(value)).map(() => value)), [], name);
+  }
+});
+
+test('a key with a bar has the same English without it', () => {
+  // t() leaves out what is after the bar, so `Series|one` reads Series in English.
+  assert.deepEqual(Object.keys(NL).filter((key) => key.includes('|') && !/^[^|]+\|\w+$/.test(key)), []);
+});

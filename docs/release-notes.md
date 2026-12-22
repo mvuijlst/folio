@@ -12,6 +12,17 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.25.1 · 2026-12-22
+
+One Dutch word for each thing.
+
+- The Dutch app said some things in two or three ways. Now a review is a *bespreking*, a series a *reeks*, the
+  shelf your *boekenkast*, a rating a *score*, an edition a *kopie*, the booklog *het boeklog*, and saving
+  *opslaan*. How far you are in a book is a *bladzijde*; a *pagina* is a page of an app or a website.
+- The order by length is *Lengte* (an audiobook's own is still *Duur*). *Zo laten*, *Geen dubbel* and
+  *Onbekend* replace *Laten zo*, *Niet misschien hetzelfde boek* and *Niet gezegd*.
+- Only words: no book, list or address has changed, and neither has the English.
+
 ## 3.25.0 · 2026-12-22
 
 Eight things put right.

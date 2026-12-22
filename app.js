@@ -26,7 +26,7 @@ import { seriesNo, seriesSlips, slipCount, rightAsIs, oneRecord } from './slips.
 import { VIEWS, startLayout, toRemember } from './layout.js';
 import { takenBack, partly } from './bulk.js';
 
-const APP_VERSION = '3.25.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.25.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -129,7 +129,8 @@ function statNumber(n, digits = 0) {
 
 /** t('Saved {name}', {name}) → that sentence in the chosen language, with the blanks filled in. */
 function t(text, values) {
-  const out = DICTIONARIES[lang]?.[text] ?? text;
+  // `Series|one`: a word that English has once and Dutch twice; what is after the bar is for the dictionary only.
+  const out = DICTIONARIES[lang]?.[text] ?? text.replace(/\|\w+$/, '');
   return values ? out.replace(/\{(\w+)\}/g, (match, key) => values[key] ?? match) : out;
 }
 
@@ -3063,8 +3064,8 @@ const SORTS = {
   title: { name: () => t('Title'), dir: 1, value: (b) => titleKey(b), heading: (v) => (v ? v[0].toUpperCase() : '') },
   rating: { name: () => t('Rating'), dir: -1, value: (b) => b.rating ?? null, heading: (v) => (v == null ? t('Not rated') : `★ ${v}`) },
   year: { name: () => t('Year published'), dir: -1, value: (b) => yearOf(W.mainEdition(b).date) || null, heading: (v) => v || t('No year') },
-  length: { name: () => t('Length'), dir: 1, value: (b) => lengthOf(look(b)), heading: () => '' },
-  series: { name: () => t('Series'), dir: 1, value: (b) => (b.series ? `${sortKey(b.series)} ${seriesPlace(b)}` : null), prepare: () => (view.author ? seriesByStart() : {}), heading: (v, b) => b.series || t('Not in a series') },
+  length: { name: () => t('Length|order'), dir: 1, value: (b) => lengthOf(look(b)), heading: () => '' },
+  series: { name: () => t('Series|one'), dir: 1, value: (b) => (b.series ? `${sortKey(b.series)} ${seriesPlace(b)}` : null), prepare: () => (view.author ? seriesByStart() : {}), heading: (v, b) => b.series || t('Not in a series') },
 };
 
 /** What the order is kept under: each place has its own. */
@@ -5663,7 +5664,7 @@ function openBulkEdit(chosen) {
       name: (v) => HAVE_NAME[v](), has: (b, v) => isPaper(b, placeIn(b)) && haveOf({ ...placeIn(b), boeken: b.boeken }) === v,
       set: (book, v) => { const e = placeIn(book); if (isPaper(book, e)) setHave(e, v); },
     }),
-    oneText(t('Series'), 'series', {
+    oneText(t('Series|one'), 'series', {
       suggest: h('datalist', { id: 'bulkSeries' }, [...seriesMap().keys()].sort().map((value) => h('option', { value }))),
       // Books of one series, selected in the order they are shown, can be numbered in that order.
       extra: (input, cleared) => {
@@ -6893,7 +6894,7 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
     whole && facts.extentRow,
     whole && facts.publicationRow,
     whole && facts.isbnRow,
-    h('div', { class: 'field-row' }, field(t('Series'), f.series), field(t('Number'), f.seriesNumber)),
+    h('div', { class: 'field-row' }, field(t('Series|one'), f.series), field(t('Number'), f.seriesNumber)),
     seriesNames,
     whole && h('div', { class: 'field' }, h('span', { text: t('Language') }), language.el),
     h('label', { class: 'field' }, h('span', { text: t('Original language') }), original.el),
@@ -8154,7 +8155,7 @@ function unbin(book, entry) {
 
 /** Said when a read to be deleted has a page on the booklog: it stays until that page is taken off. `back`: to where it was asked. */
 function onTheBooklog(back, n) {
-  const host = booklogHost() || 'the booklog';
+  const host = booklogHost() || t('the booklog');
   sheet.open(h('div', null,
     sheetHead(t('On {host}', { host }), n > 1 ? t('{n} of its reads have a page there.', { n }) : t('This read has a page there.')),
     h('p', { class: 'sheet-note', text: t('The booklog holds what you read, so a read with a page there stays. If it was logged by mistake, take its page off first: open the read and choose Remove this read from {host}. Once it is off, in a few minutes, it can be deleted.', { host }) }),
@@ -8163,7 +8164,7 @@ function onTheBooklog(back, n) {
 
 /** Taking a whole book off the booklog (published by mistake): its pages go, the book and its reads stay, never published again. */
 function confirmUnpublish(book, back) {
-  const host = booklogHost() || 'the booklog';
+  const host = booklogHost() || t('the booklog');
   const posts = [...new Set([book.boeken, ...R.reviewsOf(book).map((r) => r.boeken)].filter(Boolean))];
   sheet.open(h('div', null,
     sheetHead(t('Remove from {host}?', { host }), displayTitle(book)),
@@ -9670,7 +9671,7 @@ async function saveRewritten(changed, message, undoTerms) {
 function reach(bookList) {
   const published = bookList.filter((b) => b.boeken).length;
   const n = plural(bookList.length, 'book');
-  return published ? t('{n}, {m} of them on {host}', { n, m: published, host: booklogHost() || 'the booklog' }) : n;
+  return published ? t('{n}, {m} of them on {host}', { n, m: published, host: booklogHost() || t('the booklog') }) : n;
 }
 /** A few titles of books where a role is used. */
 function booksWithRole(word) {
@@ -10214,7 +10215,7 @@ function openTrashPage() {
         h('div', { class: 'stack' },
           old.length > 0 && old.length < items.length && h('button', { class: 'btn btn-outline btn-block', type: 'button', onclick: () => { confirming = old; draw(); $('sheetBody').scrollTop = 0; } }, t('Empty what is older than 90 days ({n})', { n: old.length })),
           h('button', { class: 'btn btn-outline btn-block btn-danger', type: 'button', onclick: () => { confirming = items; draw(); $('sheetBody').scrollTop = 0; } }, icon('trash'), t('Empty the Trash'))),
-        h('p', { class: 'sheet-note', text: t('Nothing goes by itself. A book you deleted keeps its page on {host}; deleted for good, it is gone from every device.', { host: booklogHost() || 'the booklog' }) }))));
+        h('p', { class: 'sheet-note', text: t('Nothing goes by itself. A book you deleted keeps its page on {host}; deleted for good, it is gone from every device.', { host: booklogHost() || t('the booklog') }) }))));
     if (!confirming) $('sheetBody').scrollTop = top;
   }
   redrawTrash = draw;
