@@ -50,11 +50,12 @@ READING_LISTS = set(boeken.STATUS_LISTS.values())
 EDITION_OWNED = (*boeken.EDITION, 'coverRatio', 'coverSource')
 
 
-def merged_reviews(old, incoming, dropped=(), held=()):
+def merged_reviews(old, incoming, dropped=(), held=(), starts_wait=False):
     """The booklog's reviews next to the ones made or edited in the app. → (reviews, how many were kept as edited)
     `old` in the flat view (each with its `edition`). `dropped`: posts of reads deleted in the
     app, still to be deleted from the booklog. `held`: posts the app is taking off the booklog
-    while keeping their reads (`unpublish`): those reads stay as the app has them."""
+    while keeping their reads (`unpublish`): those reads stay as the app has them. `starts_wait`:
+    a start day set, corrected or taken off in the app is still to be published: the app's days stand."""
     old = [r for r in old or [] if isinstance(r, dict)]
     previous = {r['boeken']: r for r in old if r.get('boeken')}
     out, kept = [r for r in old if not r.get('boeken')], 0
@@ -70,6 +71,8 @@ def merged_reviews(old, incoming, dropped=(), held=()):
         if review['boeken'] in dropped:
             continue
         before = previous.get(review['boeken'])
+        if starts_wait and before:
+            review = {**{k: v for k, v in review.items() if k != 'started'}, **({'started': before['started']} if before.get('started') else {})}
         if review['boeken'] in held:
             if before:
                 out.append(before)
@@ -305,10 +308,13 @@ class Command(BaseCommand):
         # Reading status is the book's: the latest read's, unless the app changed it.
         on = {k: v for k, v in (old or {}).get('lists', {}).items() if k not in either_or}
         on[book['list']] = {'at': book['at']}
-        # The day the read started (3.0), which the post doesn't hold, stays on its list entry.
+        # The day the read started (3.0), which the post doesn't hold, stays on its list entry: never one after
+        # the day it ended (that is another read's), but on Reading whatever it was corrected to.
         was = ((old or {}).get('lists') or {}).get(book['list'])
-        if isinstance(was, dict) and was.get('started') and str(was['started']) <= str(book['at'] or '')[:10]:
+        if isinstance(was, dict) and was.get('started') and (book['list'] == 'reading' or str(was['started']) <= str(book['at'] or '')[:10]):
             on[book['list']]['started'] = was['started']
+        elif isinstance(was, dict) and was.get('started') == '':
+            on[book['list']]['started'] = ''   # said not to be known: the day it went to Reading must not stand in for it
         data['lists'] = on
         if book['open']:
             data['main'] = posts[book['open']]
@@ -337,7 +343,8 @@ class Command(BaseCommand):
                 review = {**post['review'], 'ed': posts[post['slug']]}
                 review['sum'] = boeken.review_sum({**review, 'edition': post['edition']})
                 incoming.append(review)
-        reviews, kept = merged_reviews((flat or {}).get('reviews'), incoming, set((old or {}).get('dropReads') or []), set((old or {}).get('unpublish') or []))
+        reviews, kept = merged_reviews((flat or {}).get('reviews'), incoming, set((old or {}).get('dropReads') or []), set((old or {}).get('unpublish') or []),
+                                       starts_wait='starts' in waiting)
         if reviews:
             data['reviews'] = reviews
         else:

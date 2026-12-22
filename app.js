@@ -22,7 +22,7 @@ import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
 
-const APP_VERSION = '3.22.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.23.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -1900,7 +1900,7 @@ function renderAccount() {
   if (!sync.user) {
     const user = h('input', { name: 'username', autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false', required: true });
     const pass = h('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true });
-    const error = h('p', { class: 'field-error', hidden: true });
+    const error = errorLine();
     const button = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, t('Sign in'));
     const form = h('form', {
       class: 'account-form',
@@ -2376,11 +2376,42 @@ function originalPicker(initial) {
 const layers = [];
 /** `scrolls`: what is under it can still be scrolled (choosing books is a layer, but over the shelf). */
 function openLayer(onClose, { scrolls = false } = {}) {
-  layers.push(Object.assign(() => onClose(), { scrolls }));
+  layers.push(Object.assign(() => onClose(), { scrolls, from: scrolls ? null : placeOf(document.activeElement) }));
   history.pushState({ layer: layers.length }, '');
   relock();
 }
+/** Closes the layers beyond `depth`, the top one first; what had the focus when the lowest of them opened has it again. */
+function closeDownTo(depth) {
+  let from = null;
+  while (layers.length > depth) { const layer = layers.pop(); layer(); from = layer.from; }
+  relock();
+  giveBack(from);
+}
+/** Where the focus is, to give it back: the element, and the book it is of (the shelf may be drawn again meanwhile). */
+const placeOf = (el) => (el && el !== document.body ? { el, id: el.closest('#library [data-id]')?.dataset.id } : null);
+/** Book `id` as the shelf shows it now: what the focus goes to. */
+const rowOf = (id) => {
+  const row = $('library').querySelector(`[data-id="${CSS.escape(id)}"]`);
+  return row?.matches('button, a') ? row : row?.querySelector('button, a');
+};
+function giveBack(from) {
+  const top = onTop(), now = document.activeElement;
+  if (!from || (top && now !== top && top.contains(now))) return;   // what is open now has it already
+  const el = from.id && !from.el.isConnected ? rowOf(from.id) : from.el;
+  // Not to a field you type in: on a phone that would bring the keyboard up.
+  if (el?.isConnected && !el.matches('input, textarea')) el.focus({ preventScroll: true });
+}
+/** What is open on top (the cover, large, over a sheet over the scanner), or null. */
+const onTop = () => coverRoom || (sheet.isOpen && $('sheet')) || (scanner.open && $('scanner')) || null;
+/** What is under it can't be reached: no Tab into the shelf behind a sheet, nothing read out from there. */
+function holdBack() {
+  const top = onTop();
+  for (const el of [$('app'), $('bar'), document.querySelector('.dock')]) el.inert = !!top;
+  $('scanner').inert = !!top && top !== $('scanner');
+  $('sheet').inert = !!top && top !== $('sheet');
+}
 function relock() {
+  holdBack();
   const lock = layers.some((layer) => !layer.scrolls);
   // The width of the scrollbar that locking takes away (none on a phone, or with overlay scrollbars).
   if (lock && !document.body.classList.contains('locked')) document.body.style.setProperty('--scrollbar', `${Math.max(0, window.innerWidth - document.documentElement.clientWidth)}px`);
@@ -2405,14 +2436,13 @@ window.addEventListener('popstate', (e) => {
     // Back over a sheet you have typed in: it stays (the entry is put back) and asks first.
     const at = sheet.isOpen && sheet.edited ? layers.indexOf(sheet.layer) : -1;
     if (at >= depth) {
-      while (layers.length > at + 1) layers.pop()();
+      closeDownTo(at + 1);
       history.pushState({ layer: layers.length }, '');
       relock();
       askDiscard(() => closeLayer());
       return;
     }
-    while (layers.length > depth) layers.pop()();
-    relock();
+    closeDownTo(depth);
     return;
   }
   // Nothing was open on top: Back or Forward moved between views.
@@ -2433,7 +2463,8 @@ const sheet = {
     $('sheetBody').replaceChildren(content);
     $('sheetBody').scrollTop = 0;
     this.onClose = onClose || null;
-    if (this.isOpen) return;
+    $('sheet').setAttribute('aria-label', $('sheetBody').querySelector('.sheet-title')?.textContent || 'Folio');
+    if (this.isOpen) { if (!$('sheet').contains(document.activeElement)) this.focus(); return; }
     this.isOpen = true;
     $('sheet').hidden = $('backdrop').hidden = false;
     void $('sheet').offsetHeight; // start the transition from the hidden state
@@ -2441,7 +2472,10 @@ const sheet = {
     $('backdrop').classList.add('open');
     openLayer(() => this.hide());
     this.layer = layers[layers.length - 1];
+    this.focus();
   },
+  /** The focus into the sheet, before its first button; a form then gives it to the field it starts at. */
+  focus() { $('sheet').focus({ preventScroll: true }); },
   /** Closes it as the app asks (after Save, say); Cancel, × and Back ask first when something was typed. */
   close() { this.edited = false; if (this.isOpen) closeLayer(); },
   hide() {
@@ -2499,7 +2533,7 @@ function askDiscard(proceed) {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   if (e.target.type === 'search' && e.target.value) return;   // that Escape empties the search box
-  const top = coverRoom || (sheet.isOpen && $('sheet')) || (scanner.open && scannerEl);
+  const top = onTop();
   if (!top) return;
   e.preventDefault();
   const cancel = [...top.querySelectorAll('[data-cancel]')].filter((b) => b.offsetParent && !b.disabled).pop();
@@ -2531,6 +2565,9 @@ const clearSoon = () => { clearTimeout(clearing); clearing = setTimeout(clearOfA
 $('sheetBody').addEventListener('focusin', clearSoon);
 window.addEventListener('resize', clearSoon);
 window.visualViewport?.addEventListener('resize', clearSoon);
+
+/** What a form says when it won't save. In a sheet it stands in the bar with the buttons, so it is seen wherever the page has scrolled to. */
+const errorLine = () => h('p', { class: 'field-error', role: 'alert', hidden: true });
 
 function sheetHead(title, sub, extra) {
   return h('div', { class: 'sheet-head' },
@@ -2818,7 +2855,7 @@ function openSearch(s) {
 }
 /** Save what is showing as a search (`saved` absent), or rename or forget a saved one. */
 function openSearchForm(saved) {
-  const error = h('p', { class: 'field-error', hidden: true });
+  const error = errorLine();
   const suggest = () => [...$('activeFilters').querySelectorAll('.active-filter')].map((chip) => chip.textContent.replace(/^[^:]*:\s*/, '')).concat($('search').value.trim() ? [`“${$('search').value.trim()}”`] : []).join(', ');
   const name = h('input', { name: 'name', value: saved?.value || suggest(), autocomplete: 'off', 'aria-label': t('Name') });
   async function submit(e) {
@@ -2840,10 +2877,10 @@ function openSearchForm(saved) {
   sheet.open(h('form', { novalidate: true, onsubmit: submit },
     sheetHead(saved ? t('Saved search') : t('Save this search')),
     h('label', { class: 'field' }, h('span', { text: t('Name') }), name),
-    error,
     h('p', { class: 'sheet-note', text: saved ? t('It shows this place with these filters, whatever books are there by then.')
       : t('This place with these filters, and what you typed in the search, under your lists. It keeps itself up to date.') }),
     h('div', { class: 'btn-row sheet-actions' },
+      error,
       saved && h('button', { class: 'btn btn-quiet btn-danger', type: 'button', 'aria-label': t('Forget this search'), title: t('Forget this search'), onclick: remove }, icon('trash')),
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: () => sheet.close() }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), t('Save')))));
@@ -4123,6 +4160,7 @@ function renderLibrary() {
   const whole = view.author && sort.key === 'series' ? seriesMap() : null, theirs = whole && new Set(inScope);
   shown = { rows: rowsInOrder, faces, next: 0, lastDay: '', key, current, query, parts, series: view.series, heading: (b) => by.heading(by.value(b, since), b),
     strip: whole && ((b) => (whole.get(b.series)?.length > 1 ? seriesStrip(whole.get(b.series), theirs) : null)) };
+  const focused = placeOf(document.activeElement)?.id;   // drawn again (a sync, a book closed), the book keeps the focus
   $('library').replaceChildren();
   if (view.series) {
     const read = inScope.filter((b) => shelves(b).read).length;
@@ -4167,6 +4205,7 @@ function renderLibrary() {
     return;
   }
   appendRows(rows);
+  if (focused) rowOf(focused)?.focus({ preventScroll: true });
   if ((query || Object.keys(view.filters).length) && !found.length) $('library').append(nothingFound(query));
   else if (current && !found.length && books.length && !VISITING) {
     $('library').append(h('p', { class: 'no-results', text: t('Nothing on “{list}” yet. Add a book while this list is open, or open a book and put it here.', { list: listName(current) }) }));
@@ -6505,7 +6544,7 @@ function openCoverRoom({ subject, query, onChoose, queue = null }) {
   }
 
   const room = h('div', {
-    class: 'cover-room', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('Cover'),
+    class: 'cover-room', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('Cover'), tabindex: '-1',
     ondragover: (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); },
     ondrop: (e) => { const file = [...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith('image/')); if (file) { e.preventDefault(); pick(file); } },
   },
@@ -6535,7 +6574,7 @@ function openCoverRoom({ subject, query, onChoose, queue = null }) {
   document.body.append(room);
   document.addEventListener('paste', onPaste);
   coverRoom = room;
-  requestAnimationFrame(() => room.classList.add('open'));
+  requestAnimationFrame(() => { room.classList.add('open'); room.focus({ preventScroll: true }); });
   openLayer(() => {
     document.removeEventListener('paste', onPaste);
     if (coverRoom === room) coverRoom = null;
@@ -6786,7 +6825,7 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
   const originalTitle = h('input', { name: 'originalTitle', value: book.originalTitle || '', placeholder: t('Only if it differs'), autocomplete: 'off', autocapitalize: 'sentences' });
   // Whether the paper copy is still here (one copy: here; several: on each copy's sheet).
   const ownership = !isNew && whole && formatOf(src) === 'paper' ? oneChip(HAVE, haveOf(src), (v) => HAVE_NAME[v]()) : null;
-  const error = h('p', { class: 'field-error', hidden: true });
+  const error = errorLine();
   // The lists the book is on, edited as a copy until the form is saved. With several editions,
   // only its reading status: where each copy is, is on its own sheet.
   const on = {};
@@ -6837,8 +6876,8 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
       // Rarely wanted (published by mistake), so quietly here at the bottom.
       book.boeken && !book.unpublish && booklogHost() && h('button', { class: 'link-btn quiet-action', type: 'button', onclick: () => confirmUnpublish(book, again) }, t('Remove from {host}', { host: booklogHost() })),
       book.unpublish && booklogHost() && h('span', { class: 'sheet-note', text: t('Being taken off {host}…', { host: booklogHost() }) })),
-    error,
     h('div', { class: 'btn-row sheet-actions' },
+      error,
       !isNew && h('button', { class: 'btn btn-quiet btn-danger', type: 'button', 'aria-label': t('Delete book'), onclick: remove }, icon('trash')),
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: onCancel || leave }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), isNew ? t('Add to shelf') : t('Save'))));
@@ -6925,13 +6964,13 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
 
 /**
  * One edition of a book: its facts, its cover, everyone on it and the lists of where it is.
- * With `ed` null, a new edition of the book, starting from the facts `from` (another edition's,
- * format first), which `onSaved(edition)` gets once it is there.
+ * With `ed` null, a new edition of the book, starting with the format and language of the edition
+ * `from`, which `onSaved(edition)` gets once it is there.
  */
 function openEditionForm(book, ed, { back, from, onSaved } = {}) {
   const isNew = !ed;
-  // A new edition starts from the facts of the one it is next to, but not its cover, nor whoever is on that one alone (a voice).
-  const src = isNew ? Object.fromEntries(Object.entries(W.factsOf(from || {})).filter(([key]) => !['cover', 'coverRatio', 'coverSource', 'coverFull', 'thumb', 'coverPhoto', 'coverOriginal', 'coverCrop', 'people'].includes(key))) : ed;
+  // A new edition starts with what it is likely to share with the one it is next to (works.js alike).
+  const src = isNew ? W.alike(from) : ed;
   const view = look(book, isNew ? src : ed);
   const facts = editionFields(view);
   const title = h('input', { name: 'edtitle', value: ed?.title || '', placeholder: book.title, autocomplete: 'off', autocapitalize: 'sentences' });
@@ -6939,7 +6978,7 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
   // Whether a paper copy is still here; nothing chosen is Keep.
   const ownership = !isNew && formatOf(view) === 'paper' ? oneChip(HAVE, haveOf(view), (v) => HAVE_NAME[v]()) : null;
   const who = peopleEditor(peopleOf({ author: book.author, people: src.people }));
-  const error = h('p', { class: 'field-error', hidden: true });
+  const error = errorLine();
   const on = {};
   for (const [id, entry] of Object.entries(src.lists || {})) on[id] = { ...entry };
   const cover = coverControl(() => view, () => form, () => ({ isbn: codesOf(facts.f.isbn.value, src).isbn, title: title.value.trim() || book.title, author: book.author }));
@@ -6977,8 +7016,8 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
         toast(t('Reading this edition'));
       }),
       several(book) && quiet('split', t('Make it a book of its own'), () => splitOff(book, ed, back))),
-    error,
     h('div', { class: 'btn-row sheet-actions' },
+      error,
       !isNew && several(book) && h('button', { class: 'btn btn-quiet btn-danger', type: 'button', 'aria-label': t('Delete edition'), onclick: remove }, icon('trash')),
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: back }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), isNew ? t('Add') : t('Save'))));
@@ -6998,7 +7037,7 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
     const before = structuredClone(book);
     let target = ed;
     if (isNew) target = W.addEdition(book, {}, { status: statusIds(), added: new Date().toISOString() });
-    const was = { ...target };
+    const was = isNew ? src : { ...target };   // what it started with isn't typed by you
     setFacts(target, data);
     W.byHand(was, target, W.SOURCED);
     const rest = Object.fromEntries(Object.entries(on).map(([id, entry]) => [id, { at: entry.at || new Date().toISOString(), ...(String(entry.note || '').trim() && { note: String(entry.note).replace(/\s+/g, ' ').trim() }) }]));
@@ -7497,7 +7536,7 @@ function openDescribe(shared, found) {
   words.value = found ? [found.books[0].title, found.books[0].author].filter(Boolean).join(', ')
     : [shared?.text, shared?.url].filter(Boolean).join('\n');
   const on = found ? targetLists() : placed(addTarget());
-  const error = h('p', { class: 'field-error', hidden: true });
+  const error = errorLine();
   const find = h('button', { class: `btn ${found ? 'btn-outline' : 'btn-primary'} btn-block`, type: 'submit' }, icon('sparkles'), t('Find'));
   const results = h('div', { class: 'proposals' });
   const hasStatus = () => lists.some((l) => l.group === READING && on[l.id]);
@@ -7847,7 +7886,7 @@ function openBooklogForm(book, back) {
   const tags = h('input', { name: 'tags', value: (book.tags || []).map(tagName).join(', '), autocomplete: 'off', autocapitalize: 'off' });
   // A book without a review can get a sentence about it: the text of its page until it is reviewed.
   const note = !R.reviewsOf(book).length && h('textarea', { name: 'note', rows: 2, autocapitalize: 'sentences' });
-  const error = h('p', { class: 'field-error', hidden: true });
+  const error = errorLine();
   // The assistant fills in what it knows of the book; nothing is saved until Add.
   const suggest = sync.user && sync.assistant && h('button', {
     class: 'link-btn', type: 'button',
@@ -7914,8 +7953,8 @@ function openBooklogForm(book, back) {
     note && h('div', { class: 'sheet-section' }, h('h3', { text: t('Note') }),
       h('label', { class: 'field' }, note),
       h('p', { class: 'sheet-note', text: t('Optional. One sentence about the book: the text of its page until you review it.') })),
-    error,
     h('div', { class: 'btn-row sheet-actions' },
+      error,
       book.boekenWanted && h('button', {
         class: 'btn btn-quiet btn-danger', type: 'button', text: t('Don’t add'),
         onclick: async () => { book.boekenWanted = false; book.boekenError = ''; await saveBook(book); back(); },
@@ -8162,7 +8201,7 @@ function progressBox(book, again) {
     ? h('input', { name: 'left', value: got.durationLeft ? spanText(got.durationLeft) : '', placeholder: t('3h 12m'), autocomplete: 'off' })
     : h('input', { name: 'page', type: 'number', min: 0, max: total, inputmode: 'numeric', value: got.pagesRead ?? '' });
   const share = h('input', { name: 'percent', type: 'number', min: 0, max: 100, inputmode: 'numeric', value: percent ?? '', 'aria-label': t('Percentage read') });
-  const error = h('p', { class: 'field-error', hidden: true });
+  const error = errorLine();
   const fail = (input, message) => { error.textContent = message; error.hidden = false; input.focus(); };
 
   const pageOf = () => (amount.value.trim() === '' ? NaN : Math.round(Number(amount.value)));
@@ -8517,6 +8556,8 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
     date: review?.date || (!dateless && (finish || (!review && R.readingList(book) === 'read')) ? today : ''),
     rating: String(review?.rating ?? ''),
     ed: (W.editionOf(book, review?.ed) || W.mainEdition(book))?.id,
+    // The day the read started: of the read edited (one only its list speaks of, too), or of the one going on.
+    started: R.startShown(book, review?.id ?? (dateless ? R.listedRead(book)?.id : null), { going: finish || (R.readingList(book) === 'reading' && !review?.date) }),
   };
   const kept = !draft && reviewDraft.get(draftKey);
   const differs = (k) => Object.keys(base).some((f) => f in k && String(k[f] ?? '') !== String(base[f] ?? ''));
@@ -8539,8 +8580,22 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
   const date = h('input', { name: 'date', type: 'date', max: today, value: yearOnly ? '' : opened });
   const year = h('input', { name: 'year', type: 'number', min: 1900, max: Number(today.slice(0, 4)), step: 1, inputmode: 'numeric', placeholder: today.slice(0, 4), value: yearOnly ? opened : '' });
   const dateValue = () => (yearOnly ? year.value.trim() : date.value);
+  date.setAttribute('aria-label', t('Read on'));
+  year.setAttribute('aria-label', t('Read in'));
+  // When it started: optional, and one Folio got wrong (it takes the day a book went to Reading) can be
+  // corrected or taken off. Not asked of a read known by its year only.
+  const started = h('input', { name: 'started', type: 'date', 'aria-label': t('Started on'), max: today, value: (from ? from.started : base.started) || '' });
+  const notKnown = h('button', { class: 'link-btn date-swap', type: 'button', text: t('Not known'), onclick: () => { started.value = ''; started.dispatchEvent(new Event('input')); started.focus(); } });
+  const drawNotKnown = () => { notKnown.hidden = !started.value; };
+  started.addEventListener('input', drawNotKnown);
+  drawNotKnown();
+  const startField = h('div', { class: 'field date-field' }, h('span', { text: t('Started on') }), started, notKnown);
   const dateField = h('div', { class: 'field date-field' });
-  const drawDate = () => fill(dateField,
+  const drawDate = () => {
+    startField.hidden = yearOnly && !midway;
+    drawDateField();
+  };
+  const drawDateField = () => fill(dateField,
     h('span', { text: yearOnly ? t('Read in') : t('Read on') }),
     yearOnly ? year : date,
     h('button', {
@@ -8555,11 +8610,13 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
     }));
   drawDate();
   const rating = h('input', { name: 'rating', type: 'number', min: 0, max: 10, step: 1, inputmode: 'numeric', placeholder: '–', value: from ? from.rating : base.rating });
-  const error = h('p', { class: 'field-error', hidden: true });
+  const error = errorLine();
+
+  const broughtBack = h('p', { class: 'sheet-note', hidden: true });
 
   // The edition read: one of the book's (a new read is of its main one), or another one, added on the way.
   let chosen = W.editionOf(book, from?.ed ?? review?.ed) || W.mainEdition(book);
-  const again = (ed, open = true) => openReviewForm(book, review, back, { finish, dateless, draft: { text: text.value, date: dateValue(), rating: rating.value, ed: (ed || chosen).id, open } });
+  const again = (ed, open = true) => openReviewForm(book, review, back, { finish, dateless, draft: { text: text.value, date: dateValue(), started: started.value, rating: rating.value, ed: (ed || chosen).id, open } });
   const box = h('details', { class: 'edition-box', open: !!draft?.open });
   const current = () => (chosen = W.editionOf(book, chosen?.id) || W.mainEdition(book));
   const drawBox = () => current() && fill(box,
@@ -8578,54 +8635,46 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
 
   async function submit(e) {
     e.preventDefault();
-    const stars = rating.value.trim() === '' ? null : Math.round(Number(rating.value));
-    // Begun while reading, and the read ended since (in another tab, say): no longer midway. It keeps
-    // the day it ended, and the words are a finished review of it, not words begun.
-    const endedMeanwhile = goingId && (() => {
-      const read = R.readById(books.find((b) => b.id === book.id) || book, goingId);
-      return read && (read.state === 'finished' || read.state === 'abandoned') ? read : null;
-    })();
-    const midwayNow = midway && !endedMeanwhile;
     const clean = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim();
+    const starsOf = (v) => (String(v).trim() === '' ? null : Math.round(Number(v)));
     // Everything the form shows, and what it showed when it opened (the read as stored then).
-    const all = { date: (!midway && dateValue()) || '', rating: stars, text: clean(text.value), ed: current().id };
-    const opening = { date: base.date || '', rating: base.rating === '' ? null : Number(base.rating), text: clean(base.text), ed: base.ed };
-    const fail = (message, input) => { error.className = 'field-error'; error.textContent = message; error.hidden = false; input.focus(); };
-    if (stars != null && !(stars >= 0 && stars <= 10)) return fail(t('A rating goes from 0 to 10.'), rating);
-    if (yearOnly && all.date && !(/^\d{4}$/.test(all.date) && all.date >= '1900' && all.date <= today.slice(0, 4))) return fail(t('A year, such as {year}.', { year: today.slice(0, 4) - 10 }), year);
-    const blank = !all.text && !all.date && stars == null;
-    if (blank && !finish) return fail(t('Write something, or give a reading date or a rating.'), text);
+    const opening = { date: base.date || '', rating: starsOf(base.rating), text: clean(base.text), ed: base.ed, started: base.started };
+    const all = { date: (!midway && dateValue()) || '', rating: starsOf(rating.value), text: clean(text.value), ed: current().id,
+      started: startField.hidden ? opening.started : started.value };
+    const fail = (message, input) => { error.textContent = message; error.hidden = false; input.focus(); };
+    // A day half typed reads as no day at all: never taken for one left out or taken off.
+    const half = [!startField.hidden && started, !midway && !yearOnly && date].find((x) => x && x.validity.badInput);
+    if (half) return fail(t('That day isn’t complete.'), half);
+    const wrong = R.reviewProblem(all, opening, { today, yearOnly, finish, midway, isNew });
+    if (wrong) {
+      const [message, input] = {
+        rating: [t('A rating goes from 0 to 10.'), rating],
+        year: [t('A year, such as {year}.', { year: today.slice(0, 4) - 10 }), year],
+        ahead: [t('It can’t have started on a day still to come.'), started],
+        order: [t('It can’t have started after the day it was read.'), started],
+        nothing: [t('Write something, or give a reading date or a rating.'), text],
+      }[wrong.problem];
+      return fail(message, input);
+    }
     // The review is written into the book as the shelf has it now, found by its id: never into a
     // copy this form was handed earlier that the shelf no longer holds.
     const live = books.find((b) => b.id === book.id) || book;
-    // One gone from the shelf meanwhile (deleted on another device) comes back as it was, then changed.
-    if (review && !R.reviewById(live, review.id)) R.putBackIn(live, { ...review });
-    // Read, not when (only its list said it): what is given here is that read's, words alone too.
-    const notWhen = dateless && W.readsOfBook(live).find((r) => r.listed && r.state === 'finished' && !r.date && !r.review);
-    const id = endedMeanwhile ? endedMeanwhile.id : review?.id || notWhen?.id || (blank ? null : newId());
-    // A read that was there when the form opened gets only what was changed in the form: the edition,
-    // rating, day or words changed elsewhere meanwhile (another tab) stay as they are now, and what
-    // was changed here wins over the same thing changed there (review of 3.19.0, 4.1). It also keeps
-    // the day a read ended elsewhere meanwhile. A new read gets everything the form says.
-    const data = review || endedMeanwhile
-      ? Object.fromEntries(Object.entries(all).filter(([f, v]) => (v ?? null) !== (opening[f] ?? null)))
-      : all;
-    // Saved undated while reading: the review begun for this read, which Mark as read finishes as it is.
-    const target = id ? R.editReading(live, id, data, { midway: midwayNow }) : null;
-    if (finish) R.finishReading(live, { review: target?.id ?? null, day: all.date, group: readingGroup() });
+    const { target, read, ended, fields: data } = R.saveReview(live, all, opening, { review, goingId, midway, finish, dateless, group: readingGroup(), id: newId() });
     // Refused by the storage: the book is as it was stored (writeBooks), the words stay in the form.
     const fine = await saveBook(live).then(() => true, () => false);
     if (!fine) return fail(t('That didn’t save: your text is still here, and kept on this device. Try Save again, or copy it somewhere safe.'), text);
     // Read back from the shelf: only once text, date and rating are there as typed is the draft let go
     // (the edition may be settled to another one of the same book, works.js).
-    const saved = target && (await DB.get(live.id).catch(() => null));
-    const stored = saved && R.reviewById(saved, target.id);
-    if (target && (!stored || ['text', 'date', 'rating'].some((f) => f in data && (stored[f] ?? null) !== (data[f] ?? null)))) {
+    const startChanged = all.started !== opening.started;
+    const saved = (target || startChanged) && (await DB.get(live.id).catch(() => null));
+    const stored = saved && target && R.reviewById(saved, target.id);
+    const startKept = !startChanged || !read || (saved && (R.readById(saved, read.id)?.started || '') === (read.started || ''));
+    if (!startKept || (target && (!stored || ['text', 'date', 'rating'].some((f) => f in data && (stored[f] ?? null) !== (data[f] ?? null))))) {
       return fail(t('That didn’t save: your text is still here, and kept on this device. Try Save again, or copy it somewhere safe.'), text);
     }
     reviewDraft.drop(draftKey);
     back();
-    if (endedMeanwhile) toast(t('It was marked as read meanwhile: your review is with that read.'), { ms: 6000 });
+    if (ended) toast(t('It was marked as read meanwhile: your review is with that read.'), { ms: 6000 });
   }
 
   async function remove() {
@@ -8660,28 +8709,29 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
     sheetHead(finish ? t('Finished it') : isNew ? t('New review') : t('Edit review'), displayTitle(book)),
     h('label', { class: 'field' }, h('span', { text: t('Review') }), text),
     h('p', { class: 'sheet-note md-hint', text: t('Markdown works: *italic*, **bold**, > quote, [link](https://…).') }),
-    h('div', { class: 'field-row' },
+    h('div', { class: 'field-row dates' },
       !midway && dateField,
-      h('label', { class: 'field' }, h('span', { text: t('Rating (0–10)') }), rating)),
+      h('label', { class: 'field' }, h('span', { text: t('Rating (0–10)') }), rating),
+      startField),
     midway && h('p', { class: 'sheet-note', text: t('You are still reading it: the review stays with this read, and goes along when you mark the book as read.') }),
     finish && review && !review.begun && h('p', { class: 'sheet-note', text: t('This is the book’s sentence, the text of its page until you review it. Make it your review, or save it as it is.') }),
     box,
-    error,
+    broughtBack,
     unpublish,
     h('div', { class: 'btn-row sheet-actions' },
+      error,
       !isNew && !finish && h('button', { class: 'btn btn-quiet btn-danger', type: 'button', 'aria-label': t('Delete review'), onclick: remove }, icon('trash')),
       // Cancel and the × get here only once you have said to throw away what was typed (askDiscard).
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: () => { reviewDraft.drop(draftKey); back(); } }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), t('Save'))));
-  const keep = () => reviewDraft.set(draftKey, { text: text.value, date: dateValue(), rating: rating.value, ed: chosen?.id, at: new Date().toISOString() });
-  for (const field of [text, date, year, rating]) field.addEventListener('input', keep);
+  const keep = () => reviewDraft.set(draftKey, { text: text.value, date: dateValue(), started: started.value, rating: rating.value, ed: chosen?.id, at: new Date().toISOString() });
+  for (const field of [text, started, date, year, rating]) field.addEventListener('input', keep);
   if (draft) keep();   // drawn again for another edition: that choice is kept too
   sheet.open(form, () => reviewDraft.drop(draftKey));   // closed (×, Back) after saying to throw it away
   if (draft || restored) sheet.edited = true;   // what was typed is still there (drawn again, or brought back)
   if (restored) {
-    error.textContent = t('Brought back: what you wrote on {when} and did not save. Save keeps it.', { when: new Date(restored.at).toLocaleString(LOCALE, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) });
-    error.className = 'sheet-note';
-    error.hidden = false;
+    broughtBack.textContent = t('Brought back: what you wrote on {when} and did not save. Save keeps it.', { when: new Date(restored.at).toLocaleString(LOCALE, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) });
+    broughtBack.hidden = false;
   }
   if ((isNew && !draft) || restored) text.focus();
 }
@@ -8741,7 +8791,7 @@ function openListForm(list) {
   const isNew = !list;
   const name = bilingualField(t('Name'), list?.name, { autofocus: isNew });
   const noteLabel = bilingualField(t('Note'), list?.noteLabel, { placeholder: t('e.g. Lent to') });
-  const error = h('p', { class: 'field-error', hidden: true });
+  const error = errorLine();
 
   // Either-or sets: on its own, one of the sets that exist, or a new one. A set has names too.
   const NEW = Symbol('new set');
@@ -8802,8 +8852,8 @@ function openListForm(list) {
     h('div', { class: 'sheet-section' },
       noteLabel.el,
       h('p', { class: 'sheet-note', text: t('Optional. If you name a note here, each book on this list can carry one — who you lent it to, where you left it.') })),
-    error,
     h('div', { class: 'btn-row sheet-actions' },
+      error,
       !isNew && h('button', { class: 'btn btn-quiet btn-danger', type: 'button', 'aria-label': t('Delete list'), onclick: remove }, icon('trash')),
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: () => openLists() }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), isNew ? t('Add list') : t('Save')))));
@@ -9745,7 +9795,7 @@ function openRoleForm(term, word) {
   const field = (code) => h('input', { name: code, value: term?.[code] || (code === 'nl' && word) || '', autocomplete: 'off', autocapitalize: 'none', lang: code });
   const inputs = { nl: field('nl'), en: field('en') };
   const notes = { nl: h('p', { class: 'sheet-note', hidden: true }), en: h('p', { class: 'sheet-note', hidden: true }) };
-  const error = h('p', { class: 'field-error', hidden: true });
+  const error = errorLine();
   let aliases = [...(term?.aliases || [])];
   const aliasChips = h('div', { class: 'chips' });
   const drawAliases = () => fill(aliasChips, aliases.map((a) => h('button', {
@@ -9823,8 +9873,8 @@ function openRoleForm(term, word) {
       h('h3', { text: t('Also written as') }),
       aliasChips,
       h('p', { class: 'sheet-note', text: t('What you type, and what comes from a lookup or the assistant, is written as this role when it is one of these.') })),
-    error,
     h('div', { class: 'btn-row sheet-actions' },
+      error,
       !isNew && !inUse.length && h('button', { class: 'btn btn-quiet btn-danger', type: 'button', 'aria-label': t('Delete role'), onclick: remove }, icon('trash')),
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: () => openRoles() }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), isNew ? t('Add role') : t('Save')))));
@@ -9957,7 +10007,7 @@ function sharingAbout() {
 
 function openLibraryPage() {
   let confirming = false;
-  const error = h('p', { class: 'field-error', hidden: true });
+  const error = errorLine();
   const fail = (message) => { error.textContent = message; error.hidden = false; };
   const send = async (data) => {
     error.hidden = true;

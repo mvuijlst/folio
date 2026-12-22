@@ -6,8 +6,8 @@ const dir = new URL('./fixtures/reads/', import.meta.url);
 const AT = '2026-12-01T08:00:00.000Z', LATER = '2026-12-18T19:00:00.000Z';
 const two = [{ id: 'e1', format: 'paper' }, { id: 'e2', format: 'audiobook' }];
 // A book the shape kept before can't follow once something is done to it (a reread with nothing said yet, or
-// ended without a day: only the list's entry stands for it there) is a fixture for toReads and fromReads, not a case here.
-export const NOT_KEPT = new Set(['reread-without-a-day.json', 'reread-id-kept.json', 'two-reads-without-a-day.json', 'reread-rated-without-a-day.json']);
+// ended without a day: only the list's entry stands for it there; a start day said not to be known) is a fixture for toReads and fromReads, not a case here.
+export const NOT_KEPT = new Set(['reread-without-a-day.json', 'reread-id-kept.json', 'two-reads-without-a-day.json', 'reread-rated-without-a-day.json', 'start-not-known.json']);
 export const BOOKS = [
   ...readdirSync(dir).filter((n) => n.endsWith('.json') && !NOT_KEPT.has(n)).map((name) => [name, JSON.parse(readFileSync(new URL(name, dir), 'utf8')).before]),
   ['nothing', { id: 'n', v: 2, title: 'N', editions: [{ id: 'e1' }], lists: {} }],

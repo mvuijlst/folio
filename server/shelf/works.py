@@ -513,10 +513,11 @@ def to_reads(book):
         if isinstance(current['listed'], dict):
             current['listed'].pop('read', None)   # the read's id, said for the way back
         if not current.get('started') and isinstance((current['listed'] or {}).get('started') if isinstance(current['listed'], dict) else None, str) \
-                and not _after(current['listed']['started'], current.get('date')):   # never a day after the read ended (3.15.2)
+                and current['listed']['started'] and not _after(current['listed']['started'], current.get('date')):   # never a day after the read ended (3.15.2)
             current['started'] = current['listed']['started']   # a read finished without a review keeps it on its list entry
         del lists[status]
-    if open_read is not None and open_read['state'] == 'reading' and not open_read.get('started') and isinstance((open_read.get('listed') or {}).get('at'), str):
+    # Not where the entry says it isn't known (`started: ''`, reading.js setStartDay).
+    if open_read is not None and open_read['state'] == 'reading' and not open_read.get('started') and (open_read.get('listed') or {}).get('started') != '' and isinstance((open_read.get('listed') or {}).get('at'), str):
         open_read['started'] = open_read['listed']['at'][:10]
     if open_read is not None:
         progress = {k: out[k] for k in PROGRESS if out.get(k) is not None}
@@ -645,7 +646,7 @@ def one_for_the_list(reads):
     if listed.get('started') and listed['started'] == entry.get('started'):
         listed.pop('started')   # the day was the entry's
     latest['listed'] = entry
-    if not latest.get('started') and isinstance(entry.get('started'), str) and not _after(entry['started'], latest.get('date')):
+    if not latest.get('started') and isinstance(entry.get('started'), str) and entry['started'] and not _after(entry['started'], latest.get('date')):
         latest['started'] = entry['started']
     says = (listed.get('date') or listed.get('review') or listed.get('local') or listed.get('sentence') or listed.get('started')
             or listed.get('progress') or isinstance(listed.get('more'), dict) or listed.get('absent') or any(listed.get(k) is not None for k in READ_POST))

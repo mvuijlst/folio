@@ -37,7 +37,7 @@ has not.
   facts, cover, people and the lists of where that copy is. A second edition found by scanning
   or describing is added to the book it is an edition of, without asking (*Keep separate* if
   not). A book can be read more than once, each read of one edition, with the day it started
-  and ended, its rating and a review in Markdown; a book's page lists its reads. Series, authors and others with their roles, language and original
+  and ended (each can be corrected), its rating and a review in Markdown; a book's page lists its reads. Series, authors and others with their roles, language and original
   language, categories, tags. A paper copy can be marked *can go* or *gone* without losing the
   book. A book read long ago can be *read, I don’t know when*, or read in a year alone; a
   cookbook or a dictionary is a *reference work*, not a book waiting to be read.

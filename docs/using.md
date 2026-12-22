@@ -384,7 +384,9 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   read's review (*Mark as read* finishes it as it is, even where the book has a sentence); a book
   given up without a review is still a read of its own, given up that day, of the edition you were
   reading, and so is one marked as read with nothing written and no day (it keeps the day it
-  began). The first words of a review begun while reading belong to that read: its start day and
+  began). That day is the one the book went to *Reading*; where it is wrong, **Started on** in the review
+  form (*Add review*, or the pencil of a read) corrects it, or takes it off with *Not known*, and it
+  stays off. The first words of a review begun while reading belong to that read: its start day and
   edition stay. *Start reading* a book read before starts again at the first page, and its earlier
   reads stay as they were, also when the book went by *To read* first.
   A book you have read but never logged, and can't say when, takes **Read, I don’t know when**
@@ -504,8 +506,8 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   books on, and under *Edit lists*.
 - **In the covers view the covers stand on one base line**, whether or not a book has a rating
   or a date under it.
-- **Reviews.** A book can have any number, each with an optional reading date and an optional
-  rating from 0 to 10, written in Markdown (emphasis, links, quotes, lists, images). The rating
+- **Reviews.** A book can have any number, each with an optional reading date, an optional day it was
+  started and an optional rating from 0 to 10, written in Markdown (emphasis, links, quotes, lists, images). The rating
   shown in lists is that of the latest review that gives one. Reviews are searched too.
   A review written while the book is still on *Reading* has no reading date: it stays with that
   read, *Mark as read* finishes it (dated today, with Undo) without asking again, and only then
@@ -514,6 +516,8 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   read* opens the form on it, to change it into your review and rate it, or save it as it is.
   Once you have typed in a review (or any other form), a tap beside it leaves it open, and
   Cancel, ×, Escape or Back first ask *Throw away what you wrote?*; only Save closes it straight away.
+  A form that can't be saved says why beside its buttons. While a sheet is open, Tab stays in it, and
+  closed with Escape it gives the focus back to the book it was opened from.
   A new version of Folio never reloads over it: the offer to reload waits until the form is
   closed, a *Reload* pressed after you started typing asks the same question, and reloading or
   closing the tab makes the browser ask whether to leave.
@@ -641,7 +645,8 @@ With more than one edition:
   reads in the booklog their pages there too.
 - **A read is of one edition.** In a review, *Edition read* chooses among the book's editions
   (a new read starts with the main one), or *Another edition…* adds one and comes back to the
-  read with it chosen. Its facts are changed on its sheet (*Edit this edition*), so correcting a
+  read with it chosen; filled in by hand, it starts with the format and language of the edition beside
+  it and nothing else. Its facts are changed on its sheet (*Edit this edition*), so correcting a
   publisher changes it for every read of that edition.
 - **Combine with another book…** at the bottom of a book's details moves another book's
   editions and reads into this one, and that book goes (*Undo* in the message). The one in the

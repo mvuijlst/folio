@@ -11,6 +11,7 @@
 //    waits to sync are as stored, and a reload shows the same (2.2).
 // 4. Back from Type the ISBN leaves no empty scanner behind (2.4).
 // (5–9 below; 10: an audiobook's lengths in English, and the time left typed as h:mm.)
+// (15–17: the start day corrected and taken off, focus in sheets, another edition by hand.)
 //
 // Needs Chrome (CHROME=path, else the usual places): chrome.mjs serves the app and drives it.
 import { start, seeding, log, sleep, until, check } from './chrome.mjs';
@@ -66,6 +67,10 @@ const BOOKS = [
   { id: 'ownday', v: 2, title: 'Own Day', author: 'Jo Tester', added: '2011-12-01T10:00:00.000Z', lists: {}, modified: at,
     editions: [{ id: 'e1', format: 'paper', publisher: 'Day Press', pages: 100, added: '2011-12-01T10:00:00.000Z' }],
     reads: [{ id: 'o', ed: 'e1', state: 'finished', date: '2011-12-10' }] },
+  // Being read, its start day taken from the day it went on Reading: wrong (15); another edition by hand (17).
+  { id: 'begun', v: 2, title: 'Begun Book', author: 'Mo Tester', added: '2026-12-01T10:00:00.000Z', main: 'e1', lists: {}, modified: at,
+    editions: [{ id: 'e1', format: 'paper', language: 'en', isbn: '9780000000002', publisher: 'First Press', date: '1998', pages: 210, added: '2026-12-01T10:00:00.000Z' }],
+    reads: [{ id: 'bg', ed: 'e1', state: 'reading', started: '2026-12-10', date: '', listed: { at } }] },
   // An audiobook under way, its lengths kept as the booklog has them (10).
   { id: 'heard', v: 2, title: 'Heard Book', author: 'Lou Tester', added: '2026-12-01T10:00:00.000Z', lists: {}, modified: at,
     editions: [{ id: 'e1', format: 'audiobook', publisher: 'Ear Press', duration: '20u 27m', added: '2026-12-01T10:00:00.000Z' }],
@@ -376,8 +381,98 @@ try {
   await finds('wyrmlings', 'Planned Book', 'tag: wyrmlings');
   log('14. the search found words in any order and said why; a tag opened as a place; nothing found there led to the whole shelf and back');
 
+  // 15. The day a read started: taken off (and so after a reload), and given while marking as read,
+  // never after the day it was read; what is wrong is said where it is seen.
+  const setDate = (name, value) => a.eval(`(() => { const i = document.querySelector('#sheet input[name="${name}"]'); i.value = '${value}'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const valueOf = (name) => a.eval(`document.querySelector('#sheet input[name="${name}"]')?.value ?? null`);
+  const onScreen = (selector) => a.eval(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el || el.hidden || !el.textContent) return false;
+    const r = el.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!at && (at === el || el.contains(at));
+  })()`);
+  const bg = async () => (await a.stored('begun')).reads.find((r) => r.id === 'bg');
+  await a.load(`${ORIGIN}/#/?book=begun`);
+  await a.see('Reading since');
+  await a.click('.section-links .link-btn', 'Add review');
+  await until('[A] the form with the day it started', async () => (await valueOf('started')) === '2026-12-10');
+  check((await valueOf('date')) === null, '[A] a book being read has no reading date to fill in');
+  await a.click('#sheet .date-swap', 'Not known');
+  await a.click('#sheet button[type="submit"]', 'Save');
+  await until('[A] the start day off the read', async () => { const r = await bg(); return !r.started && r.listed.started === ''; });
+  check(!(await bg()).review, '[A] a start day alone makes no review');
+  await a.load(`${ORIGIN}/#/?book=begun`);
+  await a.see('Mark as read');
+  check(!(await a.text()).includes('Reading since'), '[A] after a reload the start day should still be off');
+  await a.click('button', 'Mark as read');
+  await until('[A] Finished it', async () => (await valueOf('date')) === today());
+  check((await valueOf('started')) === '', '[A] Mark as read should know no start day');
+  await setDate('date', '2026-12-05');
+  await setDate('started', '2026-12-06');
+  await a.click('#sheet button[type="submit"]', 'Save');
+  await until('[A] why it isn’t saved, on screen', () => onScreen('#sheet .sheet-actions .field-error'));
+  check((await bg()).state === 'reading', '[A] a start day after the end must not be saved');
+  await setDate('started', '2026-12-01');
+  await a.click('#sheet button[type="submit"]', 'Save');
+  await until('[A] read, from the day given', async () => { const r = (await a.stored('begun')).reads[0]; return r.state === 'finished' && r.started === '2026-12-01' && r.date === '2026-12-05'; });
+  // On a read that ended, by its pencil: corrected.
+  await a.load(`${ORIGIN}/#/?book=oneday`);
+  await a.click('button[aria-label="Edit review"]');
+  await until('[A] its start day in the form', async () => (await valueOf('started')) === '2023-04-04');
+  await setDate('started', '2023-04-02');
+  await a.click('#sheet button[type="submit"]', 'Save');
+  await until('[A] the start day corrected, the rest as it was', async () => {
+    const r = (await a.stored('oneday')).reads[0];
+    return r.started === '2023-04-02' && r.date === '2023-04-04' && r.review.text === 'Quick.' && r.review.rating === 6;
+  });
+  log('15. a start day was taken off, stayed off, and was given and corrected in the review form');
+
+  // 16. A sheet has the focus while it is open: Tab stays in it, the shelf behind can't be reached,
+  // and closed, the focus is back on the row it was opened from, drawn again meanwhile or not.
+  await a.load(`${ORIGIN}/#/`);
+  await until('[A] the shelf', async () => (await rows()).length > 5);
+  const focusOn = () => a.eval(`document.activeElement?.closest('#library [data-id]')?.dataset.id || ''`);
+  await a.eval(`(() => { const r = document.querySelector('#library [data-id="planned"]'); r.focus(); r.click(); })()`);
+  await until('[A] the focus in the sheet', () => a.eval(`document.querySelector('#sheet.open')?.contains(document.activeElement)`));
+  const stops = new Set();
+  for (let i = 0; i < 40; i++) {
+    await a.key('Tab', 'Tab', 9);
+    const where = await a.eval(`(() => { const el = document.activeElement; return !el || el === document.body ? 'none' : el.closest('#sheet') ? 'sheet' : el.closest('#toast') ? 'toast' : 'page: ' + el.outerHTML.slice(0, 80); })()`);
+    stops.add(where);
+  }
+  check(stops.has('sheet') && ![...stops].some((w) => w.startsWith('page')), `[A] Tab should stay in the sheet, went to ${[...stops].join(' | ')}`);
+  await a.key('Escape');
+  await until('[A] the focus back on the row', async () => (await focusOn()) === 'planned', 3000);
+  // The same where the book was saved meanwhile, and its row drawn anew.
+  await a.eval(`(() => { const r = document.querySelector('#library [data-id="between"]'); r.focus(); r.click(); })()`);
+  await a.click('.section-links .link-btn', 'Add review');
+  await a.type('textarea[name="text"]', 'Alongside.');
+  await a.click('#sheet button[type="submit"]', 'Save');
+  await until('[A] the review saved, back on the page', async () => (await a.stored('between')).reads[0].review?.text === 'Alongside.' && !(await a.eval(`!!document.querySelector('#sheet textarea')`)));
+  await sleep(300);
+  await a.key('Escape');
+  await until('[A] the focus on the row drawn again', async () => (await focusOn()) === 'between', 3000);
+  check(await a.eval(`![...document.querySelectorAll('#app, #bar, .dock, #scanner, #sheet')].some((el) => el.inert)`), '[A] with nothing open, everything can be reached');
+  log('16. a sheet kept the focus, and gave it back to the row it came from');
+
+  // 17. Another edition filled in by hand starts without the ISBN, publisher, year and pages of the
+  // one beside it, and only what is typed is marked as yours.
+  await a.load(`${ORIGIN}/#/?book=begun`);
+  await a.click('button[aria-label="Edit review"], button[aria-label="Add review"]');
+  await a.eval(`document.querySelector('#sheet .edition-box').open = true`);
+  await a.click('#sheet .edition-links .link-btn', 'Another edition');
+  await until('[A] the form for another edition', async () => (await head()) === 'Another edition');
+  check((await a.eval(`['isbn', 'publisher', 'date', 'pages'].map((n) => document.querySelector('#sheet input[name="' + n + '"]').value).join('')`)) === '', '[A] another edition should start without what makes the first one itself');
+  await a.type('#sheet input[name="publisher"]', 'Second Press');
+  await a.click('#sheet button[type="submit"]', 'Add');
+  await until('[A] the edition, with only the publisher as typed', async () => {
+    const e = (await a.stored('begun')).editions.find((x) => x.publisher === 'Second Press');
+    return e && !e.isbn && !e.pages && !e.date && e.language === 'en' && JSON.stringify(e.from) === '{"publisher":"you"}';
+  });
+  log('17. another edition by hand took over neither ISBN, publisher, year nor pages');
+
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
-  console.log('ok: the regressions of the reviews of 3.18.0 and 3.19.0 stay fixed, and Around this date and the hollow dots work');
+  console.log('ok: the regressions of the reviews stay fixed, and what they cover beside works');
   await finish();
 } catch (err) {
   await finish(err);

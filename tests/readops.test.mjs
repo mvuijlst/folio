@@ -110,3 +110,87 @@ test('readops: a reread starts from the edition last read', () => {
   R.start(b, { at: AT });
   assert.equal(b.main, 'e2');
 });
+
+/* The review form's Save (reading.js reviewProblem, saveReview), with the day the read started. */
+
+const TODAY = '2026-12-22';
+const words = (x = {}) => ({ text: '', date: '', rating: null, ed: 'e1', started: '', ...x });
+const underWay = (listed = {}) => ({ id: 'b', v: 2, title: 'B', main: 'e1', lists: {}, editions: [{ id: 'e1' }],
+  reads: [{ id: 'b-open', ed: 'e1', state: 'reading', date: '', started: '2026-12-10', listed: { at: '2026-12-10T08:00:00.000Z', ...listed } }] });
+/** As the server stores it and gives it back through the shape a book was kept in before. */
+const thereAndBack = (b) => toReads(fromReads(b));
+
+test('the review form: what is wrong with what it says', () => {
+  const wrong = (said, opening = {}, how = {}) => R.reviewProblem(words(said), words(opening), { today: TODAY, ...how })?.problem ?? null;
+  assert.equal(wrong({ rating: 11 }), 'rating');
+  assert.equal(wrong({ date: '20' }, {}, { yearOnly: true }), 'year');
+  assert.equal(wrong({ started: '2026-12-10', date: '2026-12-09' }), 'order');
+  assert.equal(wrong({ started: '2026-12-10', date: '2026-12-10' }), null);
+  assert.equal(wrong({ started: '2026-12-23', text: 'x' }), 'ahead');
+  assert.equal(wrong({ started: '2026-12-10', date: '2026-12-09', text: 'new words' }, { started: '2026-12-10', date: '2026-12-09' }), null, 'stored so before: the words can be corrected');
+  assert.equal(wrong({}), 'nothing');
+  assert.equal(wrong({}, {}, { finish: true }), null);
+  assert.equal(wrong({ started: '2026-12-01' }, {}, { isNew: true }), 'nothing', 'a new review of nothing but a start day');
+  assert.equal(wrong({ started: '2026-12-01' }, {}, { isNew: true, midway: true }), null);
+  assert.equal(wrong({}, { started: '2026-12-01' }), null, 'taken off a read that is there');
+});
+
+test('the start day of the read going on: corrected, taken off, and so when it ends', () => {
+  for (const day of ['2026-12-05', '']) {
+    const b = underWay();
+    const opening = words({ started: R.startShown(b, null, { going: true }) });
+    assert.equal(opening.started, '2026-12-10');
+    const { target, read } = R.saveReview(b, words({ started: day }), opening, { midway: true, goingId: 'b-open' });
+    assert.equal(target, null);   // nothing written: no review made for it
+    assert.equal(read.id, 'b-open');
+    assert.equal(R.startedDay(b), day);
+    assert.deepEqual(thereAndBack(b), b);
+    // Mark as read from there, with the form as it opens then.
+    const then = words({ started: R.startShown(b, null, { going: true }) });
+    assert.equal(then.started, day);
+    R.saveReview(b, { ...then, date: TODAY, text: 'Good.', rating: 8 }, { ...then, date: TODAY }, { finish: true, id: 'new' });
+    const ended = b.reads.filter((r) => r.state === 'finished');
+    assert.deepEqual(ended.map((r) => [r.started ?? '', r.date, r.review.text]), [[day, TODAY, 'Good.']]);
+    assert.deepEqual(thereAndBack(b).reads.map((r) => r.started ?? ''), [day]);
+  }
+});
+
+test('the start day given while finishing wins over the one the read had', () => {
+  for (const day of ['2026-12-01', '']) for (const review of [null, 'said']) {
+    const b = underWay();
+    const opening = words({ started: '2026-12-10', date: TODAY });
+    R.saveReview(b, words({ started: day, date: TODAY, ...(review && { text: 'Good.' }) }), opening, { finish: true });
+    assert.deepEqual(thereAndBack(b).reads.map((r) => [r.state, r.started ?? '', r.date]), [['finished', day, TODAY]]);
+  }
+});
+
+test('the start day of a read that ended: given, corrected, taken off, the rest as it was', () => {
+  const b = toReads({ id: 'b', v: 2, title: 'B', main: 'e1', editions: [{ id: 'e1' }], lists: { read: { at: '2024-05-01T10:00:00.000Z', started: '2024-04-01' } },
+    reviews: [{ id: 'r1', ed: 'e1', date: '2024-05-01', rating: 7, text: 'Fine.' }] });
+  assert.equal(R.startShown(b, 'r1'), '2024-04-01');
+  let opening = words({ text: 'Fine.', date: '2024-05-01', rating: 7, started: '2024-04-01' });
+  for (const day of ['2024-04-11', '', '2024-03-02']) {
+    const said = { ...opening, started: day };
+    R.saveReview(b, said, opening, { review: R.reviewById(b, 'r1') });
+    assert.deepEqual(thereAndBack(b).reads.map((r) => [r.id, r.started ?? '', r.date, r.review]), [['r1', day, '2024-05-01', { text: 'Fine.', rating: 7 }]]);
+    // On the review itself, so publishing puts it on the post (or takes it off).
+    assert.equal(fromReads(b).reviews[0].started ?? '', day);
+    opening = said;
+  }
+});
+
+test('words with a start day and no end are a read, not the book’s note', () => {
+  const b = { id: 'b', v: 2, title: 'B', main: 'e1', lists: {}, editions: [{ id: 'e1' }], reads: [] };
+  R.saveReview(b, words({ text: 'In bits.', started: '2024-01-02' }), words(), { id: 'n' });
+  assert.equal(b.synopsis, undefined);
+  assert.deepEqual(thereAndBack(b).reads.map((r) => [r.id, r.started, r.review.text]), [['n', '2024-01-02', 'In bits.']]);
+});
+
+test('ended elsewhere while the form was open: the words are that read’s, and its day stays', () => {
+  const b = underWay();
+  R.finishReading(b, { review: null, day: '2026-12-20' });
+  const opening = words({ started: '2026-12-10' });
+  const { ended, target } = R.saveReview(b, { ...opening, text: 'Good.' }, opening, { midway: true, goingId: 'b-open' });
+  assert.equal(ended.id, 'b-open');
+  assert.deepEqual([target.id, target.date, target.text, !!target.begun], ['b-open', '2026-12-20', 'Good.', false]);
+});

@@ -105,6 +105,9 @@ venv/bin/python manage.py sync_boeken --user NAME             # fetch, publish, 
 - **When a read started** is the post's `started` (since 3.1; the day a read on *Reading*
   started is still the post's `date`). Until it is published the import keeps the app's (3.0.1),
   and the book stays pending: its state says what start days the posts hold (`starts`, tracks 5).
+  That goes for a day corrected or taken off too: while `starts` waits, the import takes no start day
+  from a post (`merged_reviews`, `starts_wait`). On *Reading* the day is on the list entry, which
+  the import keeps whatever it was corrected to, also as `started: ''`: not known.
 - **Not yet:** a review without a reading date on a book that is already read stays in the app.
 
 ## Adding a book to the booklog

@@ -50,8 +50,9 @@ export const readGoingOn = (book) => { const read = listedRead(book); return rea
 /** The reading list the book is on: 'to-read', 'reading', 'read', 'abandoned', or null. */
 export const listOf = (book) => { const read = listedRead(book); return read ? Object.keys(STATE_OF_LIST).find((id) => STATE_OF_LIST[id] === read.state) : null; };
 
-/** The day a read began: as said when it began, else the day of its time on Reading. */
-const startOf = (entry) => (typeof entry?.started === 'string' && entry.started ? entry.started : typeof entry?.at === 'string' ? localDay(entry.at) : '');
+/** The day a read began: as said when it began, else the day of its time on Reading. An entry whose
+    `started` is '' says it is not known (setStartDay). */
+const startOf = (entry) => (typeof entry?.started === 'string' ? entry.started : typeof entry?.at === 'string' ? localDay(entry.at) : '');
 
 /** The book's `rating`, shown in lists: that of the latest read that gives one. */
 export function settle(book) {
@@ -133,8 +134,8 @@ function putOn(book, listId, entry, id = makeId()) {
 /** `entry` as what the read's list says of it, and the day the read started where the read doesn't say it. → the read. */
 function relist(read, entry) {
   read.listed = entry;
-  if (!read.started && typeof entry.started === 'string') read.started = entry.started;
-  if (read.state === 'reading' && !read.started && typeof entry.at === 'string') read.started = entry.at.slice(0, 10);
+  if (!read.started && typeof entry.started === 'string' && entry.started) read.started = entry.started;
+  if (read.state === 'reading' && !read.started && entry.started !== '' && typeof entry.at === 'string') read.started = entry.at.slice(0, 10);
   return read;
 }
 
@@ -285,8 +286,9 @@ function keepEnded(book, read) {
   const entry = read.listed;
   const started = typeof entry?.started === 'string' ? entry.started : '';
   // One with nothing at all, not even when it began, beside a read of its kind that says something, was
-  // only that list's: it goes, never to be opened again as the next read.
-  if (!started && !read.started && readsOf(book).some((r) => r !== read && r.state === read.state && !blank(r))) {
+  // only that list's: it goes, never to be opened again as the next read. (One whose start day was said
+  // not to be known did begin: its entry says '', setStartDay.)
+  if (!started && !read.started && entry?.started !== '' && readsOf(book).some((r) => r !== read && r.state === read.state && !blank(r))) {
     readsOf(book).splice(readsOf(book).indexOf(read), 1);
     return;
   }
@@ -392,7 +394,7 @@ function readFor(book, id) {
  */
 function asNote(book, id, fields, midway) {
   const text = String(fields.text ?? '');
-  if (midway || fields.date || fields.rating != null || !text.trim()) return false;
+  if (midway || fields.date || fields.started || fields.rating != null || !text.trim()) return false;
   const ref = isObj(book.synopsisRef) ? book.synopsisRef : null;
   const sentenceRead = readsOf(book).find((r) => r.sentence && r.id === id);
   const isNote = book.synopsis && (ref ? ref.id === id : sentenceRead || id === `${book.id}-sentence`);
@@ -408,7 +410,7 @@ function asNote(book, id, fields, midway) {
 }
 
 /**
- * Writes `fields` (text, date, rating, ed) into read `id`, or into a new one with that id. Saved undated
+ * Writes `fields` (text, date, rating, ed; the day it started: setStartDay) into read `id`, or into a new one with that id. Saved undated
  * while the book is being read (`midway`), it is the words begun for the read going on, which finishing
  * it completes (draft); dated, it is a read of its own. → the read.
  */
@@ -438,7 +440,7 @@ export function edit(book, id, fields, { midway = false } = {}) {
       const { listed, progress: got } = read;
       delete read.listed; delete read.progress;
       const next = { id: freeId(book, 'open'), ...(book.main && { ed: book.main }), state: read.state, date: '', listed, ...(got && { progress: got }) };
-      if (read.state === 'reading' && typeof listed.started === 'string') next.started = listed.started;
+      if (read.state === 'reading' && typeof listed.started === 'string' && listed.started) next.started = listed.started;
       readsOf(book).push(next);
     }
     if (read.state !== 'abandoned') read.state = 'finished';
@@ -460,6 +462,24 @@ export function edit(book, id, fields, { midway = false } = {}) {
   return read;
 }
 
+/**
+ * The day read `id` started, said, corrected or ('') not known. A read going on has it on its list
+ * entry as well, which says '' where it isn't known: the day the book went to Reading would stand in
+ * for it otherwise. So has one that ended with nothing said, not even when. Any other read says it
+ * itself, and its list entry no more: what one of the two still said would come back at the next
+ * sync or import. → the read, or null when there is none.
+ */
+export function setStartDay(book, id, day) {
+  const read = readById(book, id);
+  if (!read) return null;
+  if (day) read.started = day; else delete read.started;
+  if (isObj(read.listed)) {
+    if (read.state === 'reading' || blank(read)) read.listed.started = day || '';
+    else delete read.listed.started;
+  }
+  return read;
+}
+
 /** Begin (or go on with) the words of the read going on: undated until the read ends. */
 export function draft(book, id, fields) {
   const { date, ...rest } = fields;
@@ -473,6 +493,7 @@ export function draft(book, id, fields) {
  */
 function end(book, listId, written, { day, at, started, group }) {
   const going = readGoingOn(book);
+  const notKnown = !started && going?.listed.started === '';
   if (written) {
     if (listId === 'abandoned') written.state = 'abandoned';
     else if (written.state !== 'abandoned') written.state = 'finished';
@@ -487,7 +508,7 @@ function end(book, listId, written, { day, at, started, group }) {
   let target;
   const there = new Set(readsOf(book));
   // One with nothing said keeps its start day on the entry as well, where the shape kept before 3.13.0 has it.
-  if (written && !listedRead(book)) { offGroup(book, listId, group); target = relist(written, { at, ...(written.started && blank(written) && { started: written.started }) }); }
+  if (written && !listedRead(book)) { offGroup(book, listId, group); target = relist(written, { at, ...(blank(written) && (written.started || notKnown) && { started: written.started || '' }) }); }
   else target = move(book, listId, { at, group });
   // The day the read began goes to a read made for the list now, never to one that was there before.
   // (Not where the read going on stays, words begun in it: the day is that read's.)
@@ -663,6 +684,61 @@ export function editReading(book, id, fields, { midway = false } = {}) {
   const read = onReads(book, (b) => edit(b, id, fields, { midway }));
   return reviewById(book, read?.id ?? id);
 }
+/** What the review form shows as the day the read started: of read `id`, else (`going`) of the read going on. */
+export const startShown = (book, id, { going = false } = {}) => (id && isReads(book) && readById(book, id)?.started) || (going && startedDay(book)) || '';
+
+/**
+ * What is wrong with what the review form says, as {field, problem}, or null. `said`: {text, date,
+ * rating, ed, started}, `opening` the same as the form opened. A start day after the end is only wrong
+ * where one of the two was changed: one stored so before must not stand in the way of a correction
+ * of the words. `finish`: the read ends with this, whatever it says.
+ */
+export function reviewProblem(said, opening, { today = localDay(), yearOnly = false, finish = false, midway = false, isNew = false } = {}) {
+  const changed = (f) => (said[f] ?? '') !== (opening[f] ?? '');
+  if (said.rating != null && !(said.rating >= 0 && said.rating <= 10)) return { field: 'rating', problem: 'rating' };
+  if (yearOnly && said.date && !(/^\d{4}$/.test(said.date) && said.date >= '1900' && said.date <= today.slice(0, 4))) return { field: 'year', problem: 'year' };
+  if (said.started && (changed('started') || changed('date'))) {
+    if (said.started > today) return { field: 'started', problem: 'ahead' };
+    if (/^\d{4}-\d\d-\d\d$/.test(said.date || '') && said.started > said.date) return { field: 'started', problem: 'order' };
+  }
+  // Only a start day says enough of a read that is there (the one going on, one edited), not of a new one.
+  if (!said.text && !said.date && said.rating == null && !finish && !(changed('started') && (midway || !isNew))) return { field: 'text', problem: 'nothing' };
+  return null;
+}
+
+/**
+ * Save in the review form: what it says, into the book (one with reads, as the app keeps it).
+ * `review`: the one edited, as the form got it, or null for a new one; `goingId`: the read going on as
+ * the form opened. → {target, read, ended}: the review as the book now has it (null when nothing was
+ * said), the read it is of, and the read `goingId` where that ended elsewhere meanwhile (another tab
+ * marked the book as read): the words are then a finished review of it, with the day it ended.
+ */
+export function saveReview(book, said, opening, { review = null, goingId = null, midway = false, finish = false, dateless = false, group = STATUS, id = makeId() } = {}) {
+  const going = goingId ? readById(book, goingId) : null;
+  const ended = going && !OPEN.has(going.state) ? going : null;
+  const midwayNow = midway && !ended;
+  // One gone from the shelf meanwhile (deleted on another device) comes back as it was, then changed.
+  if (review && !reviewById(book, review.id)) putBackIn(book, { ...review });
+  // Read, not when (only its list said it): what is given here is that read's, words alone too.
+  const notWhen = dateless && readsOf(book).find((r) => r.listed && r.state === 'finished' && !r.date && !r.review);
+  const nothing = !said.text && !said.date && said.rating == null;
+  const into = ended ? ended.id : review?.id || notWhen?.id || (nothing ? null : id);
+  // A read that was there when the form opened gets only what was changed in the form: the edition,
+  // rating, day or words changed elsewhere meanwhile (another tab) stay as they are now, and what
+  // was changed here wins over the same thing changed there (review of 3.19.0, 4.1). It also keeps
+  // the day a read ended elsewhere meanwhile. A new read gets everything the form says.
+  const changed = Object.fromEntries(Object.entries(said).filter(([f, v]) => (v ?? null) !== (opening[f] ?? null)));
+  const starts = 'started' in changed;
+  const { started, ...fields } = review || ended ? changed : said;
+  // Saved undated while reading: the review begun for this read, which Mark as read finishes as it is.
+  const target = into && !(midwayNow && nothing && !review)
+    ? editReading(book, into, { ...fields, ...(starts && said.started && { started: said.started }) }, { midway: midwayNow }) : null;
+  if (finish) finishReading(book, { review: target?.id ?? null, day: said.date, group });
+  const read = (target && readById(book, target.id)) || (midwayNow ? readGoingOn(book) : listedRead(book));
+  if (starts && read && !(said.started && read.date && said.started.slice(0, 10) > read.date)) setStartDay(book, read.id, said.started);
+  return { target: target && reviewById(book, target.id), read, ended, fields: review || ended ? fields : said };
+}
+
 /** Begin (or go on with) the review of the read going on (draft). → the review. */
 export function saveDraft(book, id, fields) {
   const read = onReads(book, (b) => draft(b, id, fields));

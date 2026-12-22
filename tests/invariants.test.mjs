@@ -10,6 +10,8 @@
 //   4. What is done to the read going on never changes an earlier read.
 //   5. Every read keeps its id through the shape a book was kept in before, there and back (a server
 //      job's change to something else took that way, and a reread lost its earlier review by it).
+//   6. The day a read started, once said, corrected or taken off by hand, stays so: through that same
+//      way there and back, and through the end of the read.
 //
 // Seeded, so a run is the same every time; FOLIO_PROPERTY_RUNS=20000 node --test tests/invariants.test.mjs
 // looks further.
@@ -86,6 +88,15 @@ const STEPS = {
     if (!r) return null;
     R.editReading(b, r.id, { date: r.date, rating: 1 + Math.floor(x * 10), text: `Edited ${n}.`, ed: r.ed });
     return { edits: r.id };
+  },
+  'its start day': (b, n, x) => {
+    // The review form: the start day of any read said, corrected or (a third of the time) taken off.
+    const r = pick((b.reads || []).filter((y) => !y.sentence), (x * 7) % 1);
+    if (!r) return null;
+    const day = x < 0.33 ? '' : dayOf(-30 + Math.floor(x * 10));
+    if (day && r.date && day > r.date) return null;
+    R.setStartDay(b, r.id, day);
+    return { edits: r.id, started: [r.id, day] };
   },
   'on a list': (b, n, x) => { R.moveTo(b, pick(LISTS, x), { at: atOf(n), group: GROUP, id: `m${n}` }); return { lists: true }; },
   'off the reading lists': (b) => { R.leave(b, { group: GROUP }); return { lists: true }; },
@@ -164,7 +175,7 @@ function broken(before, after, step, did) {
   // 2. The read going on is the same read until it ends: it keeps its id and its start day. (Not the
   //    book's note standing in for it, `sentence`: that is the book's, its post on the booklog.)
   const goingBefore = R.readGoingOn(before), goingAfter = R.readGoingOn(after);
-  if (goingBefore && goingAfter && !goingBefore.sentence && step !== 'start' && !ends) {
+  if (goingBefore && goingAfter && !goingBefore.sentence && step !== 'start' && !ends && !did.started) {
     if (goingAfter.id !== goingBefore.id) out.push(`2: the read going on was ${goingBefore.id}, is now ${goingAfter.id}`);
     else if ((goingAfter.started || '') !== (goingBefore.started || '')) out.push(`2: the read going on started ${goingBefore.started}, now ${goingAfter.started}`);
   }
@@ -198,6 +209,11 @@ function broken(before, after, step, did) {
   const there = (b) => (b.reads || []).map((r) => `${r.id} ${r.state} ${r.date}`).sort().join(', ');
   const kept = settle(structuredClone(after)), back = toReads(fromReads(kept));
   if (there(back) !== there(kept)) out.push(`5: reads after '${step}' [${there(kept)}] came back as [${there(back)}]`);
+  // 6. Its start day too; and a read that ends has the day it had while it went on, or none.
+  const starts = (b) => (b.reads || []).map((r) => `${r.id} ${r.started || '-'}`).sort().join(', ');
+  if (starts(back) !== starts(kept)) out.push(`6: start days after '${step}' [${starts(kept)}] came back as [${starts(back)}]`);
+  if (did.started && (now.get(did.started[0])?.started || '') !== did.started[1]) out.push(`6: read ${did.started[0]} should have started '${did.started[1]}'`);
+  if (ends && goingBefore && !goingBefore.sentence && now.has(goingBefore.id) && (now.get(goingBefore.id).started || '') !== (goingBefore.started || '')) out.push(`6: read ${goingBefore.id} started '${goingBefore.started || ''}', ended with '${now.get(goingBefore.id).started || ''}'`);
   return out;
 }
 

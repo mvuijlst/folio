@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import {
   upgrade, settle, mainEdition, faceEdition, shelves, newWork, addEdition, findWork, volumeOf, combine, split, twins, twinsOf, setApart, flatView, fold,
   firstOut, writerOrder, categoriesLike, blankEdition, fillEdition, placeEdition, sameTitle, titleLikeness,
-  mayFill, cameFrom, byHand, SOURCED, YOU,
+  mayFill, cameFrom, byHand, alike, SOURCED, YOU,
 } from '../works.js';
 
 const dir = new URL('./fixtures/works/', import.meta.url);
@@ -382,6 +382,17 @@ test('where details came from: what you set or cleared is not filled again', () 
   const book = { categories: [] };
   byHand({ categories: [] }, book, ['categories'], 'workFrom');
   assert.equal(book.workFrom, undefined);             // nothing changed, nothing said
+});
+
+test('another edition filled in by hand starts with the format and language of the one beside it, not with what makes that one itself', () => {
+  const from = { id: 'e1', format: 'ebook', language: 'nl', isbn: '9789000000001', asin: 'B0', publisher: 'Meulenhoff', date: '1998', pages: 336, duration: '3u', title: 'Anders', publication: 'x', people: [{ name: 'V' }], thumb: 'x', from: { pages: 'kb' } };
+  assert.deepEqual(alike(from), { format: 'ebook', language: 'nl' });
+  assert.deepEqual(alike(null), {});
+  // Saved with only a publisher typed: that alone is yours, the language it came with isn't.
+  const made = { id: 'e2', ...alike(from), publisher: 'Pocket' };
+  byHand(alike(from), made, SOURCED);
+  assert.deepEqual(made.from, { publisher: YOU });
+  assert.equal(mayFill(made, 'pages'), true);
 });
 
 test('an edition carries where its details came from into a new edition', () => {

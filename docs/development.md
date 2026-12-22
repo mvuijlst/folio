@@ -61,7 +61,8 @@ and the calendar's hollow dots (also under a search); an audiobook's lengths sai
 (*20h 27m*) but kept as the booklog's `20u 27m`, with the time left typed as *10:05*; Undo of an
 edition added, seen on the open page; a drop the storage refuses; Back from the release notes; and the
 search: words in any order, why a book was found, a tag as a place and renamed, nothing found there,
-and `/`.
+and `/`; a start day taken off, given and corrected, with its refusal seen on screen; the focus in a
+sheet and back on the row, drawn again meanwhile or not; and another edition by hand.
 Each was a bug the unit suites couldn't see; add the next such one here. It takes about twenty
 seconds. The deploy runs it after the journey.
 
@@ -176,11 +177,24 @@ device, and only once that is done takes the book out of memory, sets its sync m
 
 A form open while another tab changes the book reads the book as it is on save, not as it
 opened: the review form begun while reading (`midway`) whose read ended meanwhile writes into
-that read, with its day, as a finished review (`goingId`, `endedMeanwhile`). Since 3.19.1 the
+that read, with its day, as a finished review (`goingId`). What the form's Save does is
+`reading.js saveReview`, and what it refuses `reviewProblem`; the form itself only asks, says and
+stores. The
 review form gives a read that was there when it opened only the fields changed in it (`all`
-against `opening`, its values as stored then; `reading.js edit` leaves out the others): an
+against `opening`, its values as stored then; `edit` leaves out the others): an
 edition, rating or day changed elsewhere meanwhile stays, and where both changed the same field,
 the form wins (review of 3.19.0, 4.1). A new read gets every field.
+
+What is open on top is all that can be reached: `holdBack` (called whenever a layer opens or closes)
+makes the shelf, the scanner or the sheet under it `inert`. Each layer remembers where the focus was
+(`placeOf`: the element, and the book it is of), and `closeDownTo` gives it back; `renderLibrary` keeps
+the focus on a book it draws again. A sheet takes the focus itself when it opens, before its first
+button; a form then puts it in the field it starts at. Whatever opens over the page goes through `openLayer`.
+A form's refusal is an `errorLine()`, first in its `.sheet-actions` bar, so it is seen wherever the
+sheet has scrolled to; `walk.mjs` checks that it is.
+
+A new edition filled in by hand starts with `works.js alike` (format and language), and what it started
+with isn't marked `YOU`.
 
 Exports decide what may go out before they format it: `exported(picked)` for the lists chosen
 (every format), `exportable(drafts)`, `exportRating` and `exportNote` for a review begun while
@@ -229,7 +243,10 @@ and a read's review where written into a read (*Read, not when*'s pencil). `from
 mark such a read `read: true` where `toReads` would take it for the sentence (`markReads`), so the
 kept shape says it too, and every book kept before comes back as it was. The day a read started
 lives on its review (`started`), or, for a read finished without one, on its list entry
-(`lists.read.started`). Since 3.12.0 everything that looks at a book's history does it on reads:
+(`lists.read.started`). `reading.js setStartDay` says it, corrects it or takes it off. Not known is `started: ''`
+on the list entry of a read going on, or of one that ended with nothing said: without it the day of the
+entry's `at` stands in (`startOf`, `toReads`, `to_reads`), and the read would look like one its list
+alone made (`keepEnded`). Invariant 6 holds it. Since 3.12.0 everything that looks at a book's history does it on reads:
 `W.readsView(book)` is `toReads` worked out once per version of the book (a WeakMap on the book
 object, with a signature of what it is made of: its reviews, lists, progress and `modified`), the
 book itself when it has reads already; `W.readsOfBook`, `W.listedReadOf` and `W.statusOf` read it.

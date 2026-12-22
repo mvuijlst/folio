@@ -1,0 +1,61 @@
+{
+  "about": "Being read, with the review begun; the day it started is said not to be known (`started: ''` on the entry, reading.js setStartDay): the day it went to Reading doesn't stand in for it.",
+  "before": {
+    "id": "b17",
+    "v": 2,
+    "title": "Emma",
+    "main": "e1",
+    "lists": {
+      "reading": {
+        "at": "2026-12-01T19:00:00.000Z",
+        "started": ""
+      }
+    },
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reviews": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "date": "",
+        "rating": null,
+        "text": "So far.",
+        "begun": true
+      }
+    ]
+  },
+  "after": {
+    "id": "b17",
+    "v": 2,
+    "title": "Emma",
+    "main": "e1",
+    "lists": {},
+    "editions": [
+      {
+        "id": "e1",
+        "format": "paper"
+      }
+    ],
+    "reads": [
+      {
+        "id": "r1",
+        "ed": "e1",
+        "state": "reading",
+        "date": "",
+        "review": {
+          "text": "So far.",
+          "rating": null,
+          "draft": true
+        },
+        "listed": {
+          "at": "2026-12-01T19:00:00.000Z",
+          "started": ""
+        }
+      }
+    ]
+  }
+}

@@ -79,6 +79,14 @@ export function factsOf(x) {
   return out;
 }
 
+/**
+ * What a new edition filled in by hand starts with, beside the edition `from`: its format and its
+ * language. Never its ISBN, publisher, year or length: those are what makes it another edition, and
+ * left standing they were saved as typed by you, on an edition they are not of, where no lookup
+ * would correct them (`byHand`).
+ */
+export const alike = (from) => Object.fromEntries(['format', 'language'].filter((key) => !empty(from?.[key])).map((key) => [key, from[key]]));
+
 /** What makes two editions one: the same facts, and the same cover picture. */
 function identity(e) {
   const v = (key) => (empty(e[key]) ? '' : e[key]);
@@ -382,7 +390,7 @@ function oneForTheList(reads) {
   delete listed.listed;
   if (listed.started && listed.started === entry.started) delete listed.started;   // the day was the entry's
   latest.listed = entry;
-  if (!latest.started && typeof entry.started === 'string' && !after(entry.started, latest.date)) latest.started = entry.started;
+  if (!latest.started && typeof entry.started === 'string' && entry.started && !after(entry.started, latest.date)) latest.started = entry.started;
   const says = listed.date || listed.review || listed.local || listed.sentence || listed.started || listed.progress
     || isObj(listed.more) || listed.absent || POST.some((k) => listed[k] != null);
   if (!says) reads.splice(reads.indexOf(listed), 1);
@@ -895,10 +903,11 @@ export function toReads(book) {
     delete lists[status];
     // A read finished without a review keeps the day it started on its list entry (app.js finishRead).
     // Never a day after the read ended: that one began later, a read the entry alone speaks of (3.15.2).
-    if (!current.started && typeof current.listed?.started === 'string' && !after(current.listed.started, current.date)) current.started = current.listed.started;
+    if (!current.started && typeof current.listed?.started === 'string' && current.listed.started && !after(current.listed.started, current.date)) current.started = current.listed.started;
   }
-  // The day a read began: when it went to Reading (the booklog's reading post has it too).
-  if (openRead?.state === 'reading' && !openRead.started && typeof openRead.listed?.at === 'string') openRead.started = openRead.listed.at.slice(0, 10);
+  // The day a read began: when it went to Reading (the booklog's reading post has it too), unless the
+  // entry says it isn't known (`started: ''`, reading.js setStartDay).
+  if (openRead?.state === 'reading' && !openRead.started && openRead.listed?.started !== '' && typeof openRead.listed?.at === 'string') openRead.started = openRead.listed.at.slice(0, 10);
   if (openRead) {
     const progress = Object.fromEntries(PROGRESS.filter((k) => out[k] != null).map((k) => [k, out[k]]));
     if (Object.keys(progress).length) openRead.progress = progress;

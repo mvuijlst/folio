@@ -12,6 +12,25 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.23.0 · 2026-12-22
+
+The day a read started, and forms that say what is wrong.
+
+- **Started on** (*Begonnen op*) stands in the review form beside *Read on* and the rating: the day a
+  read started can be given, corrected, or taken off with *Not known* (*Niet bekend*). Folio takes the
+  day a book went to *Reading*, and where that was wrong there was no way to say so. It works on the
+  read going on, on one that ended, and in *Mark as read*; never after the day it was read. A day
+  taken off stays off: marking the book as read, a sync and the booklog's import leave it so, and a
+  post that had it loses it.
+- **Why something isn't saved** stands in the bar with the buttons, in every form. It was at the
+  bottom of the page, out of view as soon as the cursor went to the field: Save looked dead.
+- **The keyboard in a sheet.** What is open has the focus: Tab goes through the sheet and no longer
+  through the shelf behind it, and after Escape you are back on the book you opened.
+- **Another edition filled in by hand** starts with the format and the language of the one beside it,
+  no longer with its ISBN, publisher, year and pages. Those were saved as typed by you, so no lookup
+  would ever put them right.
+- A day half filled in says so when you save, instead of counting as no day.
+
 ## 3.22.0 · 2026-12-22
 
 Finding a book.

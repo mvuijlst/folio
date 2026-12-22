@@ -24,10 +24,7 @@ const SETTINGS = {
   large: { width: 360, height: 800, touch: true, text: 20 },   // the browser's text at 125% (16 px is usual)
   desktop: { width: 1920, height: 1080 },
 };
-const KNOWN = [
-  // Stage 5: a refusal said below what is on screen.
-  { in: ['phone', 'large', 'desktop'], step: /without a title|nothing in it/, what: /not said on screen/ },
-];
+const KNOWN = [];
 
 const only = process.argv[2];
 if (!only) {

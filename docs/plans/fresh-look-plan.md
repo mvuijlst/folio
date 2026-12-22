@@ -8,7 +8,8 @@ the three rules of stage 4 are in `CLAUDE.md`. The VPS visit of answer 7 was mad
 and production was looked at (answer 6): no book has two reads under one id, 18 reads carry the
 id `<book>-open` (17 planned, one being read) and are the ones stage 0 protects; the book with
 original language `myz` is right (a Mandaean text), so only the name of the language is missing.
-Stages 0 (3.21.3), 1 (3.21.4), 2 (3.21.5) and 3 (3.22.0) are built; the rest is not.
+Stages 0 (3.21.3), 1 (3.21.4), 2 (3.21.5) and 3 (3.22.0) are built, and of stage 5 the four points
+moved up (3.23.0); the rest is not.
 
 The same evening an outside reviewer read the plan against 3.21.2 and endorsed it, with
 amendments. Each was checked against the code. The ones that sharpen a stage are folded into
@@ -412,6 +413,18 @@ under *Where details come from*, the forms under *The cover*), and `styles.css` 
 for its last 350 lines of eight features.
 
 ## Stage 5: UX, each on his say
+
+**The four points moved up (order, 5) are built as 3.23.0, 2026-12-22**: the start day, error
+messages on screen, focus in sheets, another edition by hand. The rest of this list waits for his
+choice. Found while building:
+
+- The import also lost a start day corrected to later than the date of the *Reading* post.
+- A start day not known has to be said (`started: ''` on the list entry), or the day the book went to
+  *Reading* comes back at every conversion. Said nowhere, a read finished without a word or a day
+  also looked like one its list had made, and was dropped beside an earlier read (random histories).
+- Closing a book changes the address, which draws the shelf again: the focus given back was lost
+  with the row. The shelf now keeps the focus on a book it draws again.
+- Another edition by hand keeps the format and the language of the one beside it (Claude's call).
 
 What needs no change, in the readers' words: places, filters and order; scanning with no taps
 per book; one tap with Undo for every status change; never losing typed text; Statistics

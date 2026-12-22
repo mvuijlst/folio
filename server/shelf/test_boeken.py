@@ -343,7 +343,7 @@ class ImportTests(TestCase):
         self.assertNotIn('begun', review)
 
     def test_the_day_a_read_started_is_kept_through_an_import(self):
-        # 3.0: the post doesn't hold it (fill_started, Mark as read); importing the booklog again must not drop it.
+        # 3.0: the post doesn't hold it (Mark as read); importing the booklog again must not drop it.
         self.run_import()
         row = Book.objects.get(uid='boeken-dune')
         dated = [r for r in row.data['reviews'] if r.get('date')]

@@ -335,6 +335,45 @@ class PublishTests(BooklogCase):
         self.assertEqual(self.flat('dune')['reviews'][0]['started'], '2010-03-20')
         self.assertTrue(publish.is_pending(self.flat('dune')))
 
+    def test_a_start_day_corrected_or_taken_off_stays_so_through_an_import(self):
+        # The post still says the old day until the change is published: the import must not bring it back.
+        self.change('dune', lambda data: data['reviews'][0].update(started='2010-03-20'))
+        self.publish()
+        self.import_booklog()
+        for day in ('2010-03-11', None):
+            def said(data):
+                data['reviews'][0].pop('started', None)
+                if day:
+                    data['reviews'][0]['started'] = day
+            self.change('dune', said)
+            self.import_booklog()
+            self.assertEqual(self.flat('dune')['reviews'][0].get('started'), day)
+            self.assertTrue(publish.is_pending(self.flat('dune')))
+            self.publish()
+            self.assertEqual('started: ' in self.post('dune'), bool(day))
+            self.import_booklog()
+            self.assertEqual(self.flat('dune')['reviews'][0].get('started'), day)
+            self.assertFalse(publish.is_pending(self.flat('dune')))
+
+    def test_a_start_day_corrected_while_the_book_is_read_stays_so_later_than_its_post_too(self):
+        at = self.book('katabasis').data['lists']['reading']['at'][:10]
+        for day in ('2001-01-01', '2126-01-01'):
+            self.assertTrue((day < at) == (day == '2001-01-01'))
+            self.change('katabasis', lambda data: data['lists']['reading'].update(started=day))
+            self.import_booklog()
+            self.assertEqual([r['started'] for r in self.book('katabasis').stored['reads'] if r['state'] == 'reading'], [day])
+
+    def test_a_start_day_not_known_stays_so_while_the_book_is_read(self):
+        # `started: ''` on the entry (reading.js setStartDay): the day it went to Reading doesn't stand in for it.
+        self.change('katabasis', lambda data: data['lists']['reading'].update(started=''))
+        self.import_booklog()
+        self.change('katabasis', lambda data: data.update(pagesRead=200))
+        self.publish()
+        self.import_booklog()
+        self.assertEqual(self.book('katabasis').data['lists']['reading']['started'], '')
+        going = [r for r in self.book('katabasis').stored['reads'] if r['state'] == 'reading']
+        self.assertEqual([r.get('started') for r in going], [None])
+
     def test_a_reread_and_a_finished_book_carry_their_start_day(self):
         self.change('dune', lambda data: data['reviews'].append({'id': 'r2', 'date': '2026-06-01', 'started': '2026-05-20', 'rating': 10, 'text': 'Third time.'}))
         def finish(data):
