@@ -212,14 +212,15 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-190](#f-190) | 2026-12-21 | An audiobook's length: 20h 27m in English, stored as the booklog has it | in force |
 | [F-191](#f-191) | 2026-12-21 | A decision log, kept current with every decision | in force |
 | [F-192](#f-192) | 2026-12-21 | A fresh look at 3.21.2: the plan first, nothing fixed yet | done; answered in [F-193](#f-193) |
-| [F-193](#f-193) | 2026-12-21 | The fresh look answered: both big files stay whole | in force; stages 0 to 3, stage 5 and his three features built (3.26.0); order and Dutch words completed in [F-195](#f-195) |
+| [F-193](#f-193) | 2026-12-21 | The fresh look answered: both big files stay whole | in force; the plan is closed at 3.27.0 ([F-201](#f-201)); order and Dutch words completed in [F-195](#f-195) |
 | [F-194](#f-194) | 2026-12-21 | New work: rules in tested modules, compound selectors, development.md as it is now | in force |
-| [F-195](#f-195) | 2026-12-21 | The reviewer's order, the start day first, ten Dutch words, and a search that says why | in force; stages 0 to 3, stage 5 and his three features built (3.26.0) |
+| [F-195](#f-195) | 2026-12-21 | The reviewer's order, the start day first, ten Dutch words, and a search that says why | in force; the plan is closed at 3.27.0 ([F-201](#f-201)) |
 | [F-196](#f-196) | 2026-12-22 | A review with a day puts a book on Read | in force |
 | [F-197](#f-197) | 2026-12-22 | Six of the seven matters of taste; the journal's rows of controls stay | in force |
 | [F-198](#f-198) | 2026-12-22 | Three more of stage 6: scanning as can go or gone, exporting what is on screen, the server's jobs in About | in force |
 | [F-199](#f-199) | 2026-12-22 | No review of the previous volume, no voice in Over the years | in force |
 | [F-200](#f-200) | 2026-12-22 | A book's own form doesn't say *Not a reference work* | in force |
+| [F-201](#f-201) | 2026-12-22 | The fresh look plan is closed | in force |
 
 ---
 
@@ -2182,7 +2183,7 @@ Michel asked for a fresh look at the whole project. Thirty-one readers went over
 
 <a id="f-193"></a>
 ### F-193 · 2026-12-21 · The fresh look answered: both big files stay whole
-**Status:** in force; stages 0 to 3, stage 5 and his three features built (3.26.0); order and Dutch words completed in [F-195](#f-195) · **Version:** —
+**Status:** in force; the plan is closed at 3.27.0 ([F-201](#f-201)); order and Dutch words completed in [F-195](#f-195) · **Version:** —
 
 His answers to the ten questions of the plan (plans/fresh-look-plan.md):
 
@@ -2212,7 +2213,7 @@ Three rules in CLAUDE.md, proposed by the fresh look to hold the growth of `app.
 
 <a id="f-195"></a>
 ### F-195 · 2026-12-21 · The reviewer's order, the start day first, ten Dutch words, and a search that says why
-**Status:** in force; stages 0 to 3, stage 5 and his three features built (3.26.0) · **Version:** —
+**Status:** in force; the plan is closed at 3.27.0 ([F-201](#f-201)) · **Version:** —
 
 An outside reviewer read the fresh-look plan ([F-192](#f-192), [F-193](#f-193)) and endorsed it with amendments; Claude checked each against 3.21.2 and folded the technical ones into the plan (a reread's id must survive, not only be unique; a look back through earlier versions for reviews already lost; the search cache cleared with the terms). Four were his to decide:
 
@@ -2277,3 +2278,14 @@ Two features of stage 6 of the fresh look that Claude recommended to build next.
 A book proposed under *Maybe reference works* is said not to be one with *Select*, then *Edit*. In a book's own form *Reference work* is a tick: left empty, it says nothing about a book never asked about, so the book stays in that list. Claude offered to add the no there; he doesn't need it.
 
 - **In his words:** "No need"
+
+<a id="f-201"></a>
+### F-201 · 2026-12-22 · The fresh look plan is closed
+**Status:** in force · **Version:** none, nothing was built
+
+The plan of [F-192](#f-192) ends at 3.27.0. Asked whether to build *Can go* on the public library or to close the plan, he closed it. Built in two days, 3.21.3 to 3.27.0: stages 0 to 3, stage 5 but for one matter of taste, six features of stage 6, and the rules of stage 4 these needed in modules of their own.
+
+- **Not built:** *Can go* on the public library; a series' own list from Wikipedia or pasted text; the numbers he lacks in a series as a line of text; a go-to box; new books by writers he keeps reading; a rating in company; how far a given-up read got, the server writing the backup format, his reviews as an e-book. Turned down before: [F-199](#f-199).
+- *Claude's call:* the moves of stage 4 not made (ISBN and dates, bulk edit's rules, a test for bringing back an earlier version) are no task of their own any more; each waits for the next change that touches its code, as the rule for new work asks ([F-194](#f-194)).
+- **In his words:** "Close the fresh look plan here"
+- **Sources:** plans/fresh-look-plan.md
