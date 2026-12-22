@@ -217,6 +217,7 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-195](#f-195) | 2026-12-21 | The reviewer's order, the start day first, ten Dutch words, and a search that says why | in force; stages 0 to 3, stage 5 and his three features built (3.26.0) |
 | [F-196](#f-196) | 2026-12-22 | A review with a day puts a book on Read | in force |
 | [F-197](#f-197) | 2026-12-22 | Six of the seven matters of taste; the journal's rows of controls stay | in force |
+| [F-198](#f-198) | 2026-12-22 | Three more of stage 6: scanning as can go or gone, exporting what is on screen, the server's jobs in About | in force |
 
 ---
 
@@ -2245,3 +2246,15 @@ The last of stage 5 of the fresh look ([F-193](#f-193)), shown to him with pictu
 - **Rejected:** folding away the journal's rows of controls on a phone, as each does something and hiding one costs a tap.
 - **In his words:** "Do the six"
 - **Sources:** plans/fresh-look-plan.md, stage 5, *Matters of taste*
+
+<a id="f-198"></a>
+### F-198 · 2026-12-22 · Three more of stage 6: scanning as can go or gone, exporting what is on screen, the server's jobs in About
+**Status:** in force · **Version:** 3.27.0
+
+He asked to see the rest of stage 6 of the fresh look ([F-193](#f-193)): twelve rows, of which Claude recommended three to build first, four as nice to have and five to skip. He chose the three. A pile can be scanned as *Can go* or *Gone*; a copy that was gone and is scanned onto a place is here again (it stayed marked gone). An export can be of what is on screen or of the selection. Settings → *About* says when each of the server's jobs last worked. The rules of stage 4 these needed moved into `places.js` and `exports.js`.
+
+*Claude's call:* a mark chosen in the scanner lasts until it is closed and is never remembered for the next book; choosing *Can go* clears the lists, so a copy is only marked and stays where it is; an export of what is on screen names the books' lists and notes unless unticked, as the export of the whole shelf always did; a job is late after a time of its own (the booklog half an hour), and only then does Settings say so, under *About*.
+
+- **Not chosen yet:** his review of the previous volume when a series is picked up again; the voice in *Over the years*; a series' own list from Wikipedia or pasted text; *Can go* on the public library.
+- **In his words:** "Build the three"
+- **Sources:** plans/fresh-look-plan.md, stages 4 and 6

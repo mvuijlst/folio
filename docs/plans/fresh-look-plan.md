@@ -9,7 +9,8 @@ and production was looked at (answer 6): no book has two reads under one id, 18 
 id `<book>-open` (17 planned, one being read) and are the ones stage 0 protects; the book with
 original language `myz` is right (a Mandaean text), so only the name of the language is missing.
 Stages 0 (3.21.3), 1 (3.21.4), 2 (3.21.5) and 3 (3.22.0) are built, and of stage 5 the four points
-moved up (3.23.0) and the eight fixes left of it (3.25.0), his three features of stage 6 (3.24.0) the Dutch words (3.25.1) and six of the seven matters of taste (3.26.0, [F-197](../decisions.md#f-197)); the rest is not.
+moved up (3.23.0) and the eight fixes left of it (3.25.0), his three features of stage 6 (3.24.0), the Dutch words (3.25.1), six of the seven matters of taste (3.26.0, [F-197](../decisions.md#f-197)), and three more of stage 6 with
+the parts of stage 4 they needed (3.27.0, [F-198](../decisions.md#f-198)); the rest is not.
 
 The same evening an outside reviewer read the plan against 3.21.2 and endorsed it, with
 amendments. Each was checked against the code. The ones that sharpen a stage are folded into
@@ -394,6 +395,10 @@ stage 0). Ranked by bug history, for when nothing else decides:
    copy, authors, categories, tags. The one place that writes hundreds of books at once has no
    test, and it put a place list on the wrong edition for 15 books on 2026-11-19.
 
+**How far (3.27.0):** move 3 is `reading.js saveReview`; 4 is `exports.js` and `goodreads.js`; 5 is `places.js`,
+which the invariants test runs. Of 2, `intoPlace` is used everywhere and `asItIsNow` has no test yet; of 6 only
+Undo has moved (`bulk.js`). Move 1 is open.
+
 Left where they are until a bug brings a session there: the sync-state rules (each keeps its own
 `store.set`, and a moved rule that loses it is silent until a reload), the filters (the one move
 that changes signatures, with no bug on record), the adding flow (interleaved with writes and
@@ -519,6 +524,11 @@ Matters of taste (all but the second built as 3.26.0; that one stays as it is):
   says "Open a book and tap its lists", which the page does not do.
 
 ## Stage 6: features, ranked
+
+**Three more are built as 3.27.0, 2026-12-22** ("Build the three", F-198): export what the view shows, what the
+server's timers did, and scanning onto Can go or Gone. The other nine rows wait for him; Claude would skip the
+missing numbers as a line of text, the go-to box, new books by writers he keeps reading, a rating in company
+and the last row.
 
 **His three (F-193, answer 8) are built as 3.24.0, 2026-12-22**: series slips and translations under
 *Needs attention*, "Already on your shelf" with what he has, and half stars for Goodreads. Of the

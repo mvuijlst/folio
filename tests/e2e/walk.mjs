@@ -481,6 +481,11 @@ try {
   await sees('#scanCard .card-have');
   await look('A book scanned that is there already');
   check((await t.eval(`document.querySelectorAll('#scanCard .card-have > div').length`)) === 3, 'a line for each copy');
+  await t.click('#scanTargetBtn');
+  await t.click('#sheet .chip', nl('Can go'));
+  await look('Scan onto Can go');
+  await t.click('#sheet .sheet-done');
+  await look('the scanner, marking');
   await t.key('Escape');
   await until('the scanner closed', () => t.eval(`document.getElementById('scanner').hidden`));
   log('series slips, and what the scanner says you have');
@@ -492,6 +497,9 @@ try {
     await t.click('#sheet button', nl(label));
     await sees('#sheet .check-line');
     await look(label);
+    await t.click('#sheet .check-line', nl('The books on these lists'));
+    await look(`${label}: of chosen lists`);
+    await t.click('#sheet .check-line', nl('The whole shelf'));
     await t.click('#sheet .btn-primary', nl('Continue'));
     await sees(`#sheet .btn-primary`);
     await until(`${label}: the file`, async () => (await t.eval(`document.querySelector('#sheet').innerText`)).includes(nl('Save file')));

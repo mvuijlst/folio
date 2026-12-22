@@ -739,6 +739,7 @@ button.col:hover .col-bar { opacity: .75; }
 .isbn-entry { display: flex; gap: 8px; }
 .isbn-entry input { flex: 1; min-width: 0; }
 .isbn-x { flex: none; min-height: 0; padding: 0 16px; font-size: 1.05rem; }
+.server-jobs .job-wrong { color: var(--danger); }
 .field-error { color: var(--danger); font-size: .88rem; margin: -6px 0 12px; }
 .discard-ask p { margin: 0 0 10px; font-weight: 600; }
 
@@ -840,7 +841,9 @@ button.col:hover .col-bar { opacity: .75; }
 .proposal .proposal-edit { padding-bottom: 0; margin-top: 2px; }
 .proposal.is-there { opacity: .55; }
 .check-line { display: flex; align-items: center; gap: 10px; padding: 14px 0 6px; border-top: 1px solid var(--border); font-size: .95rem; }
-.check-line input { margin: 0; }
+.check-line input { flex: none; margin: 0; }
+.check-line small { display: block; color: var(--muted); font-size: .84rem; }
+.export-lists { margin-left: 30px; }
 .proposals > .btn { margin-top: 10px; }
 /* A public library, the owner's side (app.js: openLibraryPage) */
 .library-address { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }

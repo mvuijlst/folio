@@ -1,0 +1,119 @@
+// Which lists a book and its copies are on, a copy's mark, and what a scan does to a copy you have (places.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { READING, place, putOn, putLists, setHave, targetsOf, copyScanned, scanOnto, isStatus } from '../places.js';
+import * as R from '../reading.js';
+import { newWork, addEdition, fillEdition, blankEdition } from '../works.js';
+
+const at = '2026-12-10T08:00:00.000Z', then = '2026-12-22T09:00:00.000Z';
+const lists = [
+  ...['to-read', 'reading', 'read', 'abandoned'].map((id) => ({ id, group: READING })), { id: 'again', group: READING },
+  { id: 'study', group: 'Place' }, { id: 'kitchen', group: 'Place' }, { id: 'lent', group: '' }, { id: 'wish', group: '' },
+];
+const copy = (id, on = {}, have) => ({ id, format: 'paper', isbn: '9780306406157', ...(Object.keys(on).length && { lists: Object.fromEntries(Object.keys(on).map((l) => [l, { at }])) }), ...(have && { have }) });
+const book = (...editions) => ({ id: 'b', v: 2, title: 'T', author: 'A', lists: {}, reads: [], editions });
+const onLists = (e) => Object.keys(e.lists || {}).sort();
+
+test('a list of a set takes the copy off the others of that set only', () => {
+  const on = place({ study: { at }, lent: { at, note: 'Jan' } }, 'kitchen', { lists, at: then });
+  assert.deepEqual(on, { lent: { at, note: 'Jan' }, kitchen: { at: then } });
+  assert.deepEqual(place({ study: { at } }, 'study', { lists, at: then }), { study: { at } }, 'where it is already keeps its day');
+  assert.deepEqual(place({}, 'nowhere', { lists }), {});
+  assert.ok(isStatus('read', []) && isStatus('again', lists) && !isStatus('study', lists));
+});
+
+test('a reading list goes on the book, any other on the copy', () => {
+  const b = book(copy('e1', { study: 1 }), copy('e2'));
+  putOn(b, b.editions[1], 'kitchen', { lists, at });
+  putOn(b, b.editions[1], 'read', { lists, at });
+  assert.deepEqual([onLists(b.editions[0]), onLists(b.editions[1]), R.readingList(b)], [['study'], ['kitchen'], 'read']);
+  putOn(b, null, 'again', { lists, at });
+  assert.deepEqual([R.readingList(b) || null, Object.keys(b.lists)], [null, ['again']], 'one of your own in the reading set takes it off Read');
+});
+
+test('the lists of a form', () => {
+  const b = book(copy('e1', { study: 1 }));
+  putLists(b, b.editions[0], { 'to-read': { at }, lent: { at, note: 'Jan' } }, { lists });
+  assert.deepEqual([R.readingList(b), b.editions[0].lists], ['to-read', { lent: { at, note: 'Jan' } }]);
+  putLists(b, null, {}, { lists });
+  assert.deepEqual([R.readingList(b) || null, onLists(b.editions[0])], [null, ['lent']], 'without a copy only the reading status is set');
+  putLists(b, b.editions[0], {}, { lists });
+  assert.equal('lists' in b.editions[0], false);
+});
+
+test('gone, a copy is in no place; the lists that are none stay', () => {
+  const e = copy('e1', { study: 1, wish: 1 });
+  setHave(e, 'go', { lists });
+  assert.deepEqual([e.have, onLists(e)], ['go', ['study', 'wish']]);
+  setHave(e, 'gone', { lists });
+  assert.deepEqual([e.have, onLists(e)], ['gone', ['wish']]);
+  setHave(e, 'keep', { lists });
+  assert.equal('have' in e, false);
+});
+
+test('scanned onto a place, a copy that was gone is here again', () => {
+  const b = book(copy('e1', {}, 'gone'));
+  assert.deepEqual(scanOnto(b, b.editions[0], { target: ['study'], lists, at }), { lists: ['study'], have: '', back: true });
+  assert.deepEqual([b.editions[0].have, onLists(b.editions[0])], [undefined, ['study']]);
+  const lent = book(copy('e1', { lent: 1 }, 'gone'));
+  assert.equal(scanOnto(lent, lent.editions[0], { target: ['lent'], lists, at }).back, true, 'on that list already, too');
+  assert.deepEqual([lent.editions[0].have, onLists(lent.editions[0])], [undefined, ['lent']]);
+  const read = book(copy('e1', {}, 'gone'));
+  assert.deepEqual(scanOnto(read, read.editions[0], { target: ['read'], lists, at }), { lists: ['read'], have: '', back: false }, 'a reading list says nothing of the copy');
+  assert.equal(read.editions[0].have, 'gone');
+});
+
+test('put in a place from the selection, a gone copy is here again too; on a loose list it is not', () => {
+  const b = book(copy('e1', {}, 'gone'));
+  putOn(b, b.editions[0], 'wish', { lists, at });
+  assert.equal(b.editions[0].have, 'gone');
+  putOn(b, b.editions[0], 'study', { lists, at });
+  assert.equal(b.editions[0].have, undefined);
+});
+
+test('a copy that can go stays so when it is moved', () => {
+  const b = book(copy('e1', { study: 1 }, 'go'));
+  assert.deepEqual(scanOnto(b, b.editions[0], { target: ['kitchen'], lists, at }), { lists: ['kitchen'], have: '', back: false });
+  assert.deepEqual([b.editions[0].have, onLists(b.editions[0])], ['go', ['kitchen']]);
+});
+
+test('scanned as can go or gone', () => {
+  const b = book(copy('e1', { study: 1 })), e = b.editions[0];
+  assert.deepEqual(scanOnto(b, e, { have: 'go', lists, at }), { lists: [], have: 'go', back: false });
+  assert.deepEqual([e.have, onLists(e)], ['go', ['study']], 'it stays where it is');
+  assert.deepEqual(scanOnto(b, e, { have: 'go', lists, at }), { lists: [], have: '', back: false }, 'nothing left to do');
+  assert.deepEqual(scanOnto(b, e, { have: 'go', target: ['kitchen'], lists, at }).lists, ['kitchen'], 'unless a place is chosen for it as well');
+  assert.deepEqual(scanOnto(b, e, { have: 'gone', target: ['study', 'wish'], lists, at }), { lists: ['wish'], have: 'gone', back: false });
+  assert.deepEqual([e.have, onLists(e)], ['gone', ['wish']], 'gone, it is in no place');
+  assert.equal(scanOnto(b, e, { have: 'keep', lists, at }).have, 'keep');
+  assert.equal('have' in e, false);
+  const plain = book({ id: 'e1', isbn: 'x' });
+  scanOnto(plain, plain.editions[0], { have: 'go', lists, at });
+  assert.equal(plain.editions[0].format, 'paper', 'a mark is a paper copy’s');
+  assert.deepEqual(targetsOf(['study', 'read', 'lent'], 'gone', lists), ['read', 'lent']);
+});
+
+test('which of several copies a barcode is', () => {
+  const b = book(copy('gone', { lent: 1 }, 'gone'), copy('a', { study: 1 }), copy('go', { kitchen: 1 }, 'go'));
+  const found = b.editions.map((edition) => ({ book: b, edition }));
+  const which = (o) => copyScanned(found, { lists, ...o }).edition.id;
+  assert.equal(which({ target: ['kitchen'] }), 'go', 'the one that is there already');
+  assert.equal(which({ target: ['lent'] }), 'a', 'not the one that is gone');
+  assert.equal(which({ target: [] }), 'a');
+  assert.equal(which({ have: 'go' }), 'go');
+  assert.equal(which({ have: 'gone' }), 'gone');
+  assert.equal(copyScanned(found.slice(1), { lists, have: 'gone' }).edition.id, 'go', 'what could go, went');
+  assert.equal(copyScanned(found.slice(0, 1), { lists, target: ['study'] }).edition.id, 'gone', 'the only one there is');
+  assert.equal(copyScanned([], { lists }), null);
+});
+
+test('a book new to the shelf gets its mark on the copy', () => {
+  const flat = { id: 'n', title: 'N', author: 'A', format: 'paper', lists: { wish: { at } }, have: 'go' };
+  const work = newWork(flat, ['read']);
+  assert.deepEqual([work.have, work.editions[0].have], [undefined, 'go']);
+  assert.equal(addEdition(work, { ...flat, have: 'gone' }, { status: ['read'] }).have, 'gone');
+  assert.equal('have' in addEdition(work, { ...flat, have: undefined }, { status: ['read'] }), false);
+  const blank = { id: 'e9', format: 'paper' };
+  assert.equal(fillEdition(work, blank, flat, { status: ['read'] }).have, 'go');
+  assert.equal(blankEdition({ editions: [{ id: 'e1', format: 'paper', have: 'gone' }] }, 'paper'), undefined, 'a copy found isn’t the one that is gone');
+});

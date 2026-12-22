@@ -105,7 +105,8 @@ Every book can be on any number of lists. The app starts with *Library*, *To rea
 - **Moving books is scanning them onto where they go.** Lists in one set exclude each other, so
   scanning a book onto *Bibliotheek* takes that copy off *Bureau* or *Te klasseren*. Put *Lent
   out* in the same set as the places and lending is a move too: a book scanned back onto its
-  shelf comes off *Lent out*. (There is no scanning *off* a list, on purpose.)
+  shelf comes off *Lent out*. (There is no scanning *off* a list, on purpose.) A pile that can go, or is
+  gone, is [scanned as that](#keep-can-go-gone).
 - Each list has its own address (`#/list/read`), so it can be bookmarked or opened directly.
   Every list or series you open is a step in the browser's history: Back returns to the one
   before, as you left it: each view keeps its search, its filters, its order, its layout
@@ -132,7 +133,11 @@ longer want.
 
 It is set under *This copy*: on a book's *Edit details* when it has one copy, on a copy's own
 sheet (under *Editions*) when it has more, and for many at once in [bulk
-edit](#changing-many-books-at-once). The filter *This copy* finds them; *Format: paper* with a
+edit](#changing-many-books-at-once). Or scan a pile: in the scanner, tap the pill at the top and choose
+*Can go* or *Gone* under *This copy*. Every copy you scan is marked so until you close the scanner. One that
+can go stays where it is, unless you choose a place there too (the kitchen table); one that is gone comes off
+its place. *Keep* takes the mark off again. A copy marked gone that you scan onto a list of where it is, or put
+in a place with *Select*, is here again, and the scanner says so. The filter *This copy* finds them; *Format: paper* with a
 place set to *None* finds the paper copies that stand nowhere, to sort out. In the JSON export a
 copy says `"have": "go"` or `"gone"`.
 
@@ -888,8 +893,17 @@ export below can't be read back; only a backup can.
 ## Export
 
 Settings → *Your shelf, as a file* has two exports of data and three of a website. Each asks
-which lists go in, and whether the text of reviews does; the file can then be saved or shared
-(the data ones copied too). A list left out is left out of the file altogether: a book that goes
+which books go in, and whether the text of reviews does; the file can then be saved or shared
+(the data ones copied too). The books are one of:
+
+- **the whole shelf**;
+- **what is on screen now**: the place you were in, with its filters and its search. For the pile that
+  can go, filter on *This copy: Can go* and export that. Offered when the view shows only part of the shelf;
+- **the selected books**, while you are selecting;
+- **the books on these lists**, which you tick.
+
+The first three can also leave out which lists the books are on, with the notes: untick *Say which lists
+they are on*. With chosen lists only those are named. A list left out is left out of the file altogether: a book that goes
 in because it is on another list doesn't carry its name or its note (*Lent to …*) along, in
 every format, Hugo and Eleventy included (before 3.17 those two named every list).
 

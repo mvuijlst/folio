@@ -244,3 +244,14 @@ class HardcoverLink(models.Model):
 
     def __str__(self):
         return f'{self.uid} → {self.user_book_id or "unmatched"}'
+
+
+class JobRun(models.Model):
+    """When a job the server does by the clock last ran, and last worked (jobs.py)."""
+    name = models.CharField(max_length=32, unique=True)
+    ran = models.DateTimeField()
+    done = models.DateTimeField(null=True, blank=True, help_text='The last time it worked.')
+    error = models.CharField(max_length=300, blank=True, help_text='What went wrong the last time, if anything did.')
+
+    def __str__(self):
+        return self.name

@@ -67,7 +67,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from django.conf import settings
 
-from . import categorise, covers, hardcover, intake, original, pages, works
+from . import categorise, covers, hardcover, intake, jobs, original, pages, works
 from . import public
 from .models import Book, Library, List, Term
 
@@ -687,7 +687,7 @@ def sync(request):
         'user': user.get_username(),
         'assistant': bool(settings.OPENAI_API_KEY),   # whether /api/suggest will answer
         'hardcover': bool(settings.HARDCOVER_API_TOKEN) and user.is_staff,   # whether /api/hardcover answers (the token is the owner's)
-        **({'backup': last_backup()} if user.is_staff else {}),
+        **({'backup': last_backup(), 'jobs': jobs.report(last_backup())} if user.is_staff else {}),
     })
 
 

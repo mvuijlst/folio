@@ -183,12 +183,16 @@ class SyncTests(TestCase):
             stamp = os.path.join(d, 'last-copy.json')
             with override_settings(BACKUP_STAMP=stamp):
                 self.assertNotIn('backup', self.sync())          # not staff: not said
+                self.assertNotIn('jobs', self.sync())
                 self.user.is_staff = True
                 self.user.save()
                 self.assertIsNone(self.sync()['backup'])         # never ran
                 with open(stamp, 'w') as f:
                     json.dump({'made': '2026-11-20T03:30:00Z', 'checked': '2026-11-21T03:31:00Z', 'file': 'x', 'bytes': 1}, f)
                 self.assertEqual(self.sync()['backup'], {'made': '2026-11-20T03:30:00Z', 'checked': '2026-11-21T03:31:00Z'})
+                said = {j['name']: j for j in self.sync()['jobs']}
+                self.assertEqual(list(said), ['booklog', 'covers', 'backup', 'hardcover', 'series'])
+                self.assertEqual((said['backup']['done'], said['backup']['late']), ('2026-11-21T03:31:00Z', True))
 
 
 class PublishedWhileEditedTests(TestCase):

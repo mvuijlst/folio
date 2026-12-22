@@ -26,8 +26,10 @@ import * as G from './goodreads.js';
 import { seriesNo, seriesSlips, slipCount, rightAsIs, oneRecord } from './slips.js';
 import { VIEWS, startLayout, toRemember } from './layout.js';
 import { takenBack, partly } from './bulk.js';
+import * as P from './places.js';
+import * as X from './exports.js';
 
-const APP_VERSION = '3.26.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.27.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -364,7 +366,7 @@ const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toStri
 
 /** The ids of the reading-status lists: the app's, and any of your own in that set. */
 const statusIds = () => [...new Set([...FIXED.keys(), ...lists.filter((l) => l.group === READING).map((l) => l.id)])];
-const isStatus = (id) => FIXED.has(id) || listById(id)?.group === READING;
+const isStatus = (id) => P.isStatus(id, lists);
 /** A book as one edition (its main one unless said), with the book's own facts: what is shown. Never stored. */
 const look = (b, ed) => W.flatView(b, ed || W.mainEdition(b));
 const editionsOf = (b) => b.editions || [];
@@ -657,7 +659,7 @@ function storageFailed(err) {
 // list id to {at, note}: when the book went on that list, and an optional note for lists
 // that ask for one ("lent to …").
 const EPOCH = '1970-01-01T00:00:00.000Z';
-const READING = 'Reading status';
+const { READING, HAVE } = P;
 // Every device starts with these, under the same ids, so they are one list everywhere.
 // They carry the oldest possible `modified`: any real change, on any device, wins.
 const STANDARD_LISTS = [
@@ -720,44 +722,11 @@ function listsOf(book, ed) {
   return lists.filter((l) => on[l.id] && !on[l.id].again).map((l) => ({ list: l, at: on[l.id].at || book.added, note: on[l.id].note || '' }));
 }
 
-/** A {listId: {at, note}} map as a form edited it, put where each list belongs: reading status on
-    the book, the rest on edition `ed` (with no `ed`, only the reading status is set). */
-function putLists(book, ed, on) {
-  const status = {}, rest = {};
-  for (const [id, entry] of Object.entries(on)) (isStatus(id) ? status : rest)[id] = entry;
-  // The reading list goes on the read it speaks of (reading.js), the one as it was where it is the same.
-  const fixed = Object.keys(status).find((id) => FIXED.has(id));
-  const now = R.readingList(book);
-  const custom = Object.fromEntries(Object.entries(status).filter(([id]) => !FIXED.has(id)));
-  if (!fixed) { R.leave(book, { group: readingGroup() }); book.lists = custom; }
-  else if (fixed === now) { R.listedRead(book).listed = status[fixed]; book.lists = custom; }
-  else { book.lists = { ...custom, [fixed]: status[fixed] }; R.adopt(book, { group: readingGroup() }); }
-  if (!ed) return;
-  if (Object.keys(rest).length) ed.lists = rest; else delete ed.lists;
-}
-
-/** Puts a book (or, for a list of where a copy is, its edition `ed`) on list `id`, off the others of its set. */
-function putOn(book, ed, id, at) {
-  const own = isStatus(id);
-  // A reading list is the read's it speaks of (reading.js); one of your own in that group takes the book off those.
-  if (FIXED.has(id)) R.moveTo(book, id, { at: at || new Date().toISOString(), group: readingGroup() });
-  else {
-    if (own) R.leave(book, { group: readingGroup().filter((x) => x !== id) });
-    place(own ? (book.lists ||= {}) : ((ed || W.mainEdition(book)).lists ||= {}), id, at);
-  }
-  // A read planned of a particular edition: that is the one being read.
-  if (own && W.OPEN.includes(id) && ed && several(book)) R.switchEdition(book, ed.id);
-}
-
-/** Puts list `id` in a {listId: …} map, taking the book off the other lists of its group. */
-function place(on, id, at = new Date().toISOString()) {
-  const list = listById(id);
-  if (!list) return on;
-  if (list.group) for (const other of lists) if (other.group === list.group && other.id !== id) delete on[other.id];
-  // A read begun keeps the day it began as it was here, a calendar day (endRead takes it along).
-  on[id] ??= { at, ...(id === 'reading' && W.localDay(at) && { started: W.localDay(at) }) };
-  return on;
-}
+// Putting books on lists, and marking a copy (places.js), with the lists there are.
+const putLists = (book, ed, on) => P.putLists(book, ed, on, { lists });
+const putOn = (book, ed, id, at) => P.putOn(book, ed, id, { lists, at });
+const place = (on, id, at) => P.place(on, id, { lists, at });
+const setHave = (e, have) => P.setHave(e, have, { lists });
 
 /** A fresh {listId: …} map holding the given lists. */
 const placed = (ids) => ids.reduce((on, id) => place(on, id), {});
@@ -1131,6 +1100,7 @@ const sync = {
   error: '',
   assistant: store.get('assistant', false),   // whether the server can propose books from a description
   hardcover: store.get('hardcover', false),   // whether the server can say a series' volumes (Hardcover)
+  jobs: store.get('serverJobs', null),         // staff only: what the server does by the clock, as of the last sync ([{name, done, ran, error, late}])
   backup: store.get('serverBackup', null),     // staff only: when the server's nightly copy last ran ({made, checked})
   refused: store.get('syncRefused', {}),       // {books, lists, terms: [{id, reason}]}: what the server would not keep; it stays waiting
   // A change made here that another device's later change overruled, kept until you choose
@@ -1285,6 +1255,7 @@ async function runSync({ loud = false } = {}) {
             renderLibrary();
           }
           if ('backup' in res) { sync.backup = res.backup; store.set('serverBackup', sync.backup); }
+          if ('jobs' in res) { sync.jobs = res.jobs; store.set('serverJobs', sync.jobs); }
           // A quiet offer stops being one once it is no longer waiting as offered.
           for (const [kind, dirty] of [['book', sync.dirty], ['list', sync.dirtyLists], ['term', sync.dirtyTerms]]) {
             for (const id of Object.keys(sync.quiet[kind] || {})) if (dirty[id] !== sync.quiet[kind][id]) delete sync.quiet[kind][id];
@@ -1806,8 +1777,9 @@ async function signIn(username, password) {
 }
 
 function forgetAccount() {
-  Object.assign(sync, { user: null, cursor: null, listsCursor: null, termsCursor: null, last: null, error: '', backup: null, refused: {} });
+  Object.assign(sync, { user: null, cursor: null, listsCursor: null, termsCursor: null, last: null, error: '', backup: null, jobs: null, refused: {} });
   store.set('serverBackup', null);
+  store.set('serverJobs', null);
   store.set('syncRefused', {});
   clearTimeout(sync.timer);
   saveSyncState();
@@ -2079,11 +2051,11 @@ function categoryNames() {
 /** "a, b ,, c" → ['a', 'b', 'c'], nothing twice. */
 const commaList = (text) => [...new Map(String(text || '').split(',').map((part) => part.replace(/\s+/g, ' ').trim()).filter(Boolean).map((part) => [fold(part), part])).values()];
 /** Chips to choose one of, or none: tapping the chosen one again leaves it unsaid. → { el, value } */
-function oneChip(options, initial, name = (v) => v) {
+function oneChip(options, initial, name = (v) => v, onChange = () => {}) {
   const picker = { value: initial || '', el: h('div', { class: 'chips' }) };
   const draw = () => picker.el.replaceChildren(...options.map((option) => h('button', {
     class: 'chip', type: 'button', text: name(option), 'aria-pressed': String(picker.value === option),
-    onclick: () => { picker.value = picker.value === option ? '' : option; draw(); },
+    onclick: () => { picker.value = picker.value === option ? '' : option; draw(); onChange(picker.value); },
   })));
   draw();
   return picker;
@@ -2713,7 +2685,6 @@ function coverEl(book, large, titled) {
    or gone (`have: 'gone'`): given away, sold, lost. It is the copy's, beside the lists of where
    it is; marked gone, a copy is nowhere any more (setHave). E-books and audiobooks have none.
    A copy that is gone stays, with its reads: a book you read is a book you once had. */
-const HAVE = ['keep', 'go', 'gone'];
 const HAVE_NAME = { keep: () => t('Keep'), go: () => t('Can go'), gone: () => t('Gone') };
 /** 'keep', 'go' or 'gone', of a copy (an edition with its book's `boeken`) or of a book as shown (look). */
 const haveOf = (x) => (formatOf(x) === 'paper' && (x.have === 'go' || x.have === 'gone') ? x.have : 'keep');
@@ -2731,13 +2702,6 @@ function haveLines(book, { but = null, none = true } = {}) {
   if (lines.length || !none) return [...new Set(lines)];
   const status = listById(R.readingList(book));
   return [status?.id === 'to-read' ? t('Only on To read: no copy yet') : status ? t('On {list}, but no copy noted', { list: listName(status) }) : t('No copy noted')];
-}
-/** Sets whether copy `e` is here; gone, it is taken off the lists of where it stands (any set but reading status). */
-function setHave(e, have) {
-  if (have === 'go' || have === 'gone') e.have = have; else delete e.have;
-  if (have !== 'gone' || !e.lists) return;
-  e.lists = Object.fromEntries(Object.entries(e.lists).filter(([id]) => { const l = listById(id); return !l?.group || l.group === READING; }));
-  if (!Object.keys(e.lists).length) delete e.lists;
 }
 /** An icon with a class of its own (a mark on a cover). */
 const markIcon = (name, cls) => { const s = icon(name); s.classList.add(cls); return s; };
@@ -5616,7 +5580,7 @@ function openBulkEdit(chosen) {
       const target = placeIn(book);
       const kept = id && editionsOf(book).find((e) => e.lists?.[id])?.lists[id];
       for (const e of editionsOf(book)) offLists(e, members.map((l) => l.id));
-      if (id) { target.lists = { ...target.lists }; place(target.lists, id, kept?.at); if (kept?.note) target.lists[id].note = kept.note; }
+      if (id) { target.lists = { ...target.lists }; putOn(book, target, id, kept?.at); if (kept?.note) target.lists[id].note = kept.note; }
     },
   });
 
@@ -7257,7 +7221,7 @@ function renderMarkdown(source) {
 // is reading.js: each operation on one read, found by its id. These are its names here.
 const { sortedReviews, settleRating } = R;
 /** The reading lists, of which a book is on one at most (the fixed ones, and any put in their group). */
-const readingGroup = () => [...new Set([...W.STATUS, ...lists.filter((l) => l.group === READING).map((l) => l.id)])];
+const readingGroup = () => P.readingGroup(lists);
 
 const longDate = (day) => (/^\d{4}$/.test(day) ? t('in {year}', { year: day })
   : /^\d{4}-\d\d$/.test(day) ? monthLabel(`${day}-15`)
@@ -7293,6 +7257,7 @@ const addTarget = () => store.get('scanTarget', ['library']).filter(listById);
 
 /** A book was added on these lists: the next one goes there too, in the scanner as well. */
 function rememberTarget(ids) {
+  if (scanner.open && targetMark().have) return;   // scanned as can go or gone: that is for this pile, not for the next book
   const target = ids.filter(listById);
   store.set('scanTarget', target);
   if (scanner.open) { scanner.target = target; renderScanTarget(); }
@@ -7339,15 +7304,16 @@ function addedToast() {
 
 /**
  * The book an ISBN is an edition of on the shelf, with that edition: {book, edition} or null.
- * With more than one, the one already where you are scanning to answers. `paper`: only an
+ * With more than one, places.js copyScanned says which: the one already where you are scanning to (`target`,
+ * marked `have`), else one that isn't gone. `paper`: only an
  * edition that may be a paper one (a barcode is on a paper book); an audiobook or e-book with
  * that ISBN is not the copy in your hand: catalogues, and the booklog's ids, often give one the
  * paperback's ISBN.
  */
-function byIsbn(isbn, target = [], { paper = false } = {}) {
+function byIsbn(isbn, target = [], { paper = false, have = '' } = {}) {
   const found = books.flatMap((book) => editionsOf(book).filter((e) => e.isbn === isbn
     && (!paper || !['ebook', 'audiobook'].includes(formatOf({ ...e, boeken: book.boeken })))).map((edition) => ({ book, edition })));
-  return found.find(({ book, edition }) => target.every((id) => (isStatus(id) ? R.ownLists(book)[id] : edition.lists?.[id]))) || found[0] || null;
+  return P.copyScanned(found, { target, have, lists });
 }
 
 /**
@@ -7644,7 +7610,7 @@ function openDescribe(shared, found) {
   const words = h('textarea', { name: 'text', rows: found ? 2 : 3, autocapitalize: 'sentences', enterkeyhint: 'search' });
   words.value = found ? [found.books[0].title, found.books[0].author].filter(Boolean).join(', ')
     : [shared?.text, shared?.url].filter(Boolean).join('\n');
-  const on = found ? targetLists() : placed(addTarget());
+  const on = found ? targetLists() : placed(addTarget()), mark = found && scanner.open ? targetMark() : {};
   const error = errorLine();
   const find = h('button', { class: `btn ${found ? 'btn-outline' : 'btn-primary'} btn-block`, type: 'submit' }, icon('sparkles'), t('Find'));
   const results = h('div', { class: 'proposals' });
@@ -7738,7 +7704,7 @@ function openDescribe(shared, found) {
   /** A proposal as the book it is added as. `one`: the only book taken from the photograph. → {book, other} */
   function draftOf(proposal, one) {
     const { picked: _, unknown: __, note, ...p } = withFormat(proposal);
-    const book = { ...p, pages: p.pages ?? null, lists: placed(Object.keys(on)) };
+    const book = { ...p, pages: p.pages ?? null, lists: placed(Object.keys(on)), ...mark };
     // From a photograph of one book: that photograph is its cover until a better one is found,
     // and a barcode that was scanned first but found nowhere is its ISBN.
     const photographed = found && found.from !== 'library';   // (or handed over from a public library, as it is there)
@@ -7770,7 +7736,7 @@ function openDescribe(shared, found) {
       const known = onShelfAlready(p) && copyOnShelf(p);
       if (known) {
         const where = Object.fromEntries(Object.entries(placed(Object.keys(on))).filter(([id]) => !isStatus(id)));
-        const added = await addCopy(known.book, known.edition, where, { count: false });
+        const added = await addCopy(known.book, known.edition, where, { count: false, ...mark });
         attached = true;
         if (picked.length === 1) {
           toast(t('Another copy of it added to “{title}”', { title: displayTitle(known.book) }), { action: t('Undo'), ms: 8000, onAction: () => added.undo() });
@@ -9088,22 +9054,8 @@ async function suggestListWords(back) {
 
 /* ───────────────────────── Export ───────────────────────── */
 
-/**
- * `picked`: the lists chosen to export (a Set of ids; none: all). A list left out is left out of
- * the file altogether, its name and its notes ("lent to …") too, also for a book that goes in
- * because it is on another list (review of 2.52.2). The site exports do the same (site.js).
- */
-const exported = (picked) => (l) => !picked || picked.has(l.id);
-/**
- * A review begun while reading is still being written: it stays out of every export, its words and
- * its rating, as it stays out of the public library and the booklog, unless `drafts` asks for it
- * (outside review of 3.16.1, 3.3). A backup keeps everything.
- */
-const exportable = (drafts) => (r) => drafts || !r.begun;
-/** The book's rating as an export gives it: that of its latest review, a review still being written left out unless asked for. */
-const exportRating = (book, drafts) => (drafts ? book.rating : sortedReviews(book).find((r) => !r.begun && r.rating != null)?.rating) ?? null;
-/** The undated review an export may show for a book not read (yet, or again): its sentence, or (asked for) the review begun. */
-const exportNote = (book, drafts) => sortedReviews(book).find((r) => !r.date && r.text?.trim() && exportable(drafts)(r))?.text;
+// What goes in (which books, which lists may be named, what is said of a review) is exports.js.
+const { exported, exportable, exportRating, exportText } = X;
 
 function exportJson(src = books, { reviews = true, picked = null, drafts = false } = {}) {
   const named = (on) => lists.filter((l) => on?.[l.id] && exported(picked)(l)).map((l) => ({ list: listName(l), since: on[l.id].at || '', ...(on[l.id].note && { note: on[l.id].note }) }));
@@ -9140,7 +9092,7 @@ function exportGoodreads(src = books, { reviews = true, picked = null, drafts = 
         isbn13: toIsbn13(b.isbn) || '', rating: read ? read.rating : exportRating(book, drafts),
         publisher: b.publisher, format: formatOf(b), pages: b.pages, year: yearOf(b.date), date: read?.date, added: book.added,
         lists: listsOf(book, ed).filter(({ list }) => !FIXED.has(list.id) && exported(picked)(list)).map(({ list, note }) => ({ name: listName(list), note })),
-        status, read: !!read, dnf: read?.dnf, text: !reviews ? '' : read ? read.text : exportNote(book, drafts), owned: owned.has(ed.id),
+        status, read: !!read, dnf: read?.dnf, text: exportText(book, read, { reviews, drafts }), owned: owned.has(ed.id),
       });
     };
     const reads = datedReads(book);
@@ -9214,7 +9166,7 @@ function siteEntries(src, { reviews = true, picked = null, drafts = false } = {}
     const entry = (ed, read) => {
       const b = look(book, ed);
       const people = peopleOf(b);
-      const text = !reviews ? '' : (read ? read.text : exportNote(book, drafts)) || '';
+      const text = exportText(book, read, { reviews, drafts });
       return {
         book: book.id, title: b.title || book.title, bookTitle: book.title,
         writers: writersIn(people), people: people.map((p) => ({ name: p.name, role: p.role ? roleText(p.role) : '' })),
@@ -9225,7 +9177,7 @@ function siteEntries(src, { reviews = true, picked = null, drafts = false } = {}
         lists: listsOf(book, ed).filter(({ list }) => !FIXED.has(list.id) && exported(picked)(list)).map(({ list }) => listName(list)),
         status: read ? (read.dnf ? 'did-not-finish' : 'read') : SITE_STATUS[status] || '',
         date: String(read?.date || R.ownLists(book)[status]?.at || book.added || '').slice(0, 10), dated: !!read,
-        rating: read ? read.rating ?? null : status === 'read' ? book.rating ?? null : null,
+        rating: read ? read.rating ?? null : status === 'read' ? exportRating(book, drafts) : null,
         text,
         edition: { format: formatOf(b), publisher: b.publisher || '', year: yearOf(b.date), pages: b.pages || '', duration: b.duration || '', minutes: minutesOf(b.duration), isbn: b.isbn || '', language: b.language || '' },
         cover: markdownCover(b),
@@ -9265,7 +9217,7 @@ function siteBooks(src, { picked, reviews = true, drafts = false }) {
         };
       }),
       reads: W.readsOfBook(book).filter((r) => r.date).map((r) => ({ date: r.date, rating: r.review?.rating ?? null, dnf: r.state === 'abandoned', html: html(r.review?.text), edition: r.ed })),
-      note: html(exportNote(book, drafts)),
+      note: html(exportText(book, null, { drafts })),
     };
   });
 }
@@ -9338,28 +9290,42 @@ async function makeSite(target, chosen, { picked, reviews, drafts = false, cover
   return { data: S.zip(files), linked };
 }
 
-/** Choose which lists to export (all of them to begin with), then offer the file of the books on them. */
+/** What the view shows now, in words: "Read · Rating: 10 · “dragon”". */
+function screenName() {
+  const place = view.series || view.author || (view.tag && tagName(openTag())) || (view.list ? listName(listById(view.list)) : t('All books'));
+  const chips = [...$('activeFilters').querySelectorAll('.active-filter')].map((chip) => chip.textContent.trim());
+  return [place, ...chips, shown.query && `“${shown.query}”`].filter(Boolean).join(' · ');
+}
+
+/**
+ * Choose what to export, then offer the file: the whole shelf, what is on screen now (the place, its
+ * filters and its search), the books selected, or those on lists you tick (exports.js booksIn).
+ */
 function openExport(kind = 'json') {
   if (!books.length) { toast(t('Nothing to export yet')); return; }
   const how = EXPORTS[kind];
   const counts = new Map(lists.map((l) => [l.id, books.filter((b) => W.shelves(b)[l.id]).length]));
-  const picked = new Set(lists.map((l) => l.id));
+  const picked = new Set(lists.map((l) => l.id));   // all of them to begin with
+  const selected = picking.on ? pickedBooks() : [];
+  const screen = view.seriesIndex || picking.only || shown.rows.length === books.length ? [] : shown.rows;
+  const these = { screen, picked: selected };
+  let scope = selected.length ? 'picked' : 'all', named = true;
   let withReviews = true;   // ratings and the dates of reads always go in; this is the text of reviews
-  let drafts = false;       // reviews begun while reading: out unless asked for (exportable)
+  let drafts = false;       // reviews begun while reading: out unless asked for (exports.js exportable)
   const anyDraft = books.some((b) => R.draftOf(b));
   let covers = 'include';   // a site: the pictures in the archive, or only their addresses
   const label = h('span', { text: t('Continue') });
   const go = h('button', { class: 'btn btn-primary btn-block', type: 'button' }, icon('download'), label);
-  const update = () => { go.disabled = !picked.size; };
+  const update = () => { go.disabled = scope === 'lists' && !picked.size; ticks.hidden = scope !== 'lists'; naming.hidden = scope === 'lists'; };
   go.onclick = async () => {
-    // Every list chosen is everything, including books on no list.
-    const chosen = picked.size === lists.length ? books : books.filter((b) => { const on = W.shelves(b); return [...picked].some((id) => on[id]); });
+    const chosen = X.booksIn(books, scope, { these: these[scope], picked });
+    const may = X.listsNamed(scope, lists, { picked, named });
     if (!chosen.length) { toast(t('No books on those lists')); return; }
     if (how.site) {
       go.disabled = true;
       label.textContent = t('Gathering covers…');
       try {
-        const made = await makeSite(how.site, chosen, { picked, reviews: withReviews, drafts, covers, step: (done, all) => { label.textContent = t('Gathering covers… {done} of {all}', { done, all }); } });
+        const made = await makeSite(how.site, chosen, { picked: may, reviews: withReviews, drafts, covers, step: (done, all) => { label.textContent = t('Gathering covers… {done} of {all}', { done, all }); } });
         const about = how.about(plural(chosen.length, 'book'));
         offerFile({
           title: t('Export'), text: made.data, type: 'application/zip', name: `folio-${how.site}-${new Date().toISOString().slice(0, 10)}.zip`,
@@ -9374,16 +9340,29 @@ function openExport(kind = 'json') {
       return;
     }
     offerFile({
-      title: t('Export'), about: how.about(plural(chosen.length, 'book')), text: how.make(chosen, { reviews: withReviews, picked, drafts }), type: how.type,
+      title: t('Export'), about: how.about(plural(chosen.length, 'book')), text: how.make(chosen, { reviews: withReviews, picked: may, drafts }), type: how.type,
       name: `folio-${new Date().toISOString().slice(0, 10)}.${how.ext}`, copied: how.copied(),
     });
   };
-  const rows = lists.map((l) => h('label', { class: 'check-line' },
+  const which = (value, text, n, about) => h('label', { class: 'check-line' },
+    h('input', { type: 'radio', name: 'export-scope', checked: scope === value, onchange: () => { scope = value; update(); } }),
+    h('span', null, n == null ? text : `${text} (${statNumber(n)})`, about && h('small', { text: about })));
+  const ticks = h('div', { class: 'stack export-lists' }, lists.map((l) => h('label', { class: 'check-line' },
     h('input', { type: 'checkbox', checked: true, onchange: (e) => { if (e.target.checked) picked.add(l.id); else picked.delete(l.id); update(); } }),
-    h('span', { text: `${listName(l)} (${counts.get(l.id)})` })));
+    h('span', { text: `${listName(l)} (${statNumber(counts.get(l.id))})` }))));
+  const naming = h('label', { class: 'check-line' },
+    h('input', { type: 'checkbox', checked: true, onchange: (e) => { named = e.target.checked; } }),
+    h('span', { text: t('Say which lists they are on, with the notes') }));
+  update();
   sheet.open(h('div', null,
-    sheetHead(t('Export'), t('Which lists should go in the file?')),
-    h('div', { class: 'stack' }, ...rows,
+    sheetHead(t('Export'), t('Which books should go in the file?')),
+    h('div', { class: 'stack' },
+      h('div', { class: 'stack', role: 'radiogroup', 'aria-label': t('Which books should go in the file?') },
+        which('all', t('The whole shelf'), books.length),
+        screen.length > 0 && which('screen', t('What is on screen now'), screen.length, screenName()),
+        selected.length > 0 && which('picked', t('The selected books'), selected.length),
+        which('lists', t('The books on these lists'))),
+      ticks, naming,
       h('label', { class: 'check-line' },
         h('input', { type: 'checkbox', checked: true, onchange: (e) => { withReviews = e.target.checked; } }),
         h('span', { text: t('Include the text of reviews (ratings are always included)') })),
@@ -10037,7 +10016,7 @@ function openSettings() {
       navRow(t('Lookups'), settings.googleKey ? t('Open Library, and Google Books with your key') : t('Open Library and Google Books'), () => openPage(openLookupsPage)),
       navRow(t('As a file'), t('Backup, restore, export'), () => openPage(openFilePage)),
       navRow(t('Trash'), trashAbout(), () => openPage(openTrashPage)),
-      navRow(t('About'), t('Version {version}', { version: APP_VERSION }), () => openPage(openAboutPage)))));
+      navRow(t('About'), lateJobs().length ? t('Not working on the server: {what}', { what: lateJobs().map((job) => JOB_NAME[job.name]()).join(', ') }) : t('Version {version}', { version: APP_VERSION }), () => openPage(openAboutPage)))));
   fetchBooklogNames();
   // Whether this account may share its library is the server's to say: allowed since the list
   // was drawn (the admin just said so), the list is drawn again with Public library in it.
@@ -10321,8 +10300,24 @@ function openFilePage() {
 function serverBackupText({ made, checked }) {
   const out = [t('The server made its last nightly copy {when}.', { when: agoText(made) })];
   if (time(checked) - time(made) > 60000) out.push(t('Nothing has changed since; it last looked {when}.', { when: agoText(checked) }));
-  if (Date.now() - time(checked) > 36 * 3600000) out.push(t('That is over a day and a half ago: the nightly copy may have stopped.'));
   return out.join(' ');
+}
+
+/** What the server does by itself, by the clock (server/shelf/jobs.py): what each is called. */
+const JOB_NAME = { booklog: () => t('Keeping in step with the booklog'), covers: () => t('Fetching covers'), hardcover: () => t('Sending to Hardcover'), series: () => t('Looking for new volumes'), backup: () => t('The nightly copy') };
+/** The jobs that haven't worked for longer than they should: for the line under About in Settings. */
+const lateJobs = () => (sync.user && sync.jobs || []).filter((job) => job.late && JOB_NAME[job.name]);
+
+/** Settings → About: each of the server's jobs with when it last worked, and what is wrong when something is. For a staff account. */
+function serverJobs() {
+  const jobs = (sync.user && sync.jobs || []).filter((job) => JOB_NAME[job.name]);
+  if (!jobs.length) return null;
+  return h('div', { class: 'sheet-section server-jobs' }, h('h3', { text: t('What the server does by itself') }),
+    h('div', { class: 'list-rows' }, jobs.map((job) => h('div', { class: 'list-row' }, h('div', { class: 'list-name' },
+      h('span', { text: JOB_NAME[job.name]() }),
+      h('small', { text: job.name === 'backup' && sync.backup ? serverBackupText(sync.backup) : job.done ? t('Last worked {when}', { when: agoText(job.done) }) : job.ran ? t('Hasn’t worked yet') : t('Nothing heard of it yet') }),
+      job.late && !job.error && h('small', { class: 'job-wrong', text: t('That is longer ago than it should be: it may have stopped.') }),
+      job.error && h('small', { class: 'job-wrong', text: t('Failed {when}: {why}', { when: agoText(job.ran), why: job.error }) }))))));
 }
 
 function openAboutPage() {
@@ -10332,9 +10327,9 @@ function openAboutPage() {
     h('div', { class: 'sheet-section' },
       h('p', { class: 'sheet-note', text: t('Your shelf is stored on this device, and on the server too while you’re signed in. Back it up now and then to keep a copy of your own (Settings → As a file). Book data comes from Open Library and Google Books.') }),
       kept,
-      sync.user && sync.backup && h('p', { class: 'sheet-note', text: serverBackupText(sync.backup) }),
       h('p', { class: 'sheet-note', text: t('Nothing about you is collected: no analytics, no advertising, no cookies but those that keep you signed in. Lookups go from this device to Open Library and Google Books, which see what is looked up. With an account, what you describe or photograph for the assistant goes through the server to OpenAI, and the server keeps the usual log of visits.') }),
-      h('p', { class: 'sheet-note', text: t('Folio is free and comes as is, without guarantees (MIT licence).') }))));
+      h('p', { class: 'sheet-note', text: t('Folio is free and comes as is, without guarantees (MIT licence).') })),
+    serverJobs()));
   keepShelf().then((yes) => {
     if (books.length) kept.textContent = yes ? t('This browser keeps your shelf even when space runs low.') : t('This browser may clear your shelf when space runs low, or after weeks unused (Safari, unless Folio is installed).');
   });
@@ -10972,8 +10967,9 @@ function openScanner(mode = 'barcode', { camera = true } = {}) {
   scanner.open = true;
   const session = ++scanner.session;
   Object.assign(scanner, { added: 0, busy: false, capturing: false, lastCode: '', pendingIsbn: '', home: mode === 'cover' ? 'cover' : 'barcode', typing: !camera });
-  // Scanned books go where the last book added went.
+  // Scanned books go where the last book added went, and are marked nothing.
   scanner.target = addTarget();
+  scanner.have = '';
   scannerEl.hidden = false;
   setMode(mode === 'cover' ? 'cover' : 'barcode');
   updateScanCount();
@@ -11267,22 +11263,43 @@ function updateScanCount() {
 const listNames = (ids) => ids.map((id) => listById(id)).filter(Boolean).map((l) => listName(l)).join(' + ');
 
 /** The lists a book scanned now goes on, as a fresh {listId: {at}} map. */
-const targetLists = () => placed(scanner.target);
+const targetLists = () => placed(P.targetsOf(scanner.target, scanner.have, lists));
+/** What a book scanned now is given besides: the mark its copy gets (can go, gone), if any. */
+const targetMark = () => (['go', 'gone'].includes(scanner.have) ? { have: scanner.have } : {});
+/** "Can go + Kitchen": the mark and the lists scanned books get. */
+const targetName = () => [scanner.have && HAVE_NAME[scanner.have](), listNames(P.targetsOf(scanner.target, scanner.have, lists))].filter(Boolean).join(' + ');
 
 function renderScanTarget() {
-  $('scanTargetName').textContent = listNames(scanner.target) || t('No list');
+  $('scanTargetName').textContent = targetName() || t('No list');
 }
 
 function openTargetSheet() {
   if (scanner.capturing) return;
-  const on = targetLists();
+  let on = targetLists(), usual = targetMark().have ? placed(addTarget()) : on;   // `usual`: the lists for when nothing is marked
+  const picker = h('div'), about = h('p', { class: 'sheet-note' });
+  const mark = oneChip(HAVE, scanner.have, (v) => HAVE_NAME[v](), (value) => {
+    // Sorting out a pile, a copy is only marked, and stays where it is until you choose a place for it too.
+    if (value === 'go' || value === 'gone') { if (!scanner.have || scanner.have === 'keep') usual = on; on = {}; }
+    else if (scanner.have === 'go' || scanner.have === 'gone') on = usual;
+    scanner.have = value;
+    draw();
+  });
+  function draw() {
+    // A copy that is gone is nowhere: no place to choose.
+    fill(picker, listPicker(on, { notes: false, only: (l) => P.targetsOf([l.id], scanner.have, lists).length > 0 }));
+    about.textContent = scanner.have === 'gone' ? t('Every copy you scan is marked so, until you close the scanner, and comes off the place it was in.')
+      : scanner.have ? t('Every copy you scan is marked so, until you close the scanner. It stays on its lists, unless you choose one here.')
+      : t('Can go or Gone, chosen here, marks every copy you scan.');
+  }
+  draw();
   sheet.open(h('div', null,
     sheetHead(t('Scan onto'), t('Every book you scan goes on these lists. A book that is already on your shelf is put on them too.')),
-    listPicker(on, { notes: false }),
+    picker,
+    h('div', { class: 'sheet-section' }, h('h3', { text: t('This copy') }), mark.el, about),
     h('button', { class: 'btn btn-primary btn-block sheet-done', type: 'button', onclick: () => sheet.close() }, icon('check'), t('Done'))),
   () => {
-    rememberTarget(lists.filter((l) => on[l.id]).map((l) => l.id));
-    scanner.target = addTarget();
+    scanner.target = lists.filter((l) => on[l.id]).map((l) => l.id);
+    rememberTarget(scanner.target);
     renderScanTarget();
   });
 }
@@ -11350,15 +11367,15 @@ function addedCard(found) {
 }
 
 /** Another copy of an edition you have, on lists `on` (those of where a copy is): a second entry of that edition, in the same book. */
-async function addCopy(book, edition, on, { count = true } = {}) {
+async function addCopy(book, edition, on, { count = true, have } = {}) {
   const before = structuredClone(book);
-  const copy = W.addEdition(book, { ...W.factsOf(edition), title: edition.title || book.title, lists: on }, { status: statusIds(), added: new Date().toISOString() });
+  const copy = W.addEdition(book, { ...W.factsOf(edition), title: edition.title || book.title, lists: on, have }, { status: statusIds(), added: new Date().toISOString() });
   delete copy.coverFull;
   await saveBook(book);
   if (count) { scanner.added++; updateScanCount(); }
   // Kept separate, it is a book of its own: what the book is, with this edition and nothing of yours about the other copy.
   const own = { ...Object.fromEntries(['title', 'author', 'series', 'seriesNumber', 'seriesLabel', 'categories', 'tags', 'olid'].filter((key) => book[key] != null).map((key) => [key, structuredClone(book[key])])),
-    ...W.factsOf(edition), lists: on };
+    ...W.factsOf(edition), lists: on, ...(have && { have }) };
   delete own.coverFull;
   return { book, edition: copy, attached: true, copy: true, ...detachable(book, copy, before, own) };
 }
@@ -11390,7 +11407,7 @@ async function onIsbn(isbn) {
   }
 
   // The same ISBN is the same edition. With more than one copy, the one that is already where you are scanning to answers.
-  const known = byIsbn(isbn, scanner.target, { paper: true });
+  const known = byIsbn(isbn, scanner.target, { paper: true, have: scanner.have });
   // Only an audiobook or e-book has it: the paper copy is another edition of that book, whatever
   // its title (said on the card, with Keep separate), unless you chose the book it goes to.
   const sibling = !known && byIsbn(isbn);
@@ -11403,24 +11420,25 @@ async function onIsbn(isbn) {
     const another = (then) => h('button', { class: 'btn btn-outline btn-whole', type: 'button', onclick: async (e) => {
       e.currentTarget.disabled = true;
       await then?.();
-      showCard(addedCard(await addCopy(existing, edition, Object.fromEntries(Object.entries(targetLists()).filter(([id]) => !isStatus(id))))));
+      showCard(addedCard(await addCopy(existing, edition, Object.fromEntries(Object.entries(targetLists()).filter(([id]) => !isStatus(id))), targetMark())));
     } }, icon('plus'), t('Another copy'));
     // Scanning onto "Lent out" or "Read" is also how a book you already have gets there: the
     // reading status is the book's, the rest is that edition's.
     const before = structuredClone(existing);
-    const missing = scanner.target.filter((id) => !(isStatus(id) ? R.ownLists(existing)[id] : edition.lists?.[id]));
-    if (!missing.length) {
+    const done = P.scanOnto(existing, edition, { target: scanner.target, have: scanner.have, lists });
+    if (!done.lists.length && !done.have && !done.back) {
+      const onto = listNames(P.targetsOf(scanner.target, scanner.have, lists));
       showCard(card({
-        status: listNames(scanner.target) ? t('Already on {lists}', { lists: listNames(scanner.target) }) : t('Already on your shelf'), tone: 'warn', book: existing, edition, have: haveLines(existing),
+        status: [targetMark().have && t('Already marked: {mark}', { mark: HAVE_NAME[scanner.have]() }), onto && t('Already on {lists}', { lists: onto })].filter(Boolean).join(' · ') || t('Already on your shelf'), tone: 'warn', book: existing, edition, have: haveLines(existing),
         actions: [another()],
       }));
       return;
     }
-    for (const id of missing) putOn(existing, edition, id);
     if (!(await saveBook(existing).then(() => true, () => false))) { showCard(null); return; }
     const undo = () => putBack(existing, before);
     showCard(card({
-      status: t('Put on {lists}', { lists: listNames(missing) }), tone: 'ok', statusIcon: 'check', book: existing, edition,
+      status: [done.back && t('Here again'), done.have === 'keep' && t('No longer marked'), ['go', 'gone'].includes(done.have) && t('Marked: {mark}', { mark: HAVE_NAME[done.have]() }),
+        done.lists.length > 0 && t('Put on {lists}', { lists: listNames(done.lists) })].filter(Boolean).join(' · '), tone: 'ok', statusIcon: 'check', book: existing, edition,
       have: haveLines(existing, { but: edition, none: false }), haveTitle: t('You also have'),
       actions: [
         h('button', { class: 'btn btn-outline', type: 'button', onclick: () => { undo(); showCard(null); } }, icon('undo'), t('Undo')),
@@ -11439,7 +11457,7 @@ async function onIsbn(isbn) {
     // No catalogue says what kind of book it is, but the shelf often does: a book of its own gets the
     // categories the other books of its writer agree on (an edition of a book you have has that book's).
     const like = W.categoriesLike(result.book, books);
-    const done = await addFound({ ...result.book, ...(like && { categories: like }), isbn, format: 'paper', lists: targetLists() }, { say: !alive(session), sibling: sibling?.book });   // a barcode is on a paper book
+    const done = await addFound({ ...result.book, ...(like && { categories: like }), isbn, format: 'paper', lists: targetLists(), ...targetMark() }, { say: !alive(session), sibling: sibling?.book });   // a barcode is on a paper book
     // Categories from the shelf say so (works.js SOURCED), on a book of its own.
     const shelfSaid = like && !done.attached && JSON.stringify(done.book.categories) === JSON.stringify(like);
     if (shelfSaid) W.cameFrom(done.book, 'categories', 'shelf', 'workFrom');
@@ -11469,7 +11487,7 @@ async function onIsbn(isbn) {
       ].filter(Boolean),
     }));
   } else {
-    const book = await addBook({ isbn, pending: true, format: 'paper', lists: targetLists() });
+    const book = await addBook({ isbn, pending: true, format: 'paper', lists: targetLists(), ...targetMark() });
     if (!alive(session)) { toast(t('Saved the ISBN — details follow when you’re online')); return; }
     scanner.added++;
     updateScanCount();
@@ -11481,7 +11499,7 @@ async function onIsbn(isbn) {
 
 /** The details typed in. With the ISBN of a book scanned but found nowhere, what that says is filled in: it is on paper, and in the language of where it was published. */
 function manualEntry(isbn = '') {
-  const book = { isbn, lists: targetLists() };
+  const book = { isbn, lists: targetLists(), ...targetMark() };
   const language = isbn && isbnLanguage(isbn);
   if (isbn) book.format = 'paper';
   if (language) { book.language = language; W.cameFrom(book, 'language', 'isbn'); }
@@ -11665,14 +11683,14 @@ async function processCover({ canvas, thumb }) {
     openDescribe(null, {
       books: seen, thumb, canvas, isbn, onClose: finish,
       byHand: () => openBookForm({
-        book: { title: seen[0].title, author: seen[0].author, isbn, thumb, coverPhoto: true, lists: targetLists() }, isNew: true, onClose: finish,
+        book: { title: seen[0].title, author: seen[0].author, isbn, thumb, coverPhoto: true, lists: targetLists(), ...targetMark() }, isNew: true, onClose: finish,
         heading: t('Check the details'),
       }),
     });
     return;
   }
   openBookForm({
-    book: { isbn, thumb, coverPhoto: true, lists: targetLists() }, isNew: true, onClose: finish,
+    book: { isbn, thumb, coverPhoto: true, lists: targetLists(), ...targetMark() }, isNew: true, onClose: finish,
     heading: asked ? t('Couldn’t tell which book this is') : t('New book'),
     subheading: t('The photo is its cover. Type the details.'),
   });

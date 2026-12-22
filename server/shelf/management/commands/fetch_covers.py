@@ -9,7 +9,7 @@ whole shelf in one go, for instance right after the server learned to keep large
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 
-from shelf import covers
+from shelf import covers, jobs
 from shelf.models import Book
 
 
@@ -19,7 +19,11 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--user', help='only this user\'s shelf')
 
-    def handle(self, user, **options):
+    def handle(self, *args, **options):
+        with jobs.recorded('covers'):
+            self.fetch(**options)
+
+    def fetch(self, user=None, **options):
         users = get_user_model().objects.all()
         if user:
             users = users.filter(username=user)

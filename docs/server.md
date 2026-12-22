@@ -101,6 +101,15 @@ timer (`folio-boeken.service`, `folio-boeken.timer`, in `/etc/systemd/system/`).
 are written by their `setup-*.sh`. A change made on the server is copied back into that folder in
 the same commit that describes it.
 
+<a id="what-runs-by-the-clock"></a>
+**What runs by the clock**, and whether it still does: each command a timer runs records when it ran, when it
+last worked and what went wrong (`shelf/jobs.py`, the table `JobRun`; a dry run isn't recorded). A sync tells a
+staff account, and Settings → *About* shows it. A job is late when it hasn't worked for longer than it should,
+by the server's clock: the booklog 30 minutes, covers 3 hours, Hardcover and the nightly copy a day and a half,
+the monthly look for new volumes 35 days. Then the line under *About* in Settings names it. The nightly copy
+runs outside Django and is read from its own stamp. `systemctl list-timers 'folio-*'` shows the timers
+themselves, `journalctl -u folio-<name>.service` what a run said.
+
 The site file holds three things the app counts on: `/server/` answers 404, so the sync server's
 source is never served; the admin's sign-in page (`/admin/login/`) takes ten requests at once and
 then one a minute per address (the app's own sign-in limits itself); and text is compressed at
@@ -221,7 +230,7 @@ the server was off. Run the setup again after a deploy that changed `folio-backu
 - `/var/backups/folio/last-copy.json` says which copy is the newest, when it was made and
   when the job last ran. The server reads it (`FOLIO_BACKUP_STAMP`), and Settings → *About*
   tells a staff account when the last copy was made, and warns when the job hasn't run for a
-  day and a half.
+  day and a half, as it does for the [other jobs](#what-runs-by-the-clock).
 
 `/var/backups/folio` is outside the web root; `db/` and `covers/` can only be read by root. On
 2026-11-20 a copy was 336 MB (the database is 588 MB, much of it inline cover thumbnails), and

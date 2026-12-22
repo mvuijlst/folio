@@ -22,6 +22,7 @@ import { toReads, fromReads, settle } from '../works.js';
 import { merge3 } from '../merge.js';
 import { readFileSync } from 'node:fs';
 import { BOOKS, GROUP, NOT_KEPT } from './readops-cases.mjs';
+import { putLists, READING } from '../places.js';
 
 process.env.TZ = 'Europe/Brussels';
 const RUNS = Number(process.env.FOLIO_PROPERTY_RUNS) || 1500;
@@ -103,12 +104,10 @@ const STEPS = {
   'not to read after all': (b) => { R.dropPlan(b, { group: GROUP }); return { lists: true }; },
   "read, I don't know when": (b, n) => { R.markReadUndated(b, { at: atOf(n), group: GROUP }); return { lists: true }; },
   'list chosen in the book’s form': (b, n, x) => {
-    // The book's form (app.js putLists): a list other than the one it is on as a list of the book, then
-    // put on the reads; the same list keeps its entry.
-    const list = pick(LISTS, x);
-    if (list === R.readingList(b)) return null;
-    b.lists = { ...(b.lists || {}), [list]: { at: atOf(n) } };
-    R.adopt(b, { group: GROUP, id: `f${n}` });
+    // The book's form: the lists as edited, a reading list among them (places.js putLists).
+    const list = pick(LISTS, x), now = R.readingList(b);
+    const entry = list === now ? R.listedRead(b).listed : { at: atOf(n) };
+    putLists(b, null, { ...(b.lists || {}), [list]: entry }, { lists: GROUP.map((id) => ({ id, group: READING })), id: `f${n}` });
     return { lists: true };
   },
 };

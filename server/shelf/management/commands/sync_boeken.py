@@ -19,7 +19,7 @@ from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 
-from shelf import publish
+from shelf import jobs, publish
 
 
 class Command(BaseCommand):
@@ -33,7 +33,11 @@ class Command(BaseCommand):
         parser.add_argument('--no-pull', action='store_true', help='don\'t fetch from the booklog first (for a clone without a remote)')
         parser.add_argument('--verbose', action='store_true', help='report even when nothing happened')
 
-    def handle(self, user, dry_run, delay, no_pull, verbose, **options):
+    def handle(self, *args, dry_run=False, **options):
+        with jobs.recorded('booklog', really=not dry_run):
+            self.sync(dry_run=dry_run, **options)
+
+    def sync(self, user, dry_run, delay, no_pull, verbose, **options):
         repo = settings.BOEKEN_REPO
         if not repo:
             raise CommandError('BOEKEN_REPO_PATH is not set: there is no booklog to publish to.')

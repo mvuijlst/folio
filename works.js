@@ -482,11 +482,15 @@ function replaceWith(book, other) {
   return Object.assign(book, other);
 }
 
+/** What a copy can be marked (places.js): it can go, or is gone. */
+const MARKS = ['go', 'gone'];
+
 /** A flat proposal (from a lookup, the assistant, a form) as a new book with one edition. */
 export function newWork(flat, status) {
   const statuses = statusSet(status);
   const work = {}, edition = { id: 'e1', ...factsOf(flat) };
-  for (const [key, value] of Object.entries(flat)) if (!MOVED.includes(key) && key !== 'lists') work[key] = clone(value);
+  for (const [key, value] of Object.entries(flat)) if (!MOVED.includes(key) && key !== 'lists' && key !== 'have') work[key] = clone(value);
+  if (MARKS.includes(flat.have)) edition.have = flat.have;
   work.lists = {};
   for (const [id, entry] of Object.entries(isObj(flat.lists) ? flat.lists : {})) {
     if (statuses.has(id)) work.lists[id] = entry; else (edition.lists ||= {})[id] = entry;
@@ -521,6 +525,7 @@ export function fillEdition(work, edition, flat, { status } = {}) {
   }
   if (!edition.title && !empty(flat.title) && fold(flat.title) !== fold(work.title)) edition.title = String(flat.title);
   for (const [id, entry] of Object.entries(isObj(flat.lists) ? flat.lists : {})) if (!statuses.has(id)) (edition.lists ||= {})[id] ??= entry;
+  if (MARKS.includes(flat.have)) edition.have = flat.have;
   return edition;
 }
 
@@ -548,11 +553,11 @@ export function withFormat(found, format) {
 /**
  * An edition of `format` that no scan or catalogue has said the ISBN of (one added as "the
  * paperback, bought", or by hand): the copy found in that format fills it in instead of being
- * added beside it. Not one with a title of its own (a translation). → the edition, or undefined.
+ * added beside it. Not one with a title of its own (a translation), nor one that is gone. → the edition, or undefined.
  */
 export function blankEdition(work, format) {
   if (empty(format)) return undefined;
-  return (work.editions || []).find((e) => e.format === format && !e.title && empty(e.isbn) && empty(e.asin));
+  return (work.editions || []).find((e) => e.format === format && !e.title && empty(e.isbn) && empty(e.asin) && e.have !== 'gone');
 }
 
 /**

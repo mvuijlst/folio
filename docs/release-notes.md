@@ -12,6 +12,20 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.27.0 · 2026-12-22
+
+- **Scan a pile as *Can go* or *Gone*.** The pill at the top of the scanner now also asks about *This copy*.
+  Every copy you scan is marked so until you close the scanner. A copy that can go stays where it is, unless you
+  choose a place for it too; the next book you add goes where books always went.
+- **A copy marked *Gone* that you scan onto a place is here again.** It was put on the list but stayed marked
+  gone. Putting it in a place from *Select* does the same. With several copies of one ISBN, a scan is no longer
+  taken for the one that is gone.
+- **Export what is on screen now**: the place with its filters and its search (the pile that can go, say), or
+  the books you selected. Such an export can leave out which lists the books are on, with the notes.
+- **What the server does by itself** is under Settings → *About*, for a staff account: when each job last
+  worked, and why it failed. When one hasn't worked for too long, the line under *About* in Settings says so.
+- In the exports for Hugo and Eleventy, a book on *Read* without a day no longer gets the rating of a review still being written.
+
 ## 3.26.0 · 2026-12-22
 
 Six things that make it easier to use.

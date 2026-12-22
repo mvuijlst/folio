@@ -15,7 +15,7 @@ one carries on. It needs HARDCOVER_API_TOKEN in server/.env.
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
-from shelf import hardcover, hardcover_sync
+from shelf import hardcover, hardcover_sync, jobs
 
 
 class Command(BaseCommand):
@@ -28,7 +28,11 @@ class Command(BaseCommand):
         parser.add_argument('--budget', type=int, default=2000, help='requests this run may use (default 2000)')
         parser.add_argument('--verbose', action='store_true', help='a line per book written, unmatched or shared')
 
-    def handle(self, user, dry_run, limit, budget, verbose, **options):
+    def handle(self, *args, dry_run=False, **options):
+        with jobs.recorded('hardcover', really=not dry_run):
+            self.send(dry_run=dry_run, **options)
+
+    def send(self, user, dry_run, limit, budget, verbose, **options):
         try:
             account = get_user_model().objects.get(username=user)
         except get_user_model().DoesNotExist:

@@ -16,7 +16,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from shelf import hardcover
+from shelf import hardcover, jobs
 from shelf.models import Term
 
 
@@ -27,12 +27,16 @@ class Command(BaseCommand):
         parser.add_argument('--user', required=True, help='whose series')
         parser.add_argument('--write', action='store_true', help='keep what was found (without it: only say)')
 
-    def handle(self, user, write, **options):
+    def handle(self, *args, write=False, **options):
+        with jobs.recorded('series', really=write):
+            self.check_all(write=write, **options)
+
+    def check_all(self, user, write, **options):
         try:
             account = get_user_model().objects.get(username=user)
         except get_user_model().DoesNotExist:
             raise CommandError(f'There is no user "{user}".')
-        checked = news_total = 0
+        checked = news_total = silent = 0
         for term in Term.objects.filter(user=account, deleted=False).order_by('pk'):
             data = term.data or {}
             hc = data.get('hardcover') if data.get('kind') == 'series' else None
@@ -42,6 +46,7 @@ class Command(BaseCommand):
                 fresh = hardcover.series(hc['id'])
             except hardcover.Unavailable as err:
                 self.stderr.write(f'{data.get("value")}: Hardcover did not answer ({err})')
+                silent += 1
                 continue
             time.sleep(1)
             checked += 1
@@ -67,3 +72,5 @@ class Command(BaseCommand):
                 if not term.store_unedited(data=data):
                     self.stdout.write(f'{data.get("value")}: changed in the app meanwhile; left for the next check')
         self.stdout.write(f'Checked {checked} series: {news_total} new volumes.' + ('' if write else ' Nothing was kept (--write).'))
+        if silent and not checked:
+            raise CommandError('Hardcover did not answer about any series.')

@@ -81,7 +81,8 @@ has not.
   of your own: a zip of a finished website to put on any web server (pages of covers for all
   books and each list, a page for every book, author, series, category and tag), or a Markdown
   page per read, with front matter, for a Hugo or Eleventy site. There is a JSON export of the whole
-  shelf too. Each export asks which lists go in, and whether the text of reviews does.
+  shelf too. Each export is of the whole shelf, of what is on screen, of the books you selected or of the lists
+  you tick, with or without the text of reviews.
 - **A public library (optional):** with an account, a read-only page of the lists you choose,
   at an address of your own; see it as a visitor would before you share it.
 - **With the server (optional):** accounts and sync between devices (changes made to one book on

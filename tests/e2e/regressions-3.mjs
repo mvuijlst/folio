@@ -10,6 +10,9 @@
 // 31. On Read, the year read and the rating are the first filters.
 // 32. The charts lead to the latest year, unless something narrows the shelf.
 // 33. On a wide screen covers grow, the list keeps its column and the buttons stay in place.
+// 34. Scanned onto a place, a copy that was gone is here again; scanned as Can go it is marked, and stays where it is.
+// 35. An export of what is on screen, of the selection, and one that doesn't say which lists a book is on.
+// 36. About says what the server does by itself, and Settings says it when something has stopped.
 //
 // Needs Chrome (CHROME=path, else the usual places): chrome.mjs serves the app and drives it.
 import { start, seeding, log, until, check } from './chrome.mjs';
@@ -154,6 +157,89 @@ try {
   check(widths.list[0] === 692 && ['covers', 'cards', 'stats'].every((m) => widths[m][0] > 1000), `[A] the widths: ${JSON.stringify(widths)}`);
   check(['covers', 'cards', 'stats'].every((m) => Math.abs(widths[m][1] - widths.list[1]) <= 8), `[A] the buttons stay where they are: ${JSON.stringify(widths)}`);
   log('33. a wide screen is used');
+
+  // 34.
+  await a.eval(seeding({ bookscan: [
+    { id: 'was', v: 2, title: 'Gone Book', author: 'Go Tester', added: at, lists: {}, modified: at, editions: [{ id: 'e1', format: 'paper', isbn: '9780306406157', language: 'en', have: 'gone', added: at }], reads: [] },
+    { id: 'may', v: 2, title: 'Spare Book', author: 'Go Tester', added: at, lists: {}, modified: at, editions: [{ id: 'e1', format: 'paper', isbn: '9780140328721', language: 'en', added: at, lists: { lent: { at, note: 'Jan' } } }], reads: [] },
+  ] }));
+  await a.eval(`localStorage.setItem('bookscan.scanTarget', '["library"]')`);
+  await a.load(`${ORIGIN}/#/`);
+  const scan = async (isbn, said) => {
+    await a.click('#scanner button', 'Type ISBN');
+    await until('[A] the ISBN field', () => a.eval(`!!document.querySelector('#sheet.open input[name="isbn"]')`));
+    await a.type('#sheet input[name="isbn"]', isbn);
+    await a.click('#sheet button', 'Look up');
+    await until(`[A] the card says ${said}`, () => a.eval(`(document.getElementById('scanCard').textContent || '').includes(${JSON.stringify(said)})`));
+  };
+  const target = () => a.eval(`document.getElementById('scanTargetName').textContent`);
+  await a.click('button', 'Add a book');
+  await a.click('#sheet button', 'Type the ISBN');
+  await until('[A] the ISBN field', () => a.eval(`!!document.querySelector('#sheet.open input[name="isbn"]')`));
+  await a.type('#sheet input[name="isbn"]', '9780306406157');
+  await a.click('#sheet button', 'Look up');
+  await until('[A] the card says so', () => a.eval(`document.getElementById('scanCard').textContent.includes('Here again')`));
+  const back = (await a.stored('was')).editions[0];
+  check(!back.have && back.lists?.library, `[A] here again: ${JSON.stringify(back)}`);
+  await a.click('#scanCard button', 'Undo');
+  await until('[A] taken back', async () => (await a.stored('was')).editions[0].have === 'gone');
+  await a.click('#scanTargetBtn');
+  await a.click('#sheet .chip', 'Can go');
+  check(await a.eval(`!document.querySelector('#sheet .list-picker .chip[aria-pressed="true"]')`), '[A] marking moves nothing by itself');
+  await a.click('#sheet .sheet-done');
+  await until('[A] the scanner says so', async () => (await target()) === 'Can go');
+  await scan('9780140328721', 'Marked: Can go');
+  const spare = (await a.stored('may')).editions[0];
+  check(spare.have === 'go' && Object.keys(spare.lists).join() === 'lent' && spare.lists.lent.note === 'Jan', `[A] marked, where it is: ${JSON.stringify(spare)}`);
+  await scan('9780140328721', 'Already marked: Can go');
+  check((await a.eval(`localStorage.getItem('bookscan.scanTarget')`)) === '["library"]', '[A] the next book goes where it always did');
+  await a.eval('history.back()');
+  await until('[A] the scanner closed', () => a.eval(`document.getElementById('scanner').hidden`));
+  await a.click('button', 'Add a book');
+  await a.click('#sheet button', 'Type the ISBN');
+  await until('[A] the scanner again', async () => (await target()) === 'Library');
+  await a.load(`${ORIGIN}/#/?have=go`);
+  log('34. copies were scanned back, and as can go');
+
+  // 35.
+  await a.eval(`URL.createObjectURL = (blob) => { blob.text().then((x) => { window.__file = x; }); return '#'; }; HTMLAnchorElement.prototype.click = function () {}`);
+  const exportOf = async (scope, { lists = true } = {}) => {
+    await a.eval('window.__file = null');
+    await a.click('#settingsBtn');
+    await a.click('#sheet button', 'As a file');
+    await a.click('#sheet button', 'Export as JSON');
+    await a.click('#sheet .check-line', scope);
+    if (!lists) await a.click('#sheet .check-line', 'Say which lists');
+    await a.click('#sheet button', 'Continue');
+    await a.click('#sheet button', 'Save file');
+    const text = await until('[A] the file', () => a.eval('window.__file'));
+    for (let i = 0; i < 4 && await a.eval(`!!document.querySelector('#sheet.open')`); i++) { await a.key('Escape'); await new Promise((ok) => setTimeout(ok, 300)); }
+    await closed('after the export');
+    return JSON.parse(text);
+  };
+  const go = await exportOf('What is on screen now');
+  check(go.map((b) => b.title).join() === 'Spare Book' && go[0].editions[0].lists[0].note === 'Jan', `[A] what is on screen: ${JSON.stringify(go)}`);
+  const quiet = await exportOf('What is on screen now', { lists: false });
+  check(quiet.length === 1 && !JSON.stringify(quiet).includes('Jan') && !JSON.stringify(quiet).includes('Lent'), `[A] without the lists: ${JSON.stringify(quiet)}`);
+  check((await exportOf('The whole shelf')).length === BOOKS.length + 2, '[A] the whole shelf');
+  log('35. what is on screen was exported');
+
+  // 36.
+  const job = (name, done, more = {}) => ({ name, done, ran: done, error: '', late: false, ...more });
+  const jobs = (late) => JSON.stringify([job('booklog', at, late ? { late: true, error: 'the booklog did not answer' } : {}), job('covers', at, { late }), job('series', null)]);
+  for (const late of [false, true]) {
+    await a.eval(`localStorage.setItem('bookscan.syncUser', '"tester"'); localStorage.setItem('bookscan.serverJobs', ${JSON.stringify(jobs(late))})`);
+    await a.load(`${ORIGIN}/#/`);
+    await a.click('#settingsBtn');
+    await a.see(late ? 'Not working on the server: Keeping in step with the booklog, Fetching covers' : 'About');
+    if (!late) check(!(await a.text()).includes('Not working on the server'), '[A] nothing is said while all is well');
+    await a.click('#sheet button', 'About');
+    await until('[A] what the server does', () => a.eval(`!!document.querySelector('#sheet .server-jobs')`));
+    await a.see('Nothing heard of it yet');
+    check((await a.text()).includes('the booklog did not answer') === late && (await a.text()).includes('it may have stopped') === late, '[A] what is wrong is said');
+    await a.key('Escape');
+  }
+  log('36. a job that stopped is said');
 
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
   console.log('ok: and these stay right too');
