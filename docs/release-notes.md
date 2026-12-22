@@ -12,6 +12,21 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.26.0 · 2026-12-22
+
+Six things that make it easier to use.
+
+- **Move a copy from the book's page**: tap the list it is on (*Library*, *Lent out: Jan*) and choose another
+  place, without going through *Edit details*.
+- **Back in a book's form returns to the book**, as *Cancel* does. So do Back in a review, a copy's details and
+  *Where details come from*. It used to close the book too. What you typed is still asked about first.
+- **The rating is always there** in the list and on the cards. On a phone a long publisher pushed it off the
+  line; now the publisher is cut short.
+- **On *Read*, the filters *Year read* and *Rating* come first.**
+- **Your latest year** (*Your 2026*) is at the top of the charts of *All books* and *Read*.
+- **On a wide screen** covers, cards, the charts, the calendar and *Over the years* use the room there is, up
+  to 1,440 pixels. The list and the journal keep a width you can read across.
+
 ## 3.25.1 · 2026-12-22
 
 One Dutch word for each thing.

@@ -362,6 +362,11 @@ try {
   /* A book's page in each state, and its forms. */
   for (const id of ['full', 'going', 'wanted', 'plain']) { await book(id); await look(`the page of ${id}`); }
   await book('full');
+  await t.click('.page-title button.tag');
+  await sees('#sheet .list-picker');
+  await look('Where a copy is');
+  await t.eval('history.back()');
+  await until('the page of full again', () => t.eval(`!!document.querySelector('#sheet.open .book-page')`));
   const page = () => until('the page again', () => t.eval(`!!document.querySelector('#sheet.open .book-page')`));
   const cancel = async () => { await t.click('#sheet [data-cancel]'); await page(); };
   await form('Edit book, with editions', () => t.click('.page-edit'), cancel);

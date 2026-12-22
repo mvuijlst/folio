@@ -524,6 +524,16 @@ export function fillEdition(work, edition, flat, { status } = {}) {
   return edition;
 }
 
+/** Where edition `e` is, as chosen in a form: `on` ({listId: {at, note}}), a note without loose spaces, a day for a list it is new on. On none, it says nothing. */
+export function setPlaces(e, on, now = new Date().toISOString()) {
+  const lists = Object.fromEntries(Object.entries(on || {}).map(([id, entry]) => {
+    const note = String(entry.note || '').replace(/\s+/g, ' ').trim();
+    return [id, { at: entry.at || now, ...(note && { note }) }];
+  }));
+  if (Object.keys(lists).length) e.lists = lists; else delete e.lists;
+  return e;
+}
+
 /**
  * `found` (a book as a lookup or the assistant has it) in the format said for it, where it says none
  * itself: an audiobook has a length and no pages, the others pages and no length.

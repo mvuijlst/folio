@@ -466,3 +466,13 @@ test('no sentence of the deck speaks to a visitor as the one who read the books'
   }
   assert.ok(toYou > 40, `to the reader it still says you (${toYou})`);
 });
+
+test('the latest year worth a deck: five books finished, or else the latest with any', () => {
+  const some = (year, n, more = {}) => Array.from({ length: n }, (_, i) => ({ book: `${year}-${i}`, year, dnf: false, ...more }));
+  assert.equal(W.latestYear([]), null);
+  assert.equal(W.latestYear([...some(2025, 12), ...some(2026, 5)]), 2026);
+  assert.equal(W.latestYear([...some(2025, 12), ...some(2026, 4)]), 2025, 'in January: last year');
+  assert.equal(W.latestYear([...some(2024, 2), ...some(2025, 3)]), 2025);
+  // The same book again, one given up and one of which only the year is known count for nothing.
+  assert.equal(W.latestYear([...some(2025, 6), ...some(2026, 4), ...some(2026, 1), ...some(2026, 3, { dnf: true }), ...some(2026, 3, { yearOnly: true })]), 2025);
+});

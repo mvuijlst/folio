@@ -10,7 +10,7 @@
 | `merge.js` | a book changed on two devices, put together against the copy both started from (`merge3`); where both changed the same thing, says so. Tested in `tests/merge.test.mjs` |
 | `search.js` | what a search finds and why: the words and phrases in what is typed, what of a book is looked through, and what its row can't show of it. The search box, saved searches, *Combine* and *Whose cover is this?* all use it; `app.js` keeps each book's folded text until the book or a term changes |
 | `terms.js` | words kept in two languages (for now the roles of people on a book): the standard ones, yours on top, and how a role is stored, shown and tidied |
-| `tests/` | the app's tests (`node --test "tests/*.test.mjs"`, Node 22: books and editions, syncing, backup, national catalogues, the website export and its zip, corner finding, roles, that every script parses, imports what it calls and is cached by the service worker, that the page, the script and the release notes are of one version, and that the Dutch dictionary has everything the app says, once, and nothing more; `tests/source.mjs` reads the source for those), `tests/fixtures/works/`: old records and what each must become, which the server is tested against too, `tests/fixtures/goodreads/`: a Goodreads book page (trimmed to the data the server reads from it, `server/shelf/test_intake.py`), and `tests/e2e/`: four scripts in Chrome, `journey.mjs`, `regressions.mjs`, `regressions-2.mjs` and `walk.mjs` (see below) |
+| `tests/` | the app's tests (`node --test "tests/*.test.mjs"`, Node 22: books and editions, syncing, backup, national catalogues, the website export and its zip, corner finding, roles, that every script parses, imports what it calls and is cached by the service worker, that the page, the script and the release notes are of one version, and that the Dutch dictionary has everything the app says, once, and nothing more; `tests/source.mjs` reads the source for those), `tests/fixtures/works/`: old records and what each must become, which the server is tested against too, `tests/fixtures/goodreads/`: a Goodreads book page (trimmed to the data the server reads from it, `server/shelf/test_intake.py`), and `tests/e2e/`: five scripts in Chrome, `journey.mjs`, `regressions.mjs`, `regressions-2.mjs`, `regressions-3.mjs` and `walk.mjs` (see below) |
 | `backup.js` | the backup file: what it holds, and how a restore compares it with the device before anything is written |
 | `national.js` | the national catalogues (KB for 978-90/94, BnF for 978-2 and 979-10): the URLs, reading their answers, and how their facts merge with Open Library's and Google Books'; `server/shelf/national.py` does the same on the server |
 | `site.js` | the export as a website: a page per read as Markdown for Hugo or Eleventy, or a whole HTML website (a page per book, author, series, list, category and tag, and pages of covers), and the zip they go in; the app hands it the books and the covers |
@@ -74,8 +74,12 @@ It takes about twenty seconds. The deploy runs it after the journey.
 side by side: statistics not remembered, the page of all series without an order button, a review with
 a day, a change to several books taken back late, the format asked of a book found, by hand after a
 scan no catalogue knew, the cover page without other covers, and a public library as a visitor has it
-(`chrome.mjs` answers `/u/<name>` and `api/public/<name>` for the `libraries` it is given). Each was a bug
-the unit suites couldn't see; add the next such one here.
+(`chrome.mjs` answers `/u/<name>` and `api/public/<name>` for the `libraries` it is given).
+
+`node tests/e2e/regressions-3.mjs` is the third, with its own shelf again: Back, Cancel and Save in a form
+opened from a book's page, a form typed in, a copy moved from that page, the rating on a narrow phone, the
+filters of *Read*, the way to the latest year, and the widths at 1,920 pixels. Each was something the unit
+suites couldn't see; add the next such one here.
 
 `node tests/e2e/walk.mjs` opens every place in every layout and every sheet of the app, in Dutch, on
 a shelf of 1,249 books, in three settings side by side: 375 by 812, 360 by 800 with the text at
@@ -206,6 +210,11 @@ makes the shelf, the scanner or the sheet under it `inert`. Each layer remembers
 (`placeOf`: the element, and the book it is of), and `closeDownTo` gives it back; `renderLibrary` keeps
 the focus on a book it draws again. A sheet takes the focus itself when it opens, before its first
 button; a form then puts it in the field it starts at. Whatever opens over the page goes through `openLayer`.
+What is opened from a book's page replaces it in the sheet but is a step in history of its own
+(`sheet.step`, made by `sheet.open` when a page is left; `openBook` passes how to draw it again). Every way
+back to a page goes through `openBook`, which first goes back over that step: so Back, Cancel and Save do
+the same, and only one step is ever left behind. `sheet.close()` leaves both.
+
 A form's refusal is an `errorLine()`, first in its `.sheet-actions` bar, so it is seen wherever the
 sheet has scrolled to; `walk.mjs` checks that it is.
 

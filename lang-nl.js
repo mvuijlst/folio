@@ -1171,6 +1171,8 @@ export default {
   'Paper and e-book copies': 'Papieren kopieën en e-books',
   'Without a language': 'Zonder taal',
   'Without a format': 'Zonder formaat',
+  'Where it is': 'Waar het staat',
+  'Change where it is': 'Ergens anders zetten',
   'Select them, then Edit: paper, e-book or audiobook': 'Selecteer ze, dan Bewerken: papier, e-boek of audioboek',
   'The language a copy is in': 'De taal van een kopie',
   'Original language unknown': 'Oorspronkelijke taal onbekend',

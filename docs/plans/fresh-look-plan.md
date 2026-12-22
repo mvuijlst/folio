@@ -9,7 +9,7 @@ and production was looked at (answer 6): no book has two reads under one id, 18 
 id `<book>-open` (17 planned, one being read) and are the ones stage 0 protects; the book with
 original language `myz` is right (a Mandaean text), so only the name of the language is missing.
 Stages 0 (3.21.3), 1 (3.21.4), 2 (3.21.5) and 3 (3.22.0) are built, and of stage 5 the four points
-moved up (3.23.0) and the eight fixes left of it (3.25.0), his three features of stage 6 (3.24.0) and the Dutch words (3.25.1); the rest is not.
+moved up (3.23.0) and the eight fixes left of it (3.25.0), his three features of stage 6 (3.24.0) the Dutch words (3.25.1) and six of the seven matters of taste (3.26.0, [F-197](../decisions.md#f-197)); the rest is not.
 
 The same evening an outside reviewer read the plan against 3.21.2 and endorsed it, with
 amendments. Each was checked against the code. The ones that sharpen a stage are folded into
@@ -416,7 +416,7 @@ for its last 350 lines of eight features.
 
 **The four points moved up (order, 5) are built as 3.23.0, 2026-12-22**: the start day, error
 messages on screen, focus in sheets, another edition by hand. **The other eight points are built as 3.25.0,
-the same day** ("The eight fixes"). The Dutch wording is 3.25.1; the matters of taste wait for him. Found while building the four:
+the same day** ("The eight fixes"). The Dutch wording is 3.25.1, and six of the matters of taste 3.26.0. Found while building the four:
 
 - The import also lost a start day corrected to later than the date of the *Reading* post.
 - A start day not known has to be said (`started: ''` on the list entry), or the day the book went to
@@ -505,7 +505,7 @@ Dutch wording, a list to choose from (wording is his):
 | `Not possibly the same book` | *Niet misschien hetzelfde boek* | *Geen mogelijk dubbel* |
 | `Not said` | *Niet gezegd* | *Onbekend* |
 
-Matters of taste, noted and not pressed:
+Matters of taste (all but the second built as 3.26.0; that one stays as it is):
 
 - On a desktop the column of books is 692 px wide at 1,280, 1,920 and 2,560, and the search box
   shows 13 characters. Letting covers, cards and statistics grow is CSS only.

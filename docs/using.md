@@ -94,7 +94,9 @@ Every book can be on any number of lists. The app starts with *Library*, *To rea
   *To read* (or *Reading*) and still under *Read*, shown there as the edition you read.
 - **Notes.** A list can ask for a note per book. *Lent out* asks who it was lent to; the note
   shows on the book and is searchable.
-- **Putting books on lists.** Open a book and tap its lists. Or scan: the pill at the top of
+- **Putting books on lists.** On a book's page, tap the list its copy is on to put it somewhere else (*Where
+  it is*; with several copies on that list, each has its own). A copy on no list yet gets one under *Edit
+  details*, where its reading status is too. Or scan: the pill at the top of
   the scanner says which lists scanned books go on. A new book, however it is added (scanned,
   photographed, described, typed in), starts on the lists the last book added went on, since a
   pile of books mostly goes to the same place. Scanning a book you already have puts it on
@@ -109,7 +111,8 @@ Every book can be on any number of lists. The app starts with *Library*, *To rea
   before, as you left it: each view keeps its search, its filters, its order, its layout
   (list, covers, cards) and how far down it was. Back from an author or series reached from a
   book's page returns to the view the book was opened from, not to the book's page.
-  *All series* and the other links open a view afresh.
+  *All series* and the other links open a view afresh. What you open from a book's page (its details, a
+  review, where a copy is) is a step too: Back returns to the page, and Back again closes it.
 
 ## Keep, can go, gone
 
@@ -153,7 +156,7 @@ What you see is decided in three steps.
    where a copy is, its format and language, it is a copy that must pass: a book with one copy
    on *Mag weg* and another not is shown as the other. *Year read* is a span instead, from one
    year to another: a slider with a handle at each end, over a small column per year of how
-   many books were read in it. Reading status, lists, category, language and original
+   many books were read in it. On *Read*, it and the rating come first. Reading status, lists, category, language and original
    language each also have a choice for books that have none of it (*No category*, *No
    language*, *Not known*…), shown while some book has none. What is chosen shows under the
    search box ("Lists: not Mag weg"), to be taken off again; more than three values of one
@@ -274,7 +277,9 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   (as it always was), *covers* (a shelf of covers with their ratings, grouped by year),
   *cards* (larger cover, details, lists and the start of the latest review, grouped by month)
   and *statistics*. The device remembers list, covers or cards for the next time; statistics stay on
-  while you go from place to place, and a fresh start is without them.
+  while you go from place to place, and a fresh start is without them. On a wide screen covers, cards
+  and statistics take the room there is; the list and the journal keep a width you can read across.
+  In the list and on the cards a line that doesn't fit is cut in the publisher; the rating always shows.
 - **Statistics** count what the place shows with its filters and search on, so an author's
   books, *Read* in Dutch or one year each get their own: how many books and reads, pages read,
   hours listened, writers and the average rating; reads per year by format, in books or in
@@ -353,7 +358,8 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   writer missing from a thin early log was most likely read, just not logged.
 - **Your year in books.** Statistics narrowed to one year (the *Year read* filter on a single year)
   begin with **Your 2025** (*Jouw 2025*; to visitors of a public library *2025 in books*): that year as a deck of cards, full screen, of your whole
-  shelf whatever the place. It opens on the year (books, comics apart, pages, hours, the writer
+  shelf whatever the place. The charts of *All books* and *Read*, with no filter or search on, lead to your
+  latest year: this one once you have finished five books in it, until then the one before. It opens on the year (books, comics apart, pages, hours, the writer
   read most), then tells what the year says that you might not notice, chosen from all your reads
   and set against your other years: a series picked up again on the day it was left, years
   later; the longest wait between two reads; a binge of one series, and whether the ratings slid

@@ -212,10 +212,11 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-190](#f-190) | 2026-12-21 | An audiobook's length: 20h 27m in English, stored as the booklog has it | in force |
 | [F-191](#f-191) | 2026-12-21 | A decision log, kept current with every decision | in force |
 | [F-192](#f-192) | 2026-12-21 | A fresh look at 3.21.2: the plan first, nothing fixed yet | done; answered in [F-193](#f-193) |
-| [F-193](#f-193) | 2026-12-21 | The fresh look answered: both big files stay whole | in force; stages 0 to 3, stage 5's fixes and Dutch words and his three features built (3.25.1); order and Dutch words completed in [F-195](#f-195) |
+| [F-193](#f-193) | 2026-12-21 | The fresh look answered: both big files stay whole | in force; stages 0 to 3, stage 5 and his three features built (3.26.0); order and Dutch words completed in [F-195](#f-195) |
 | [F-194](#f-194) | 2026-12-21 | New work: rules in tested modules, compound selectors, development.md as it is now | in force |
-| [F-195](#f-195) | 2026-12-21 | The reviewer's order, the start day first, ten Dutch words, and a search that says why | in force; stages 0 to 3, stage 5's fixes and Dutch words and his three features built (3.25.1) |
+| [F-195](#f-195) | 2026-12-21 | The reviewer's order, the start day first, ten Dutch words, and a search that says why | in force; stages 0 to 3, stage 5 and his three features built (3.26.0) |
 | [F-196](#f-196) | 2026-12-22 | A review with a day puts a book on Read | in force |
+| [F-197](#f-197) | 2026-12-22 | Six of the seven matters of taste; the journal's rows of controls stay | in force |
 
 ---
 
@@ -2178,7 +2179,7 @@ Michel asked for a fresh look at the whole project. Thirty-one readers went over
 
 <a id="f-193"></a>
 ### F-193 · 2026-12-21 · The fresh look answered: both big files stay whole
-**Status:** in force; stages 0 to 3, stage 5's fixes and Dutch words and his three features built (3.25.1); order and Dutch words completed in [F-195](#f-195) · **Version:** —
+**Status:** in force; stages 0 to 3, stage 5 and his three features built (3.26.0); order and Dutch words completed in [F-195](#f-195) · **Version:** —
 
 His answers to the ten questions of the plan (plans/fresh-look-plan.md):
 
@@ -2208,7 +2209,7 @@ Three rules in CLAUDE.md, proposed by the fresh look to hold the growth of `app.
 
 <a id="f-195"></a>
 ### F-195 · 2026-12-21 · The reviewer's order, the start day first, ten Dutch words, and a search that says why
-**Status:** in force; stages 0 to 3, stage 5's fixes and Dutch words and his three features built (3.25.1) · **Version:** —
+**Status:** in force; stages 0 to 3, stage 5 and his three features built (3.26.0) · **Version:** —
 
 An outside reviewer read the fresh-look plan ([F-192](#f-192), [F-193](#f-193)) and endorsed it with amendments; Claude checked each against 3.21.2 and folded the technical ones into the plan (a reread's id must survive, not only be unique; a look back through earlier versions for reviews already lost; the search cache cleared with the terms). Four were his to decide:
 
@@ -2232,3 +2233,15 @@ A review with the day it was read, on a book that is on no reading list, left th
 - **Rejected:** leaving the status to be set by hand.
 - **In his words:** "The eight fixes" (his choice of what to start with)
 - **Sources:** plans/fresh-look-plan.md, stage 5
+
+<a id="f-197"></a>
+### F-197 · 2026-12-22 · Six of the seven matters of taste; the journal's rows of controls stay
+**Status:** in force · **Version:** 3.26.0
+
+The last of stage 5 of the fresh look ([F-193](#f-193)), shown to him with pictures of his own books and a recommendation for each. Built: a desktop's width used by covers, cards and statistics (his answer 10 already); the rating never cut off in a phone's list (it was, on 404 of 1,407 rated rows of *Read*); *Year read* and *Rating* first among the filters on *Read*; a way to the latest year at the top of the charts; Back in a form opened from a book's page returns to that page; a copy moved by tapping its list on the page.
+
+*Claude's call:* the frame is 1,440 px in every view, with the list at its 692 px on the left, so the view buttons don't move when the view changes; the journal keeps that width too, as it is read as text. The way to the latest year is only on *All books* and *Read*, unfiltered, and waits for five books finished in a year. On the page only the lists of where a copy is can be tapped; the reading status has its own buttons there.
+
+- **Rejected:** folding away the journal's rows of controls on a phone, as each does something and hiding one costs a tap.
+- **In his words:** "Do the six"
+- **Sources:** plans/fresh-look-plan.md, stage 5, *Matters of taste*

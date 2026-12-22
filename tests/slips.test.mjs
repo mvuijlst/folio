@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seriesSlips, slipCount, rightAsIs, oneRecord, seriesNo } from '../slips.js';
-import { copiesOf, twins, setApart, combine, withFormat } from '../works.js';
+import { copiesOf, twins, setApart, combine, withFormat, setPlaces } from '../works.js';
 
 const book = (id, series, no, more = {}) => ({ id, title: `Book ${id}`, author: 'Ann Writer', ...(series && { series }), ...(no != null && { seriesNumber: no }), editions: [{ id: 'e1' }], ...more });
 const said = (books, asis) => seriesSlips(books, asis && ((name) => asis[name])).map((x) => [x.kind, x.series, x.number ?? x.names?.map((n) => `${n.name} ${n.n}`).join(' / '), (x.books || []).map((b) => b.id).join('')]);
@@ -79,6 +79,14 @@ test('a copy whose format isn’t said is one where a list says where it is', ()
   const has = (...editions) => copiesOf({ editions }, { format: (e) => e.format || '', isStatus: (id) => id === 'to-read' }).map((c) => [c.format, c.lists.join()]);
   assert.deepEqual(has({ lists: { library: {} } }), [['', 'library']]);
   assert.deepEqual(has({}, { lists: { 'to-read': {} } }), []);
+});
+
+test('where a copy is, as a form says it', () => {
+  const now = '2026-12-22T10:00:00.000Z', then = '2020-01-01T10:00:00.000Z';
+  const e = { id: 'e1', lists: { library: { at: then } } };
+  assert.deepEqual(setPlaces(e, { desk: {}, lent: { at: then, note: '  Jan   J. ' } }, now).lists, { desk: { at: now }, lent: { at: then, note: 'Jan J.' } });
+  assert.deepEqual(setPlaces(e, { library: { at: then, note: ' ' } }, now).lists, { library: { at: then } }, 'an empty note is none');
+  assert.equal('lists' in setPlaces(e, {}, now), false, 'nowhere: nothing said');
 });
 
 test('a format said for a book found that says none', () => {

@@ -21,12 +21,13 @@ import { merge3 } from './merge.js';
 import * as J from './journal.js';
 import * as R from './reading.js';
 import * as L from './lifetime.js';
+import { latestYear } from './wrapped.js';
 import * as G from './goodreads.js';
 import { seriesNo, seriesSlips, slipCount, rightAsIs, oneRecord } from './slips.js';
 import { VIEWS, startLayout, toRemember } from './layout.js';
 import { takenBack, partly } from './bulk.js';
 
-const APP_VERSION = '3.25.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.26.0'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -2102,21 +2103,29 @@ const tagNames = () => [...new Set(books.flatMap((b) => b.tags || []).map((slug)
 
 /** The line under a book's title: of `b` as one edition (look), and, given the book itself, how many editions it has.
  *  `words`: on the book's own page, an edition's publication line in words (`publication`) stands for publisher, year and pages. */
-function metaLine(b, book, { words = false } = {}) {
+function metaLine(b, book, how) {
+  const { publisher, facts, end } = metaParts(b, book, how);
+  return [publisher, facts, end].filter(Boolean).join(' · ');
+}
+/** That line in three: the publisher, which gives way first where it doesn't fit; the other facts; and how far along, the rating and the editions, always seen. */
+function metaParts(b, book, { words = false } = {}) {
   // Rating (0–10) and how far along come with books from the booklog at boeken.tsuk.org. How far
   // along only while it is being read: a read that ended leaves its last page behind (3.16.1, 3.4).
   const { percent } = R.readingList(b) === 'reading' ? progressOf(b) : {};
   const progress = percent ? t('{n}% read', { n: percent }) : '';
-  const facts = words && b.publication ? [formatOf(b) === 'ebook' && t('E-book'), b.publication] : [b.publisher, yearOf(b.date) || b.date, extentOf(b)];
-  return [...facts, progress, b.rating != null && `★ ${b.rating}`,
-    book && several(book) && t('{n} editions', { n: editionsOf(book).length })]
-    .filter(Boolean).join(' · ');
+  const said = words && b.publication, line = (parts) => parts.filter(Boolean).join(' · ');
+  return {
+    publisher: (!said && b.publisher) || '',
+    facts: line(said ? [formatOf(b) === 'ebook' && t('E-book'), b.publication] : [yearOf(b.date) || b.date, extentOf(b)]),
+    end: line([progress, b.rating != null && `★ ${b.rating}`, book && several(book) && t('{n} editions', { n: editionsOf(book).length })]),
+  };
 }
 
-/** That line of a row or card, and before it why a search found the book: a phone cuts the end off. */
+/** That line of a row or card, and before it why a search found the book. Where it doesn't fit, the publisher is cut short, then the facts; never the rating. */
 function metaEl(b, book, why) {
-  const facts = metaLine(b, book);
-  return h('div', { class: 'book-meta' }, why && h('span', { class: 'why', text: why }), why && facts && ' · ', facts);
+  const { publisher, facts, end } = metaParts(b, book);
+  const parts = [['why', why], ['meta-publisher', publisher], ['meta-facts', facts], ['meta-end', end]].filter(([, text]) => text);
+  return h('div', { class: 'book-meta parts' }, parts.map(([name, text], i) => h('span', { class: name }, i > 0 && h('span', { class: 'dot', text: ' · ' }), h('span', { text }))));
 }
 
 /** On a series' own page its name needn't be repeated on every book. */
@@ -2413,6 +2422,7 @@ function closeDownTo(depth) {
   while (layers.length > depth) { const layer = layers.pop(); layer(); from = layer.from; }
   relock();
   giveBack(from);
+  sheet.arrive();
 }
 /** Where the focus is, to give it back: the element, and the book it is of (the shelf may be drawn again meanwhile). */
 const placeOf = (el) => (el && el !== document.body ? { el, id: el.closest('#library [data-id]')?.dataset.id } : null);
@@ -2458,6 +2468,7 @@ function closeLayersThen(next) {
 window.addEventListener('popstate', (e) => {
   // The entry arrived at says how many layers were open when it was made; what is open beyond
   // that is closed, the top one first.
+  sheet.leaving = false;
   const depth = Math.min(layers.length, e.state?.layer || 0);
   if (layers.length > depth) {
     // Back over a sheet you have typed in: it stays (the entry is put back) and asks first.
@@ -2472,6 +2483,8 @@ window.addEventListener('popstate', (e) => {
     closeDownTo(depth);
     return;
   }
+  // Forward to a form that was left, and back from there: the book's page under it stays as it is.
+  if (sheet.isOpen && e.state?.layer) { if (e.state.layer > layers.length) history.back(); return; }
   // Nothing was open on top: Back or Forward moved between views.
   backTo(e.state);
 });
@@ -2483,8 +2496,22 @@ const sheet = {
   onClose: null,
   /** Something has been typed into the sheet: a tap beside it no longer closes it (Cancel, Escape and Back still do). */
   edited: false,
-  /** Opens the sheet, or swaps its content if it is already open. */
-  open(content, onClose) {
+  /** Draws the book's page that is open again, while one is. */
+  page: null,
+  /** What was opened from a book's page (its form, a review, where its details come from) is a step
+      in history of its own: Back, Cancel and Save all come back to the page. `draw` is the page to
+      show then; `leaving`: on its way there. */
+  step: null,
+  leaving: false,
+  /** Opens the sheet, or swaps its content if it is already open. `page`: it is a book's page, and this draws it again. */
+  open(content, onClose, { page = null } = {}) {
+    if (this.isOpen && this.page && !page) {
+      const base = this.layer;
+      this.step = { draw: this.page, leaving: false };
+      openLayer(() => { this.arriving = this.step?.draw; this.step = null; this.layer = base; });
+      this.layer = layers[layers.length - 1];
+    }
+    this.page = page;
     $('sheet').classList.remove('tinted', 'have-go');   // a book's page puts its colour (tintSheet) and its bookmark back on (openBook)
     this.edited = false;
     $('sheetBody').replaceChildren(content);
@@ -2504,10 +2531,27 @@ const sheet = {
   /** The focus into the sheet, before its first button; a form then gives it to the field it starts at. */
   focus() { $('sheet').focus({ preventScroll: true }); },
   /** Closes it as the app asks (after Save, say); Cancel, × and Back ask first when something was typed. */
-  close() { this.edited = false; if (this.isOpen) closeLayer(); },
+  close() {
+    this.edited = false;
+    if (!this.isOpen || this.leaving) return;
+    this.leaving = true;
+    history.go(this.step && !this.step.leaving && onTop() === $('sheet') ? -2 : -1);
+  },
+  /** Back from a step to the book's page, showing `draw`. False when no step is open. */
+  stepBack(draw) {
+    if (!this.step) return false;
+    this.step.draw = draw;
+    this.edited = false;
+    if (!this.step.leaving) { this.step.leaving = true; history.back(); }
+    return true;
+  },
+  /** The step is closed: the page again, unless all of it was closed. */
+  arriving: null,
+  arrive() { const draw = this.arriving; this.arriving = null; if (draw && this.isOpen) draw(); },
   hide() {
     this.isOpen = false;
     this.edited = false;
+    this.page = null;
     $('sheet').classList.remove('open');
     $('backdrop').classList.remove('open');
     document.activeElement?.blur?.();
@@ -2704,12 +2748,34 @@ function displayTitle(b) {
 }
 
 /** Small labels for the lists a book is on; in a list's own view only its note ("Lent to: …"). */
-function listTags(book, current) {
+function listTags(book, current, onMove) {
   const tags = listsOf(book).map(({ list, note }) => {
-    if (list === current) return note && `${show(list.noteLabel) || t('Note')}: ${note}`;
-    return note ? `${listName(list)}: ${note}` : listName(list);
+    if (list === current) return note && h('span', { class: 'tag', text: `${show(list.noteLabel) || t('Note')}: ${note}` });
+    const text = note ? `${listName(list)}: ${note}` : listName(list);
+    // On the book's page a list of where a copy is can be tapped, to change it (openPlaces).
+    if (!onMove || isStatus(list.id)) return h('span', { class: 'tag', text });
+    return h('button', { class: 'tag', type: 'button', title: t('Change where it is'), 'aria-label': `${text}. ${t('Change where it is')}`, onclick: () => onMove(list) }, h('span', { text }), icon('down'));
   }).filter(Boolean);
-  return tags.length ? h('div', { class: 'book-tags' }, tags.map((text) => h('span', { class: 'tag', text }))) : null;
+  return tags.length ? h('div', { class: 'book-tags' }, tags) : null;
+}
+
+/** Where the copy of `book` that is on `list` is, to change without the whole form: the lists that aren't about reading. With several copies there, each has its own. */
+function openPlaces(book, list, back) {
+  const there = editionsOf(book).filter((e) => e.lists?.[list.id]);
+  const copies = (there.length ? there : [W.mainEdition(book)]).map((e) => ({ e, on: structuredClone(e.lists || {}) }));
+  sheet.open(h('form', { novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    for (const copy of copies) W.setPlaces(copy.e, copy.on);
+    await saveBook(book);
+    back();
+  } },
+    sheetHead(t('Where it is'), displayTitle(book)),
+    copies.map(({ e, on }) => h('div', { class: 'sheet-section form-lists' },
+      several(book) && h('h3', { text: editionLine(e, book) }),
+      listPicker(on, { only: (l) => !isStatus(l.id) }))),
+    h('div', { class: 'btn-row sheet-actions' },
+      h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: back }),
+      h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), t('Save')))));
 }
 
 /** The lists' tags of a row or card, with "Can go" beside them when the copy shown can go (there instead of the bookmark). */
@@ -3150,10 +3216,12 @@ function facetsOf() {
   if (view.list !== 'to-read' && view.list !== 'reading') {
     // A span of years, from–to (openFilterSheet draws it as a slider). A book is in it when it
     // was read in any year of it: read in 2015 and again in 2020, it is among the books of both.
-    facets.push({ key: 'year', name: t('Year read'), span: true, values: [],
+    const year = { key: 'year', name: t('Year read'), span: true, values: [],
       match: (b, chosen) => { const span = yearRange(chosen); return !span || readWithin(b, span); },
-      label: (value) => spanName(yearRange([value])) });
-    facets.push({ key: 'rating', name: t('Rating'), values: RATINGS.map(([value, name, fits]) => ({ value, name: typeof name === 'function' ? name() : name, test: (b) => fits(b.rating ?? null) })) });
+      label: (value) => spanName(yearRange([value])) };
+    const rating = { key: 'rating', name: t('Rating'), values: RATINGS.map(([value, name, fits]) => ({ value, name: typeof name === 'function' ? name() : name, test: (b) => fits(b.rating ?? null) })) };
+    // On Read they are what you look for, so they come first.
+    if (view.list === 'read') facets.unshift(year, rating); else facets.push(year, rating);
   }
   if (VISITING) { for (const facet of facets) facet.edition = facet.values.some((v) => v.edition); return facets; }
   const host = booklogHost();
@@ -4686,7 +4754,9 @@ function statsOf(rows, faces, facets) {
 
   // Narrowed to one year: that year told as a deck of cards (wrapped.js, wrapcards.js), of the whole shelf.
   const span = has('year') ? yearRange(view.filters.year) : null;
-  const oneYear = span && span[0] === span[1] && finished.length > 0 ? span[0] : null;
+  // Of all your books, or all you read, as they are: the latest year worth a deck (wrapped.js latestYear).
+  const whole = !view.series && !view.author && !view.tag && (!view.list || view.list === 'read') && !Object.keys(view.filters).length && !$('search').value.trim();
+  const oneYear = span ? (span[0] === span[1] && finished.length > 0 ? span[0] : null) : whole ? latestYear(L.readsOf(books)) : null;
   return h('div', { class: 'stats' },
     oneYear && h('p', { class: 'stat-year' }, h('button', { class: 'link-btn', type: 'button', onclick: () => openYear(oneYear) }, icon('sparkles'), yearTitle(oneYear))),
     statFigures(rows, reads),
@@ -4749,7 +4819,7 @@ function statsPage(rows, faces, facets) {
         (v) => { journal.kind = v; journal.shown = 300; store.set('journalKind', v); leaveAt(); })),
     form === 'charts' ? statsOf(rows, faces, facets)
       : form === 'years' ? yearsPage(life)
-      : h('div', { class: 'journal' }, form === 'calendar' ? readingCalendar(rows, within) : journalEvents(rows, within)));
+      : h('div', { class: form === 'calendar' ? 'journal' : 'journal events' }, form === 'calendar' ? readingCalendar(rows, within) : journalEvents(rows, within)));
 }
 
 /* ───────────────────────── Over the years ─────────────────────────
@@ -7080,8 +7150,7 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
     const was = isNew ? src : { ...target };   // what it started with isn't typed by you
     setFacts(target, data);
     W.byHand(was, target, W.SOURCED);
-    const rest = Object.fromEntries(Object.entries(on).map(([id, entry]) => [id, { at: entry.at || new Date().toISOString(), ...(String(entry.note || '').trim() && { note: String(entry.note).replace(/\s+/g, ' ').trim() }) }]));
-    if (Object.keys(rest).length) target.lists = rest; else delete target.lists;
+    W.setPlaces(target, on);
     if (ownership) setHave(target, ownership.value || 'keep');
     await saveBook(book);
     if (cover.choice) keepCover(target, cover.choice, book);
@@ -8437,6 +8506,8 @@ function initTurning() {
 
 /** `rows`: the list the book is opened from (null: from none); left out, it stays what it was. */
 function openBook(book, rows) {
+  // From a form opened on a book's page: back over that step first, and then this page.
+  if (sheet.stepBack(() => openBook(book, rows))) return;
   if (rows !== undefined) trail = rows;
   openedBook = book;
   const again = () => { if (books.includes(book)) openBook(book); else sheet.close(); };
@@ -8519,7 +8590,7 @@ function openBook(book, rows) {
         (b.language || book.originalLanguage || book.categories?.length > 0 || book.tags?.length > 0 || book.reference) && h('p', { class: 'book-meta page-about' },
           [languageLine(b, book), ...(book.categories || []).map(categoryName), book.reference && t('reference work')].filter(Boolean).join(' · '),
           book.tags?.length > 0 && h('span', { text: (b.language || book.originalLanguage || book.categories?.length ? ' · ' : '') }, book.tags.flatMap((slug, i) => [i > 0 && ', ', tagLink(slug)]))),
-        listTags(book, null),
+        listTags(book, null, !VISITING && ((list) => openPlaces(book, list, again))),
         !VISITING && coverSearch(book, viewer, main)),
       h('div', { class: 'page-corner' },
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('Close'), onclick: () => sheet.close() }, icon('x')),
@@ -8548,7 +8619,8 @@ function openBook(book, rows) {
     !VISITING && books.includes(book) && h('p', { class: 'page-history' },
       h('button', { class: 'link-btn', type: 'button', text: t('Where details come from'), onclick: () => openSources(book, again) }),
       sync.user && ' · ',
-      sync.user && h('button', { class: 'link-btn', type: 'button', text: t('Earlier versions'), onclick: () => openHistory(book, again) }))));
+      sync.user && h('button', { class: 'link-btn', type: 'button', text: t('Earlier versions'), onclick: () => openHistory(book, again) }))),
+  null, { page: () => { const now = books.find((x) => x.id === book.id); if (now) openBook(now); else sheet.close(); } });
   $('sheet').classList.toggle('have-go', haveOf(b) === 'go');   // its bookmark hangs over the page
   tintSheet(book);
   // The open book is in the address, so it can be sent to someone and comes back on a reload.

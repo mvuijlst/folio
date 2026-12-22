@@ -646,6 +646,14 @@ export function bestOf(rs, most = 6) {
  * books, and the whole year as one picture to close. → [{ kind: 'open' | 'finding' | 'best' |
  * 'close', … }], empty for a year with nothing finished. Reads are named by `key` (readsOf).
  */
+/** The latest year worth a deck: with five books finished or more (in January that is last year), or else the latest with any; null without one. */
+export function latestYear(reads) {
+  const books = new Map();
+  for (const r of reads) if (!r.dnf && !r.yearOnly) books.set(r.year, (books.get(r.year) || new Set()).add(r.book));
+  const years = [...books.keys()].sort((a, b) => b - a);
+  return years.find((year) => books.get(year).size >= 5) ?? years[0] ?? null;
+}
+
 export function slides(reads, year, options) {
   const done = reads.filter((r) => !r.dnf && r.year === year);
   if (!done.length) return [];

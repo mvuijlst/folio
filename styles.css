@@ -347,6 +347,11 @@ img { display: block; max-width: 100%; }
 .book-author { color: var(--muted); font-size: .92rem; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .book-meta { color: var(--faint); font-size: .8rem; margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .book-meta .why { color: var(--muted); }
+/* In a row or card: where the line doesn't fit, the publisher gives way first, then the facts; the rating stays. */
+.book-meta.parts { display: flex; white-space: pre; }
+.book-meta.parts > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.book-meta.parts > .meta-publisher { flex-shrink: 100000; }
+.book-meta.parts > .why, .book-meta.parts > .meta-end { flex-shrink: 0; max-width: 100%; }
 .book-meta.flag { color: var(--accent); display: flex; align-items: center; gap: 6px; }
 .book-meta.flag .icon { width: 14px; height: 14px; }
 .more { margin: 22px 0 8px; }
@@ -357,6 +362,12 @@ img { display: block; max-width: 100%; }
   border: 1px solid var(--border); color: var(--muted);
   font-size: .72rem; font-weight: 600; letter-spacing: .02em;
 }
+/* On a book's page, where a copy is: tapped to change it. The area to tap is larger than the label. */
+button.tag { position: relative; display: inline-flex; align-items: center; gap: 4px; overflow: visible; line-height: inherit; }
+button.tag span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+button.tag::after { content: ''; position: absolute; inset: -9px -3px; }
+button.tag .icon { flex: none; width: 11px; height: 11px; color: var(--faint); }
+button.tag:hover { border-color: var(--accent); color: var(--text); }
 .no-results { color: var(--muted); text-align: center; padding: 48px 12px; text-wrap: balance; }
 .no-results > .link-btn { margin-top: 6px; }
 
@@ -933,7 +944,7 @@ a.link-btn { text-decoration: none; }
 .edition-row .cover, .edition-pick .cover { width: 34px; border-radius: 3px; flex: none; }
 .edition-row .cover span, .edition-pick .cover span { font-size: 1rem; }
 .edition-row > .icon { width: 18px; height: 18px; color: var(--faint); flex: none; }
-.edition-row .book-tags { margin-top: 5px; }
+.review-what > .book-tags { display: flex; margin-top: 5px; }
 .edition-choice { margin: 0 0 6px; }
 .edition-pick { border-top: none; border-radius: var(--radius-sm); padding: 8px 10px; margin: 0 -10px; width: calc(100% + 20px); }
 .edition-pick[aria-pressed="true"] { background: var(--surface-2); }
@@ -1257,8 +1268,11 @@ div.list-name { cursor: default; }
 }
 /* Wide screens: the lists become a sidebar beside the books. */
 @media (min-width: 900px) {
+  /* As wide as the window up to 1440 px. The list, and what is read as text, keep a column you can
+     read across (692 px); covers, cards and the charts use the rest. The frame and the toolbar are
+     the same in every view, so the buttons stay under the cursor. */
   .app {
-    max-width: 1020px;
+    max-width: 1440px;
     display: grid; grid-template-columns: 216px minmax(0, 1fr); column-gap: 56px; align-content: start;
     grid-template-rows: auto auto auto 1fr;   /* the last row takes up whatever the sidebar is taller by */
   }
@@ -1279,6 +1293,7 @@ div.list-name { cursor: default; }
   }
   .library.mode-covers { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 22px 18px; }
   .library { grid-column: 2; grid-row: 3; }
+  .library.mode-list, .library.mode-series, .library .journal.events { max-width: 692px; }
   .empty { grid-column: 2; grid-row: 4; }
   .bar { display: none; }
   .dock { bottom: 0; padding-bottom: calc(var(--safe-b) + 18px); }
@@ -1307,7 +1322,7 @@ div.list-name { cursor: default; }
   .side-add .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
   .side-add:hover { background: var(--surface); }
   .side-add.idle { visibility: hidden; }
-  .search { flex: 1 1 160px; }   /* gives way first, so filter (with its count), order and Select keep the first row, in Dutch too */
+  .search { flex: 1 1 160px; max-width: 692px; }   /* gives way first, so filter (with its count), order and Select keep the first row, in Dutch too */
   .lists {
     display: flex;
     grid-column: 1; grid-row: 2 / span 3; align-self: start;
