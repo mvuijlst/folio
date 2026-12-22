@@ -219,6 +219,7 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-197](#f-197) | 2026-12-22 | Six of the seven matters of taste; the journal's rows of controls stay | in force |
 | [F-198](#f-198) | 2026-12-22 | Three more of stage 6: scanning as can go or gone, exporting what is on screen, the server's jobs in About | in force |
 | [F-199](#f-199) | 2026-12-22 | No review of the previous volume, no voice in Over the years | in force |
+| [F-200](#f-200) | 2026-12-22 | A book's own form doesn't say *Not a reference work* | in force |
 
 ---
 
@@ -2268,3 +2269,11 @@ Two features of stage 6 of the fresh look that Claude recommended to build next.
 
 - **In his words:** "I don't need the previous review and the voice."
 - **Sources:** plans/fresh-look-plan.md, stage 6; [F-198](#f-198)
+
+<a id="f-200"></a>
+### F-200 · 2026-12-22 · A book's own form doesn't say *Not a reference work*
+**Status:** in force · **Version:** none, nothing was built
+
+A book proposed under *Maybe reference works* is said not to be one with *Select*, then *Edit*. In a book's own form *Reference work* is a tick: left empty, it says nothing about a book never asked about, so the book stays in that list. Claude offered to add the no there; he doesn't need it.
+
+- **In his words:** "No need"
