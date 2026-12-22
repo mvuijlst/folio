@@ -1,7 +1,7 @@
 // Which lists a book and its copies are on, a copy's mark, and what a scan does to a copy you have (places.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { READING, place, putOn, putLists, moveCopy, addToList, placesOf, setHave, targetsOf, copyScanned, scanOnto, isStatus } from '../places.js';
+import { READING, place, putOn, putLists, moveCopy, changeLists, onList, placesOf, setHave, targetsOf, copyScanned, scanOnto, isStatus } from '../places.js';
 import * as R from '../reading.js';
 import { newWork, addEdition, fillEdition, blankEdition } from '../works.js';
 
@@ -142,17 +142,38 @@ test('the e-book shown, a place goes on the paper copy, and comes off the e-book
   assert.equal(b.editions[1].have, undefined, 'in a place, it is here again');
 });
 
+const asks = lists.map((l) => (l.id === 'lent' ? { ...l, noteLabel: 'Lent to' } : l));
+const change = (b, i, mode, picked, notes = {}) => { changeLists(b, b.editions[i], ['lent', 'wish'], mode, new Set(picked), { lists: asks, notes, at: then }); return b.editions.map((e) => e.lists); };
+const jans = (first = {}) => { const b = book(copy('e1', first), copy('e2', { lent: 1, wish: 1 })); b.editions[1].lists.lent.note = 'Jan'; return b; };
+const his = { lent: { at, note: 'Jan' }, wish: { at } };
+
 test('lent from a selection: the copy shown, whatever another copy is on', () => {
-  const asks = lists.map((l) => (l.id === 'lent' ? { ...l, noteLabel: 'Lent to' } : l));
-  const make = () => { const b = book(copy('e1'), copy('e2', { lent: 1, wish: 1 })); b.editions[1].lists.lent.note = 'Jan'; return b; };
-  for (const note of ['Piet', '']) {
-    const b = make();
-    addToList(b, b.editions[0], 'lent', { lists: asks, note, at: then });
-    assert.deepEqual(b.editions.map((e) => e.lists.lent), [{ at: then, ...(note && { note }) }, { at, note: 'Jan' }]);
-  }
-  let b = make();
-  addToList(b, b.editions[0], 'wish', { lists: asks, at: then });
-  assert.deepEqual(b.editions, make().editions, 'a list that asks nothing already has the book');
-  addToList(b, b.editions[1], 'lent', { lists: asks, note: 'Piet', at: then });
-  assert.deepEqual(b.editions[1].lists.lent, { at, note: 'Piet' }, 'the copy shown is lent already: to someone else now');
+  assert.deepEqual(change(jans(), 0, 'add', ['lent'], { lent: 'Piet' }), [{ lent: { at: then, note: 'Piet' } }, his]);
+  assert.deepEqual(change(jans(), 0, 'add', ['lent']), [{ lent: { at: then } }, his]);
+  assert.deepEqual(change(jans(), 0, 'add', ['wish']), [undefined, his], 'a list that asks nothing already has the book');
+  assert.deepEqual(change(jans(), 1, 'add', ['lent'], { lent: 'Piet' })[1].lent, { at, note: 'Piet' }, 'the copy shown is lent already: to someone else now');
+});
+
+test('removed or replaced from a selection: of the copy shown only (F-203)', () => {
+  const both = { study: 1, lent: 1, wish: 1 }, day = { at };
+  assert.deepEqual(change(jans(both), 0, 'remove', ['lent']), [{ study: day, wish: day }, his]);
+  assert.deepEqual(change(jans(), 0, 'remove', ['lent', 'wish']), [undefined, his], 'not on it: nothing changes');
+  assert.deepEqual(change(jans(both), 0, 'replace', ['wish']), [{ study: day, wish: day }, his], 'a place is no part of it');
+  assert.deepEqual(change(jans({ lent: 1 }), 0, 'replace', ['wish']), [{ wish: { at: then } }, his], 'what is chosen is on the copy shown');
+  assert.deepEqual(change(jans({ lent: 1 }), 0, 'replace', []), [undefined, his]);
+  assert.deepEqual(change(jans(), 1, 'replace', ['lent']), [undefined, { lent: his.lent }], 'kept, with its day and note');
+});
+
+test('what is counted beside a list is what the change would find', () => {
+  const b = jans(), on = (i, id, mode) => onList(b, b.editions[i], id, mode, { lists: asks });
+  assert.deepEqual(['add', 'remove', 'replace'].map((mode) => [on(0, 'lent', mode), on(0, 'wish', mode), on(1, 'lent', mode)]),
+    [[false, true, true], [false, false, true], [false, false, true]]);
+});
+
+test('the e-book shown is on a list: off it there, and on the paper copy when it is lent to someone', () => {
+  const make = () => { const b = book({ ...copy('e1', { lent: 1 }), format: 'ebook' }, copy('e2'), copy('e3', { lent: 1 })); return b; };
+  const day = { lent: { at } };
+  assert.deepEqual(change(make(), 0, 'remove', ['lent']), [undefined, undefined, day]);
+  assert.deepEqual(change(make(), 0, 'add', ['lent'], { lent: 'Piet' }), [undefined, { lent: { at, note: 'Piet' } }, day]);
+  assert.deepEqual(change(make(), 0, 'add', ['lent']), [day, undefined, day], 'as it is');
 });

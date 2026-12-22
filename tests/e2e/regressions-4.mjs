@@ -6,6 +6,7 @@
 // 37. Several books moved at once: only the copy each row shows, another copy stays lent.
 // 38. That change taken back: a copy moved again since is in one place, and it is said.
 // 39. Lent from a selection: the copy shown, and whoever has the other copy stays there.
+// 43. Taken off a list, or its lists replaced, from a selection: the copy shown only.
 // 40. The start of a read corrected in one tab and its end in another: the form says so, both ways, and stays open.
 // 41. A phrase between quotes is found within one fact.
 // 42. An export says what goes in of each book, once it isn't of the whole shelf.
@@ -79,6 +80,21 @@ try {
   await apply();
   await are('lent', [{ lent: 'Piet' }, { lent: 'Jan' }], 'each copy with who has it');
   log('39. the copy shown was lent, the other stays with Jan');
+
+  // 43.
+  await pick('lent');
+  await a.click('#sheet .bulk-mode button', 'Remove');
+  await a.click('#sheet .bulk-part .chip', 'Lent out');
+  await apply();
+  await are('lent', [{}, { lent: 'Jan' }], 'the copy shown is back, the other still with Jan');
+  await pick('lent');
+  await a.click('#sheet .bulk-mode button', 'Replace');
+  const left = await a.eval(`[...document.querySelectorAll('#sheet .bulk-part .chip')].find((c) => c.innerText.includes('Lent out')).innerText`);
+  check(!left.includes('1'), `[A] the copy shown is on none: ${left}`);
+  await a.click('#sheet .bulk-part .chip', 'Library');
+  await apply();
+  await are('lent', [{ library: '' }, { lent: 'Jan' }], 'its lists replaced, the other still with Jan');
+  log('43. removed and replaced for the copy shown only');
 
   // 40.
   const b = await tab('B');

@@ -240,8 +240,10 @@ returns to the view as it was. Back, Escape or the × end it, and so does going 
   Reading status, series, authors, categories and tags change the book; lists of where a copy
   is, publisher, format and language change the edition each selected row shows. Another copy of the
   book stays where it is, and the counts beside such a set are of the copies shown.
-- **Lists** you keep by hand (one that asks for a note, such as *Lent out*, takes the copy shown), **authors**, **categories** and **tags** can be *added* to what
-  each book has, *removed* from it, or *replace* it. *Replace* leaves translators, voices and
+- **Lists** you keep by hand, **authors**, **categories** and **tags** can be *added* to what
+  each book has, *removed* from it, or *replace* it. For the lists that is the copy each row shows; the
+  book's other copies stay on theirs. (*Add* leaves a book alone that has another copy on the list, but
+  for a list that asks for a note, such as *Lent out*.) *Replace* leaves translators, voices and
   others with a role where they are. Authors and tags are typed, a comma between them; those
   the selected books already have are offered beneath, to tap.
 - **Series** and **publisher**: what they share is filled in; where they differ the field says

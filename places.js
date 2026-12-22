@@ -66,17 +66,22 @@ export function placesOf(book, shown, ids) {
   return Object.fromEntries([...of(shown), ...of(placeEdition(book, shown))]);
 }
 
+/** Takes the copy a row shows off the lists `ids`; the book's other copies stay on theirs. */
+function takeOff(book, shown, ids) {
+  for (const e of new Set([placeEdition(book, shown), shown])) {
+    if (!ids.some((l) => e.lists?.[l])) continue;
+    e.lists = Object.fromEntries(Object.entries(e.lists).filter(([l]) => !ids.includes(l)));
+    if (!Object.keys(e.lists).length) delete e.lists;
+  }
+}
+
 /**
  * Moves the copy a row shows (`shown`) to list `id` of the either-or set `members`, or with no `id` to none
  * of them. The other copies of the book stay where they are, with their notes (review of 3.27.0, 1.1).
  */
 export function moveCopy(book, shown, id, members, { lists, at }) {
   const copy = placeEdition(book, shown), kept = placesOf(book, shown, members)[id];
-  for (const e of new Set([copy, shown])) {
-    if (!members.some((l) => e.lists?.[l])) continue;
-    e.lists = Object.fromEntries(Object.entries(e.lists).filter(([l]) => !members.includes(l)));
-    if (!Object.keys(e.lists).length) delete e.lists;
-  }
+  takeOff(book, shown, members);
   if (!id) return;
   copy.lists = { ...copy.lists };
   putOn(book, copy, id, { lists, at: kept?.at || at });
@@ -84,16 +89,31 @@ export function moveCopy(book, shown, id, members, { lists, at }) {
 }
 
 /**
- * Puts the copy a row shows on list `id`, one that is in no set. A list that asks for a note (lent to whom)
- * speaks of one copy: this one gets it, whatever another copy of the book is on. Any other list a copy of the
- * book is on already has the book.
+ * Whether a change to the lists that are in no set finds the book on list `id`, which is what is counted
+ * beside it. Taking off and replacing are of the copy the row shows. So is adding to a list that asks for a
+ * note (lent to whom), which speaks of one copy; any other list a copy of the book is on already has the book.
  */
-export function addToList(book, shown, id, { lists, note = '', at }) {
+export function onList(book, shown, id, mode, { lists }) {
+  const one = mode !== 'add' || !!find(lists, id)?.noteLabel;
+  return one ? !!placesOf(book, shown, [id])[id] : (book.editions || []).some((e) => e.lists?.[id]);
+}
+
+/**
+ * The lists `ids`, in no set, changed for the copy a row shows: `mode` 'add' or 'remove' the ones in `picked`
+ * (a Set), or 'replace' what it is on by them. `notes`: {listId: note} for those put on. No other copy changes.
+ */
+export function changeLists(book, shown, ids, mode, picked, { lists, notes = {}, at }) {
+  takeOff(book, shown, ids.filter((id) => (mode === 'remove' ? picked.has(id) : mode === 'replace' && !picked.has(id))));
+  if (mode === 'remove') return;
   const copy = placeEdition(book, shown);
-  const elsewhere = (book.editions || []).some((e) => e !== copy && e.lists?.[id]);
-  if (elsewhere && !note && !find(lists, id)?.noteLabel) return;
-  copy.lists = place({ ...copy.lists }, id, { lists, at });
-  if (note) copy.lists[id] = { ...copy.lists[id], note };
+  for (const id of ids) {
+    const note = notes[id];
+    if (!picked.has(id) || (!note && onList(book, shown, id, mode, { lists }))) continue;
+    const kept = placesOf(book, shown, [id])[id];
+    takeOff(book, shown, [id]);   // on the e-book until now: on its paper copy from here
+    copy.lists = place({ ...copy.lists }, id, { lists, at: kept?.at || at });
+    if (note) copy.lists[id] = { ...copy.lists[id], note };
+  }
 }
 
 /** Marks whether copy `e` is here; gone, it is taken off the lists of where it stands (any set but the reading lists). */

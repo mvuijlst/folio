@@ -12,6 +12,12 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.27.2 · 2026-12-22
+
+- ***Remove* and *Replace* under *Lists* (*Select* → *Edit*) change only the copy each row shows.** They took every copy
+  of a book off the list, so taking the copy at home off *Lent out* also ended the loan of the other one. The counts
+  beside the lists are of the copies shown too.
+
 ## 3.27.1 · 2026-12-22
 
 Eight fixes, most of them for books you have several copies of.

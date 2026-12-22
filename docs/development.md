@@ -21,7 +21,7 @@
 | `slips.js` | what looks wrong in series (`seriesSlips`: a number held twice, a book without one, a name written two ways), what was said to be right (`asis` on the series' word record, a key per slip that says exactly what was seen), and two series' records made one |
 | `layout.js` | how the shelf is shown, and which of it a device remembers: list, covers and cards, never statistics |
 | `bulk.js` | a change to many books taken back when some of them were changed since: fact by fact, the reads, each either-or set of a copy and the book's reading status as a whole (`takenBack`), and whether something of it stays (`partly`); `app.js` (`keepMany`, `undoMany`) keeps the last such change until the app closes |
-| `places.js` | which lists a book and its copies are on (`putOn`, `putLists`), the copy a row shows moved or put on a list from a selection (`moveCopy`, `addToList`), a copy marked can go or gone (`setHave`), which copy a barcode is (`copyScanned`) and what scanning it does (`scanOnto`) |
+| `places.js` | which lists a book and its copies are on (`putOn`, `putLists`), the copy a row shows moved or put on a list from a selection (`moveCopy`, `changeLists`), a copy marked can go or gone (`setHave`), which copy a barcode is (`copyScanned`) and what scanning it does (`scanOnto`) |
 | `exports.js` | what goes in an export: which books, which lists may be named, what is said of a review |
 | `goodreads.js` | the CSV laid out like a Goodreads export: its columns, stars by halves, names and ISBN-10 as it writes them; `app.js` gathers what each row says |
 | `lifetime.js` | Over the years: what all the dated reads say that no year does (`findingsOf`, eleven rules: `companion`, `foundAgain`, `seriesAgain`, `runs`, `settling`, `rereads`, `phases`, `shares`, `ratingsOver`, `formats`, `languages`), with `offered`, `lifeOf`, `erasOf` (eras counted back from now) and `keptFrom` (the year the log is kept from; gaps count only after it); comics out of every rule; words in Dutch and English (`describe`); the reads behind each discovery in titled groups (`evidenceOf`, `evidenceTitle`, `booksIn`; app.js `evidenceFold`, `evidenceReads`); reads from `wrapped.js readsOf`; `app.js` (`yearsPage`, `timelineSvg`, `runsSvg`, `lineSvg`, `slopeSvg`, `erasBars`) draws; tested in `tests/lifetime.test.mjs`; plan in `docs/plans/lifetime-discoveries-plan.md` |
@@ -83,8 +83,8 @@ opened from a book's page, a form typed in, a copy moved from that page, the rat
 filters of *Read*, the way to the latest year, the widths at 1,920 pixels, copies scanned back and as can go, an
 export of what is on screen, and a job of the server that stopped.
 
-`node tests/e2e/regressions-4.mjs` is the fourth, on a shelf with books of several copies: a selection moved
-and lent, that taken back after a copy moved again, the two days of a read corrected in two tabs, phrases between
+`node tests/e2e/regressions-4.mjs` is the fourth, on a shelf with books of several copies: a selection moved,
+lent and taken off its lists, a change taken back after a copy moved again, the two days of a read corrected in two tabs, phrases between
 quotes, and what an export says it holds. Each was something the unit suites couldn't see; add the next such one here.
 
 `node tests/e2e/walk.mjs` opens every place in every layout and every sheet of the app, in Dutch, on

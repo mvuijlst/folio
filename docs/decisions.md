@@ -221,7 +221,8 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-199](#f-199) | 2026-12-22 | No review of the previous volume, no voice in Over the years | in force |
 | [F-200](#f-200) | 2026-12-22 | A book's own form doesn't say *Not a reference work* | in force |
 | [F-201](#f-201) | 2026-12-22 | The fresh look plan is closed | in force |
-| [F-202](#f-202) | 2026-12-22 | The review of 3.27.0: a change to several books is of the copy each row shows | in force |
+| [F-202](#f-202) | 2026-12-22 | The review of 3.27.0: a change to several books is of the copy each row shows | in force; *Remove* and *Replace* since [F-203](#f-203) |
+| [F-203](#f-203) | 2026-12-22 | *Remove* and *Replace* for several books take only the copy shown off a list | in force |
 
 ---
 
@@ -2293,7 +2294,7 @@ The plan of [F-192](#f-192) ends at 3.27.0. Asked whether to build *Can go* on t
 
 <a id="f-202"></a>
 ### F-202 · 2026-12-22 · The review of 3.27.0: a change to several books is of the copy each row shows
-**Status:** in force · **Version:** 3.27.1
+**Status:** in force; *Remove* and *Replace* since [F-203](#f-203) · **Version:** 3.27.1
 
 An outside review of 3.27.0 found four bugs; Claude reproduced them and found four more nearby. He had all eight fixed, with a line in the export sheet saying what goes in of each book. A selection moved to a place, or lent, changes the copy each row shows and no other. *Undo* takes an either-or set, and the reading status, as one fact. The two days of a read are checked against what is stored when the form is saved, and a merge of two devices that would end a read before it began is a conflict. A phrase between quotes is found within one fact.
 
@@ -2302,3 +2303,15 @@ An outside review of 3.27.0 found four bugs; Claude reproduced them and found fo
 - **Not taken up:** an export of the matching copies, until he needs one; only the matching copy's places on a filtered row, and a shorter name on the order button (*Toegevoegd* is still cut short on a phone with a filter on), neither of which was part of what he was asked.
 - **In his words:** "Fix them all"
 - **Sources:** the outside review of 3.27.0; [F-201](#f-201)
+
+<a id="f-203"></a>
+### F-203 · 2026-12-22 · *Remove* and *Replace* for several books take only the copy shown off a list
+**Status:** in force · **Version:** 3.27.2
+
+[F-202](#f-202) left one exception: for the lists outside an either-or set, *Remove* and *Replace* under *Select* → *Edit* still took every copy of a book off, so replacing the lists of the copy at home could end the loan of the other. Claude pointed it out and suggested the same rule as for places; he asked for it.
+
+*Claude's call:* the counts beside these lists are of the copies shown when removing or replacing; *Replace* puts what is chosen on the copy shown, even when another copy is on it; *Add* stays as it was in F-202.
+
+- **Rejected:** taking every copy off, as it was meant until now.
+- **In his words:** "Limit Remove and Replace to the copy shown"
+- **Sources:** [F-202](#f-202)

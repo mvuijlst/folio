@@ -29,7 +29,7 @@ import { takenBack, partly } from './bulk.js';
 import * as P from './places.js';
 import * as X from './exports.js';
 
-const APP_VERSION = '3.27.1'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.27.2'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -5522,12 +5522,6 @@ function openBulkEdit(chosen) {
   const faceIn = (b) => shown.faces?.get(b) || W.mainEdition(b);
   // A list of where a copy is goes on the paper copy, where the row shows the e-book or audiobook (places.js moveCopy).
   const placeIn = (b) => W.placeEdition(b, faceIn(b));
-  const offLists = (e, ids) => {
-    if (!ids.some((id) => e.lists?.[id])) return;
-    e.lists = { ...e.lists };
-    for (const id of ids) delete e.lists[id];
-    if (!Object.keys(e.lists).length) delete e.lists;
-  };
   const count = (test) => chosen.filter(test).length;
   /** How many of the books have each value: Map(value → n), most first. */
   const tally = (valuesOf) => {
@@ -5587,7 +5581,7 @@ function openBulkEdit(chosen) {
     const picked = new Set();
     let touched = false;
     p.draw = () => {
-      fill(p.controls, h('div', { class: 'chips' }, options.map((option) => chip(name(option), count((b) => has(b, option)), picked.has(option), () => {
+      fill(p.controls, h('div', { class: 'chips' }, options.map((option) => chip(name(option), count((b) => has(b, option, p.mode)), picked.has(option), () => {
         if (!picked.delete(option)) picked.add(option);
         touched = true;
         p.draw();
@@ -5666,21 +5660,14 @@ function openBulkEdit(chosen) {
   const makers = [
     setOfLists(t('Reading status'), lists.filter((l) => l.group === READING), false),
     loose.length > 0 && someOf(t('Lists'), loose.map((l) => l.id), {
-      name: (id) => listName(listById(id)), has: (b, id) => !!shelves(b)[id],
+      name: (id) => listName(listById(id)), has: (b, id, mode) => P.onList(b, faceIn(b), id, mode, { lists }),
       // A list that asks for a note (lent to whom) asks it here too, for every book put on it.
       after: (mode, picked) => mode !== 'remove' && [...picked].map(listById).filter((l) => l?.noteLabel).map((l) => {
         const input = h('input', { value: notes[l.id] || '', autocomplete: 'off', autocapitalize: 'words' });
         input.addEventListener('input', () => { notes[l.id] = input.value.replace(/\s+/g, ' ').trim(); });
         return h('label', { class: 'field bulk-note' }, h('span', { text: show(l.noteLabel) }), input);
       }),
-      apply: (book, mode, picked) => {
-        // Taken off: off every copy. Put on: the copy the row shows.
-        for (const l of loose) {
-          const wanted = picked.has(l.id);
-          if (mode === 'remove' ? wanted : mode === 'replace' && !wanted) for (const e of editionsOf(book)) offLists(e, [l.id]);
-          else if (wanted) P.addToList(book, faceIn(book), l.id, { lists, note: notes[l.id] });
-        }
-      },
+      apply: (book, mode, picked) => P.changeLists(book, faceIn(book), loose.map((l) => l.id), mode, picked, { lists, notes }),
     }),
     ...sets.map((s) => setOfLists(show(s.label), s.members, true)),
     // Whether the paper copy is still here (where the row shows the e-book, its paper copy's); others have none.
