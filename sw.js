@@ -5,7 +5,7 @@ const SHELL = 'bookscan-shell-v2';   // only renamed when the cache layout chang
 const VENDOR = 'bookscan-vendor-v1'; // big, rarely changing libraries (OCR, barcode fallback)
 const SHARE = 'bookscan-share-v1';   // what another app just shared to this one, until the page picks it up
 
-const MODULES = ['app.js', 'works.js', 'sync.js', 'merge.js', 'terms.js', 'search.js', 'corners.js', 'backup.js', 'national.js', 'site.js', 'screensaver.js', 'wrapped.js', 'wrapcards.js', 'journal.js', 'reading.js', 'lifetime.js', 'goodreads.js', 'slips.js', 'layout.js', 'bulk.js', 'places.js', 'exports.js', 'lang-nl.js'];   // imported by one another: refreshed together
+const MODULES = ['app.js', 'works.js', 'sync.js', 'merge.js', 'terms.js', 'search.js', 'corners.js', 'backup.js', 'national.js', 'site.js', 'screensaver.js', 'wrapped.js', 'wrapcards.js', 'journal.js', 'reading.js', 'lifetime.js', 'goodreads.js', 'slips.js', 'layout.js', 'bulk.js', 'places.js', 'forms.js', 'exports.js', 'lang-nl.js'];   // imported by one another: refreshed together
 const BYPASS = /\/(api|admin|django-static|covers|u|docs)\//;   // never cached here; see the fetch handler (u/: a public library's page, docs/: the release notes, wanted as they are now)
 
 const SHELL_FILES = [
@@ -33,6 +33,7 @@ const SHELL_FILES = [
   'layout.js',
   'bulk.js',
   'places.js',
+  'forms.js',
   'exports.js',
   'lang-nl.js',
   'manifest.webmanifest',

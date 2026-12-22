@@ -10,7 +10,7 @@
 | `merge.js` | a book changed on two devices, put together against the copy both started from (`merge3`); where both changed the same thing, says so. Tested in `tests/merge.test.mjs` |
 | `search.js` | what a search finds and why: the words and phrases in what is typed, what of a book is looked through, and what its row can't show of it. The search box, saved searches, *Combine* and *Whose cover is this?* all use it; `app.js` keeps each book's folded text until the book or a term changes |
 | `terms.js` | words kept in two languages (for now the roles of people on a book): the standard ones, yours on top, and how a role is stored, shown and tidied |
-| `tests/` | the app's tests (`node --test "tests/*.test.mjs"`, Node 22: books and editions, syncing, backup, national catalogues, the website export and its zip, corner finding, roles, that every script parses, imports what it calls and is cached by the service worker, that the page, the script and the release notes are of one version, and that the Dutch dictionary has everything the app says, once, and nothing more; `tests/source.mjs` reads the source for those), `tests/fixtures/works/`: old records and what each must become, which the server is tested against too, `tests/fixtures/goodreads/`: a Goodreads book page (trimmed to the data the server reads from it, `server/shelf/test_intake.py`), and `tests/e2e/`: six scripts in Chrome, `journey.mjs`, `regressions.mjs`, `regressions-2.mjs`, `regressions-3.mjs`, `regressions-4.mjs` and `walk.mjs` (see below) |
+| `tests/` | the app's tests (`node --test "tests/*.test.mjs"`, Node 22: books and editions, syncing, backup, national catalogues, the website export and its zip, corner finding, roles, that every script parses, imports what it calls and is cached by the service worker, that the page, the script and the release notes are of one version, and that the Dutch dictionary has everything the app says, once, and nothing more; `tests/source.mjs` reads the source for those), `tests/fixtures/works/`: old records and what each must become, which the server is tested against too, `tests/fixtures/goodreads/`: a Goodreads book page (trimmed to the data the server reads from it, `server/shelf/test_intake.py`), and `tests/e2e/`: seven scripts in Chrome, `journey.mjs`, `regressions.mjs`, `regressions-2.mjs`, `regressions-3.mjs`, `regressions-4.mjs`, `regressions-5.mjs` and `walk.mjs` (see below) |
 | `backup.js` | the backup file: what it holds, and how a restore compares it with the device before anything is written |
 | `national.js` | the national catalogues (KB for 978-90/94, BnF for 978-2 and 979-10): the URLs, reading their answers, and how their facts merge with Open Library's and Google Books'; `server/shelf/national.py` does the same on the server |
 | `site.js` | the export as a website: a page per read as Markdown for Hugo or Eleventy, or a whole HTML website (a page per book, author, series, list, category and tag, and pages of covers), and the zip they go in; the app hands it the books and the covers |
@@ -22,6 +22,7 @@
 | `layout.js` | how the shelf is shown, and which of it a device remembers: list, covers and cards, never statistics |
 | `bulk.js` | a change to many books taken back when some of them were changed since: fact by fact, the reads, each either-or set of a copy and the book's reading status as a whole (`takenBack`), and whether something of it stays (`partly`); `app.js` (`keepMany`, `undoMany`) keeps the last such change until the app closes |
 | `places.js` | which lists a book and its copies are on (`putOn`, `putLists`), which books of a selection still have the copy selected (`stillThere`), that copy moved or put on a list (`moveCopy`, `changeLists`), a copy marked can go or gone (`setHave`), what a form changed of a copy, on what the copy is by now (`changeCopy`), which copy a barcode is (`copyScanned`) and what scanning it does (`scanOnto`) |
+| `forms.js` | what a form changed: its values as it opened and as it is saved, and only the difference written, on what the record is by now (`changedIn`; `bookChanges`, `editionChanges`, `wordsNow` for tags and categories, `namesNow` for a name in two languages, `sameLists` for the reading status) |
 | `exports.js` | what goes in an export: which books, which lists may be named, what is said of a review |
 | `goodreads.js` | the CSV laid out like a Goodreads export: its columns, stars by halves, names and ISBN-10 as it writes them; `app.js` gathers what each row says |
 | `lifetime.js` | Over the years: what all the dated reads say that no year does (`findingsOf`, eleven rules: `companion`, `foundAgain`, `seriesAgain`, `runs`, `settling`, `rereads`, `phases`, `shares`, `ratingsOver`, `formats`, `languages`), with `offered`, `lifeOf`, `erasOf` (eras counted back from now) and `keptFrom` (the year the log is kept from; gaps count only after it); comics out of every rule; words in Dutch and English (`describe`); the reads behind each discovery in titled groups (`evidenceOf`, `evidenceTitle`, `booksIn`; app.js `evidenceFold`, `evidenceReads`); reads from `wrapped.js readsOf`; `app.js` (`yearsPage`, `timelineSvg`, `runsSvg`, `lineSvg`, `slopeSvg`, `erasBars`) draws; tested in `tests/lifetime.test.mjs`; plan in `docs/plans/lifetime-discoveries-plan.md` |
@@ -85,7 +86,12 @@ export of what is on screen, and a job of the server that stopped.
 
 `node tests/e2e/regressions-4.mjs` is the fourth, on a shelf with books of several copies: a selection moved,
 lent and taken off its lists, a copy selected and then hidden, moved or deleted, an e-book beside its paper copy, a copy marked gone while its place is open in another tab, a change taken back after a copy moved again, the two days of a read corrected in two tabs, phrases between
-quotes, and what an export says it holds. Each was something the unit suites couldn't see; add the next such one here.
+quotes, and what an export says it holds.
+
+`node tests/e2e/regressions-5.mjs` is the fifth: a form open in one tab while the other changes the same book (a read
+begun, a read ended, tags, a place, the pages, an edition deleted), and that what is changed or emptied in a form is written.
+Each was something the unit suites couldn't see; add the next such one here. What a sync changes under an open form (a role's
+name) is in `journey.mjs`, which has two devices.
 
 `node tests/e2e/walk.mjs` opens every place in every layout and every sheet of the app, in Dutch, on
 a shelf of 1,249 books, in three settings side by side: 375 by 812, 360 by 800 with the text at
@@ -232,6 +238,12 @@ with isn't marked `YOU`.
 Exports decide what may go out before they format it (`exports.js`): `booksIn` which books, `listsNamed` and
 `exported(picked)` which lists may be named (every format), `exportable(drafts)`, `exportRating` and
 `exportText` for a review begun while reading, which stays out unless asked for.
+
+A form that edits a stored record never writes a field that wasn't changed in it. It reads itself twice, with the same
+function, as it opens and as it is saved, and `forms.js` says what differs; that is written on the record as it is by then. Compare
+with a value taken when the form opened, never with the record: another tab or a sync changes the record in place
+(`intoPlace`, `applyRemoteTerms`). Facts that go together are one: a series number and its label, the format with the pages
+or the length, the writers and the people. The reading status goes through `putLists` only when it was changed.
 
 Putting a book on a list, the lists of a form or a selection, a copy's mark and what a scan does are `places.js`; `putLists`,
 `putOn`, `place` and `setHave` in `app.js` only pass it the lists there are. The mark a scan gives

@@ -540,6 +540,7 @@ export default {
   '{n} not shown': '{n} niet getoond',
   'Selected': 'Geselecteerd',
   'Not in the view now: {titles}': 'Nu niet in beeld: {titles}',
+  'This edition isn’t there any more: it was deleted or moved meanwhile.': 'Deze kopie is er niet meer: ze is intussen verwijderd of verplaatst.',
   'Not changed, as the copy you selected isn’t there any more: {titles}': 'Niet gewijzigd, want het gekozen exemplaar is er niet meer: {titles}',
   'Edit {books}': '{books} bewerken',
   '{titles} and {n} more': '{titles} en nog {n}',

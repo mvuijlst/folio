@@ -27,9 +27,10 @@ import { seriesNo, seriesSlips, slipCount, rightAsIs, oneRecord } from './slips.
 import { VIEWS, startLayout, toRemember } from './layout.js';
 import { takenBack, partly } from './bulk.js';
 import * as P from './places.js';
+import * as F from './forms.js';
 import * as X from './exports.js';
 
-const APP_VERSION = '3.27.3'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.27.4'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -2933,13 +2934,15 @@ function openSearch(s) {
 function openSearchForm(saved) {
   const error = errorLine();
   const suggest = () => [...$('activeFilters').querySelectorAll('.active-filter')].map((chip) => chip.textContent.replace(/^[^:]*:\s*/, '')).concat($('search').value.trim() ? [`“${$('search').value.trim()}”`] : []).join(', ');
-  const name = h('input', { name: 'name', value: saved?.value || suggest(), autocomplete: 'off', 'aria-label': t('Name') });
+  const called = saved?.value;   // as it opens: a sync changes the record itself
+  const name = h('input', { name: 'name', value: called || suggest(), autocomplete: 'off', 'aria-label': t('Name') });
   async function submit(e) {
     e.preventDefault();
     const value = name.value.replace(/\s+/g, ' ').trim();
     if (!value) { error.textContent = t('A search needs a name.'); error.hidden = false; name.focus(); return; }
-    if (savedSearches().some((x) => x !== saved && fold(x.value) === fold(value))) { error.textContent = t('There is already a search with that name.'); error.hidden = false; name.focus(); return; }
-    await saveTerm(saved ? { ...saved, value } : { id: `search:${newId()}`, kind: 'search', value, address: placeHash(), q: $('search').value.trim() });
+    if (savedSearches().some((x) => x.id !== saved?.id && fold(x.value) === fold(value))) { error.textContent = t('There is already a search with that name.'); error.hidden = false; name.focus(); return; }
+    const live = saved && (terms.find((x) => x.id === saved.id) || saved);
+    await saveTerm(saved ? { ...live, ...(value !== called && { value }) } : { id: `search:${newId()}`, kind: 'search', value, address: placeHash(), q: $('search').value.trim() });
     sheet.close();
     renderLibrary();
     if (!saved) toast(t('Saved: “{name}” is under your lists now', { name: value }));
@@ -5665,7 +5668,8 @@ function openBulkEdit(selected) {
     // Emptied where they all had the same: none for all of them. Left empty where they differ: as they are.
     p.changed = () => cleared || (shared !== null ? typed() !== shared : typed() !== '') || !!extras?.changed();
     p.apply = (book, i) => {
-      const value = cleared ? '' : (shared !== null || typed()) ? typed() : get(book) || '';
+      // Untouched beside an extra that isn't (the numbers of a series): what the book has by now.
+      const value = cleared ? '' : typed() === (shared ?? '') ? get(book) || '' : typed();
       set(book, value);
       extras?.apply(book, i, value);
     };
@@ -6811,8 +6815,8 @@ function editionFields(src, { format: initialFormat } = {}) {
     extentRow: h('div', { class: 'field-row with-note' }, field(t('Published'), f.date), extent.pages, extent.duration, noteToggle),
     publicationRow,
     isbnRow: field(t('ISBN / ASIN'), f.isbn),
-    /** → the facts as typed, or a sentence saying what is wrong (and the field is focused) */
-    read() {
+    /** → the facts as typed, or a sentence saying what is wrong (and the field is focused). `check` false: as they are, right or not. */
+    read({ check = true } = {}) {
       const data = {
         publisher: v('publisher'), date: normDate(v('date')),
         pages: parseInt(v('pages'), 10) > 0 ? parseInt(v('pages'), 10) : null,
@@ -6823,7 +6827,7 @@ function editionFields(src, { format: initialFormat } = {}) {
       // An audiobook has a length and no pages; said to be paper or an e-book, pages and no length.
       if (format.value === 'audiobook') Object.assign(data, { pages: null, duration: minutesOf(v('duration')) == null ? v('duration') : spanOf(minutesOf(v('duration'))) });
       else data.duration = format.value ? '' : v('duration');
-      if (format.value === 'audiobook' && data.duration && minutesOf(data.duration) == null) { f.duration.focus(); return t('Give the length like 11h 36m or 11:36.'); }
+      if (check && format.value === 'audiobook' && data.duration && minutesOf(data.duration) == null) { f.duration.focus(); return t('Give the length like 11h 36m or 11:36.'); }
       return data;
     },
   };
@@ -6907,6 +6911,8 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
   for (const { list, at, note } of listed) on[list.id] = note ? { at, note } : { at };
   const opened = structuredClone(on);   // to tell what was changed here from what was changed elsewhere meanwhile
   const ofCopy = (lists) => Object.fromEntries(Object.entries(lists).filter(([id]) => !isStatus(id)));
+  const ofBook = (lists) => Object.fromEntries(Object.entries(lists).filter(([id]) => isStatus(id)));
+  const then = { reference: book.reference, no: seriesNo(book), seriesNumber: book.seriesNumber ?? null, seriesLabel: book.seriesLabel || '' };
 
   // A book that came from the booklog: where to read about it, and who has the last word.
   const source = sourceNote(book, true);
@@ -6958,70 +6964,80 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: onCancel || leave }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), isNew ? t('Add to shelf') : t('Save'))));
 
-  async function submit(e) {
-    e.preventDefault();
-    const fail = (message, input) => { error.textContent = message; error.hidden = false; input?.focus(); };
-    const v = (k) => f[k].value.replace(/\s+/g, ' ').trim();
-    // A book from the booklog always has someone; emptied here, it keeps who it had.
-    const people = who.value().length || !book.boeken ? who.value() : (whole ? peopleOf(src) : split.common);
+  // What the form says, read as it opens and as it is saved: only the difference is written (forms.js).
+  const v = (k) => f[k].value.replace(/\s+/g, ' ').trim();
+  // A book from the booklog always has someone; emptied here, it keeps who it had.
+  const peopleSaid = () => (who.value().length || !book.boeken ? who.value() : (whole ? peopleOf(src) : split.common));
+  const workSaid = (people) => {
     const work = {
       title: v('title'), author: writersIn(people).join(', '),
       categories: [...categories.value], tags: tagsOf(commaList(tags.value)),
       series: v('series'), seriesNumber: null, seriesLabel: '',
       // Reference: said yes, or said no where it was said before (a no that is said stops it being proposed).
-      ...(referenceBox.checked ? { reference: true } : book.reference != null && { reference: false }),
+      ...(referenceBox.checked ? { reference: true } : then.reference != null && { reference: false }),
       ...(original.value && { originalLanguage: original.value }),
       // The original title only when it is another than the title (one corrected to the same says nothing).
       ...(originalTitle.value.trim() && W.fold(originalTitle.value) !== W.fold(f.title.value) && { originalTitle: originalTitle.value.replace(/\s+/g, ' ').trim() }),
     };
     // The number sorts the series; anything that isn't a plain number ("4/5") is a label shown instead.
     const typed = work.series ? v('seriesNumber') : '';
-    if (typed && typed === seriesNo(book)) Object.assign(work, { seriesNumber: book.seriesNumber ?? null, seriesLabel: book.seriesLabel || '' });
+    if (typed && typed === then.no) Object.assign(work, { seriesNumber: then.seriesNumber, seriesLabel: then.seriesLabel });
     else if (/^\d+(?:[.,]\d+)?$/.test(typed)) work.seriesNumber = Number(typed.replace(',', '.'));
     else if (typed) Object.assign(work, { seriesLabel: typed, seriesNumber: Number.isFinite(parseFloat(typed)) ? parseFloat(typed) : null });
+    return work;
+  };
+  const copySaid = (copy, people) => ({
+    ...copy,
+    language: language.value || (book.boeken ? src.language || '' : ''),
+    // Said as people where someone has a role (or it was already said so); a book of writers alone just names them.
+    ...(people.length > 0 && (people.some((person) => person.role) || Array.isArray(src.people)) && { people }),
+  });
+  const openedWith = peopleSaid();
+  const opening = { people: openedWith, work: workSaid(openedWith), copy: whole && copySaid(facts.read({ check: false }), openedWith) };
+
+  async function submit(e) {
+    e.preventDefault();
+    const fail = (message, input) => { error.textContent = message; error.hidden = false; input?.focus(); };
+    const people = peopleSaid(), work = workSaid(people);
     const listed = {};
     for (const [id, entry] of Object.entries(on)) {
       const note = String(entry.note || '').replace(/\s+/g, ' ').trim();
       listed[id] = { at: entry.at || new Date().toISOString(), ...(note && { note }) };
     }
-    const copy = whole ? facts.read() : null;
-    if (typeof copy === 'string') return fail(copy);
+    const read = whole ? facts.read() : null;
+    if (typeof read === 'string') return fail(read);
+    const copy = read && copySaid(read, people);
     if (!work.title) return fail(t('A book needs at least a title.'), f.title);
     // A book is always in some language: the edition shown here must say which.
     if (copy && !language.value && !(book.boeken && src.language)) return fail(t('Say which language it is in.'), language.el.querySelector('button'));
-    if (copy) {
-      copy.language = language.value || (book.boeken ? src.language || '' : '');
-      // A new cover: the small copy is the cover until the server has kept the larger one.
-      if (cover.choice) Object.assign(copy, coverFields(cover.choice));
-      // Said as people where someone has a role (or it was already said so); a book of writers alone just names them.
-      if (people.length > 0 && (people.some((person) => person.role) || Array.isArray(src.people))) copy.people = people;
-    }
+    // A new cover: the small copy is the cover until the server has kept the larger one.
+    const picture = cover && cover.choice ? coverFields(cover.choice) : {};
     let result = book, target = ed;
     if (isNew) {
-      const flat = { ...book, ...work, ...copy, lists: listed };
+      const flat = { ...book, ...work, ...copy, ...picture, lists: listed };
       if (flat.language !== book.language && flat.from?.language) W.cameFrom(flat, 'language', W.YOU);
       const done = await addFound(flat);
       result = done.book;
       target = done.edition;
       rememberTarget(Object.keys(listed));
     } else {
+      if (copy && !editionsOf(book).includes(ed)) return fail(t('This edition isn’t there any more: it was deleted or moved meanwhile.'));
       const was = { ...book, ...(copy && { edition: { ...ed } }) };
-      Object.assign(book, work, { pending: false, unresolved: false });
-      if (!work.originalLanguage) delete book.originalLanguage;
-      if (!work.originalTitle) delete book.originalTitle;
+      const newPeople = !F.unchanged(opening.people, people);
+      Object.assign(book, F.bookChanges(asForm(book), opening.work, work), newPeople && { author: work.author }, { pending: false, unresolved: false });
+      if (!book.originalLanguage) delete book.originalLanguage;
+      if (!book.originalTitle) delete book.originalTitle;
+      // The reading status is the book's, and the reads with it: only when it was changed here.
+      if (!F.sameLists(ofBook(opened), ofBook(listed))) putLists(book, null, listed);
       if (copy) {
-        setFacts(ed, copy);
-        if (!copy.people) delete ed.people;
-        // The reading status is the book's; of the copy, what was changed in the form.
-        putLists(book, null, listed);
+        setFacts(ed, { ...F.editionChanges(ed, opening.copy, copy), ...(newPeople && { people: copy.people ?? null }), ...picture });
         changeCopy(ed, { on: ofCopy(opened), have: stood }, { on: ofCopy(listed), have: ownership ? ownership.value : stood });
-      } else {
+      } else if (newPeople) {
         // The writers, and those on every edition, change on every edition; who is on only one stays.
         for (const e of editionsOf(book)) {
           const all = [...people, ...split.own(e)];
           if (all.some((person) => person.role) || Array.isArray(e.people)) e.people = all; else delete e.people;
         }
-        putLists(book, null, listed);
       }
       // What you changed here is yours: no lookup fills it again (works.js SOURCED).
       W.byHand(was, book, W.WORK_SOURCED, 'workFrom');
@@ -7103,18 +7119,25 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
       h('button', { class: 'btn btn-outline', type: 'button', text: t('Cancel'), 'data-cancel': true, onclick: back }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, icon('check'), isNew ? t('Add') : t('Save'))));
 
-  async function submit(e) {
-    e.preventDefault();
-    const data = facts.read();
-    if (typeof data === 'string') { error.textContent = data; error.hidden = false; return; }
-    if (!language.value) { error.textContent = t('Say which language it is in.'); error.hidden = false; language.el.querySelector('button')?.focus(); return; }
-    data.language = language.value;
-    data.title = fold(title.value) === fold(book.title) ? '' : title.value.replace(/\s+/g, ' ').trim();
-    if (cover.choice) Object.assign(data, coverFields(cover.choice));
+  // Everything it says, read as it opens and as it is saved: only the difference is written (forms.js).
+  const writers = peopleOf({ author: book.author }), named = Array.isArray(src.people), titled = book.title;
+  const said = (facts) => {
     // Everyone on it: said as people when someone has a role, or it was already said so, or they aren't the book's writers.
     const people = who.value();
     const same = (a, b) => a.length === b.length && a.every((person, i) => fold(person.name) === fold(b[i].name) && (person.role || '') === (b[i].role || ''));
-    data.people = people.length && (Array.isArray(src.people) || people.some((person) => person.role) || !same(people, peopleOf({ author: book.author }))) ? people : null;
+    return { ...facts, language: language.value,
+      title: [titled, book.title].some((x) => fold(title.value) === fold(x)) ? '' : title.value.replace(/\s+/g, ' ').trim(),
+      people: people.length && (named || people.some((person) => person.role) || !same(people, writers)) ? people : null };
+  };
+  const opening = said(facts.read({ check: false }));
+
+  async function submit(e) {
+    e.preventDefault();
+    const read = facts.read();
+    if (typeof read === 'string') { error.textContent = read; error.hidden = false; return; }
+    if (!language.value) { error.textContent = t('Say which language it is in.'); error.hidden = false; language.el.querySelector('button')?.focus(); return; }
+    if (!isNew && !editionsOf(book).includes(ed)) { error.textContent = t('This edition isn’t there any more: it was deleted or moved meanwhile.'); error.hidden = false; return; }
+    const data = { ...(isNew ? said(read) : F.editionChanges(ed, opening, said(read))), ...(cover.choice && coverFields(cover.choice)) };
     const before = structuredClone(book);
     let target = ed;
     if (isNew) target = W.addEdition(book, {}, { status: statusIds(), added: new Date().toISOString() });
@@ -7985,6 +8008,8 @@ function openBooklogForm(book, back) {
   let language = main.language || '';
   const chosen = new Set(book.categories || []);
   const tags = h('input', { name: 'tags', value: (book.tags || []).map(tagName).join(', '), autocomplete: 'off', autocapitalize: 'off' });
+  // What the form says as it opens: only what was changed in it is written (forms.js).
+  const opening = { on: { ...on }, language, categories: [...chosen], tags: tagsOf(commaList(tags.value)) };
   // A book without a review can get a sentence about it: the text of its page until it is reviewed.
   const note = !R.reviewsOf(book).length && h('textarea', { name: 'note', rows: 2, autocapitalize: 'sentences' });
   const error = errorLine();
@@ -8025,17 +8050,17 @@ function openBooklogForm(book, back) {
   async function submit(e) {
     e.preventDefault();
     const fail = (message) => { error.textContent = message; error.hidden = false; };
-    if (!status.some((l) => on[l.id])) return fail(t('Choose a reading status.'));
+    // Left alone, it is what the book says by now.
+    const now = F.sameLists(opening.on, on) ? R.ownLists(book) : on;
+    if (!status.some((l) => now[l.id])) return fail(t('Choose a reading status.'));
     // A read's post on the booklog is of a day: one read without a day (or only a year) gets one first, never today made up.
-    if ((on.read || on.abandoned) && !W.readsOfBook(book).some((r) => isDay(r.date))) return fail(t('Read, but not when: give the read its day first (Add review), then add it.'));
+    if ((now.read || now.abandoned) && !W.readsOfBook(book).some((r) => isDay(r.date))) return fail(t('Read, but not when: give the read its day first (Add review), then add it.'));
     if (!language) return fail(t('Choose a language.'));
     if (!chosen.size) return fail(t('Choose at least one category.'));
-    main.language = language;
-    Object.assign(book, {
-      lists: on, categories: [...chosen],
-      tags: tagsOf(commaList(tags.value)),
-      boekenWanted: true, boekenError: '',
-    });
+    if (language !== opening.language) main.language = language;
+    if (now === on) putLists(book, null, on);
+    Object.assign(book, F.bookChanges(asForm(book), { categories: opening.categories, tags: opening.tags }, { categories: [...chosen], tags: tagsOf(commaList(tags.value)) }),
+      { boekenWanted: true, boekenError: '' });
     // The sentence about it: the book's own (its synopsis), the text of its page until it is reviewed.
     if (note && note.value.trim()) { book.synopsis = note.value.trim(); book.synopsisRef = { id: newId(), at: 0 }; }
     await saveBook(book);
@@ -8910,6 +8935,7 @@ function openListForm(list) {
   // Either-or sets: on its own, one of the sets that exist, or a new one. A set has names too.
   const NEW = Symbol('new set');
   let group = list?.group || '';
+  const groupThen = group;
   const sets = [...new Set(lists.map((l) => l.group).filter(Boolean))];
   const setNames = new Map([[NEW, bilingualField(t('Name of the new set'), '', { placeholder: t('e.g. Wishlist priority') })],
     ...sets.map((g) => [g, bilingualField(t('Name of the set'), g)])]);
@@ -8928,16 +8954,18 @@ function openListForm(list) {
   async function submit(e) {
     e.preventDefault();
     const fail = (message, field) => { error.textContent = message; error.hidden = false; field?.focus(); };
-    const names = name.value(), notes = noteLabel.value(), set = group ? setNames.get(group).value() : null;
+    // What was left alone is as the list has it by now (a sync may have changed it): forms.js.
+    const names = name.now(list?.name), notes = noteLabel.now(list?.noteLabel), set = group ? setNames.get(group).now(group === NEW ? '' : group) : null;
     const stored = list?.name || names[lang] || names.en || names.nl;
     if (!stored) return fail(t('A list needs a name.'), name);
     const shown = names[lang] || stored;
     if (lists.some((l) => l !== list && fold(listName(l)) === fold(shown))) return fail(t('There is already a list with that name.'), name);
     if (group === NEW && !(set.en || set.nl)) return fail(t('Give the new set a name, or pick “On its own”.'), setNames.get(NEW));
-    const groupStored = group === NEW ? set[lang] || set.en || set.nl : group;
-    const noteStored = notes.en || notes.nl ? list?.noteLabel || notes[lang] || notes.en || notes.nl : '';
+    const word = group === NEW ? set[lang] || set.en || set.nl : group;
+    const groupStored = list && group === groupThen ? list.group || '' : word;
+    const noteStored = list && !noteLabel.touched() ? list.noteLabel || '' : notes.en || notes.nl ? list?.noteLabel || notes[lang] || notes.en || notes.nl : '';
     await saveListWord(stored, names);
-    if (groupStored) await saveListWord(groupStored, set);
+    if (word) await saveListWord(word, set);
     if (noteStored) await saveListWord(noteStored, notes);
     const target = list || { id: newId(), order: lists.reduce((max, l) => Math.max(max, l.order ?? 0), -1) + 1 };
     Object.assign(target, { name: stored, group: groupStored, noteLabel: noteStored });
@@ -8977,7 +9005,7 @@ function openListForm(list) {
 /**
  * A name in two languages: the app's first. `stored`: the word as kept (a list's name, a set's,
  * a note's label), whose names fill the fields. With the assistant, the other language can be
- * suggested from the first; nothing is kept until the form is saved. → { el, value(), focus() }
+ * suggested from the first; nothing is kept until the form is saved. → { el, value(), now(word), touched(), focus() }
  */
 function bilingualField(label, stored, { placeholder = '', autofocus = false } = {}) {
   const first = lang, second = lang === 'nl' ? 'en' : 'nl';
@@ -9007,7 +9035,12 @@ function bilingualField(label, stored, { placeholder = '', autofocus = false } =
     note,
     suggest);
   const clean = (x) => x.value.replace(/\s+/g, ' ').trim();
-  return { el, value: () => ({ en: clean(inputs.en), nl: clean(inputs.nl) }), focus: () => inputs[first].focus(), autofocus };
+  const value = () => ({ en: clean(inputs.en), nl: clean(inputs.nl) });
+  const opened = value();
+  const touched = () => Object.keys(F.changedIn(opened, value())).length > 0;
+  /** The names to keep for the word `word` as it is by now: the ones changed here, the others as they are. */
+  const now = (word) => F.namesNow(Object.fromEntries(['en', 'nl'].map((code) => [code, (word && listWordIn(word, code)) || opened[code]])), opened, value());
+  return { el, value, now, touched, focus: () => inputs[first].focus(), autofocus };
 }
 
 /** Keeps the names of a list word; a standard word left as the app says it gets no record. */
@@ -9885,6 +9918,7 @@ function openRoleForm(term, word) {
   const inputs = { nl: field('nl'), en: field('en') };
   const notes = { nl: h('p', { class: 'sheet-note', hidden: true }), en: h('p', { class: 'sheet-note', hidden: true }) };
   const error = errorLine();
+  const opened = term && structuredClone(term);   // a sync changes the record itself
   let aliases = [...(term?.aliases || [])];
   const aliasChips = h('div', { class: 'chips' });
   const drawAliases = () => fill(aliasChips, aliases.map((a) => h('button', {
@@ -9914,21 +9948,24 @@ function openRoleForm(term, word) {
   async function submit(e) {
     e.preventDefault();
     const clean = (input) => input.value.replace(/\s+/g, ' ').trim();
-    const data = { nl: clean(inputs.nl), en: clean(inputs.en) };
+    // The role as it is by now, with what was changed here (forms.js).
+    const live = term && (roleVocab().all.find((x) => x.id === term.id) || term), word0 = live ? T.valueOf(live) : '';
+    const said = { nl: clean(inputs.nl), en: clean(inputs.en) };
+    const data = isNew ? said : F.namesNow(live, opened, said);
     const fail = (message, input) => { error.textContent = message; error.hidden = false; input.focus(); };
     if (!data.nl && !data.en) return fail(t('A role needs a name in at least one language.'), inputs.nl);
     const others = roleVocab().all.filter((x) => x.id !== term?.id);
     const clash = others.find((x) => [data.nl, data.en].filter(Boolean).some((w) => T.index([x]).has(T.fold(w))));
     if (clash) return fail(t('That is already the role “{role}”.', { role: clash[lang] || T.valueOf(clash) }), inputs.nl);
     // The word books had stays a way of writing it, so the booklog's older posts still say this role.
-    const kept = value0 && T.fold(value0) !== T.fold(data.nl || data.en) && ![data.nl, data.en].some((w) => T.fold(w) === T.fold(value0)) ? [value0] : [];
-    const record = { ...(term || { id: newId(), kind: 'role' }), ...data, aliases: [...new Set([...aliases, ...kept])] };
+    const kept = word0 && T.fold(word0) !== T.fold(data.nl || data.en) && ![data.nl, data.en].some((w) => T.fold(w) === T.fold(word0)) ? [word0] : [];
+    const record = { ...(live || { id: newId(), kind: 'role' }), ...data, aliases: [...new Set([...(isNew ? aliases : F.wordsNow(live.aliases, opened.aliases, aliases)), ...kept])] };
     const prior = term && terms.find((x) => x.id === term.id);
     const priorCopy = prior ? { ...prior } : null;
     await saveTerm(record);
     // The word books keep changed (a new Dutch name), or a found word became a role: the books follow.
     const value1 = T.valueOf(record);
-    const from = isNew ? word : value0;
+    const from = isNew ? word : word0;
     if (from && from !== value1) {
       const changed = T.renameOnBooks(books, from, value1);
       if (changed.length) {
@@ -10121,6 +10158,8 @@ function openLibraryPage() {
   };
   const title = twoLangs(t('Title'), sharing?.title, false);
   const about = twoLangs(t('Introduction'), sharing?.about, true);
+  const said = () => ({ slug: slug.value.trim().toLowerCase(), title: title.value(), about: about.value() });
+  let opening = said();
 
   function draw() {
     const on = !!sharing?.enabled, open = publicLists(), shown = publicBooks(), address = libraryAddress();
@@ -10171,7 +10210,10 @@ function openLibraryPage() {
           e.preventDefault();
           const name = slug.value.trim().toLowerCase();
           if (!/^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/.test(name)) { fail(t('A name of lowercase letters, digits and hyphens, please, at most 40.')); slug.focus(); return; }
-          if (await send({ slug: name, title: title.value(), about: about.value() })) { toast(t('Saved')); draw(); }
+          // Only what was changed here, each language by itself: the rest is as the server has it by now (forms.js).
+          const now = said(), changed = F.changedIn(opening, now);
+          for (const key of ['title', 'about']) if (key in changed) changed[key] = { ...now[key], ...sharing?.[key], ...Object.fromEntries(Object.keys(F.changedIn(opening[key], now[key])).map((code) => [code, now[key][code]])) };
+          if (await send(changed)) { opening = now; toast(t('Saved')); draw(); }
         },
       },
       h('h3', { text: t('How it is shown') }),
@@ -10678,6 +10720,8 @@ const categoryName = (slug) => T.nameOf(wordMap('category'), slug, lang);
 const tagName = (slug) => T.nameOf(wordMap('tag'), slug, lang);
 /** Tags as typed (in either language, or as a slug) → as stored. */
 const tagsOf = (list) => T.canonicalTags(list, wordMap('tag'));
+/** A book with its tags as a form says them, to write what was changed there on (forms.js bookChanges). */
+const asForm = (book) => ({ ...book, tags: tagsOf(book.tags || []) });
 const otherName = (map, slug) => { const entry = map.get(slug); return (lang === 'nl' ? entry?.en : entry?.nl) || ''; };
 
 function tagSuggestionsNow() {
@@ -10877,7 +10921,8 @@ function openWordForm(kind, slug, back) {
     e.preventDefault();
     const clean = (input) => input.value.replace(/\s+/g, ' ').trim();
     const prior = terms.find((x) => x.id === `${kind}:${slug}`);
-    await saveTerm({ ...(prior || { id: `${kind}:${slug}`, kind, value: slug }), nl: clean(inputs.nl), en: clean(inputs.en) });
+    // The name left alone, as it is by now (forms.js).
+    await saveTerm({ ...(prior || { id: `${kind}:${slug}`, kind, value: slug }), ...F.namesNow(wordMap(kind).get(slug), entry, { nl: clean(inputs.nl), en: clean(inputs.en) }) });
     back();
   }
 

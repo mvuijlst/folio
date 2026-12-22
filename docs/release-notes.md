@@ -12,6 +12,17 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.27.4 · 2026-12-22
+
+- **A form saves only what you changed in it.** With *Edit details* open in one tab and the book changed in another, saving the
+  form put the old values back of everything on it: correct a title, and a read begun meanwhile in the other tab was lost,
+  a book just finished was back on *Reading*, a tag just added was gone. What you left alone now stays as it is by then;
+  what you changed in both places is as the form says. Tags and categories are put together: the ones you add or take off here,
+  on the ones the book has by now.
+- The same goes for the sheet of an edition, *Add to* the booklog, and the forms of lists, saved searches, roles, tags and
+  categories and of your public library, when a sync brings a change from another device while one is open.
+- An edition deleted in another tab while its form is open is no longer written to: Folio says it isn't there any more.
+
 ## 3.27.3 · 2026-12-22
 
 Three fixes for books you have several copies of.

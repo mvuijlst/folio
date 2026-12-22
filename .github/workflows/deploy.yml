@@ -67,7 +67,7 @@ jobs:
       # What only a page can show, signed out: two tabs, a write the storage refuses, Back
       # (tests/e2e/regressions.mjs, the review of 3.18.0).
       - name: The browser regressions
-        run: node tests/e2e/regressions.mjs && node tests/e2e/regressions-2.mjs && node tests/e2e/regressions-3.mjs && node tests/e2e/regressions-4.mjs
+        run: node tests/e2e/regressions.mjs && node tests/e2e/regressions-2.mjs && node tests/e2e/regressions-3.mjs && node tests/e2e/regressions-4.mjs && node tests/e2e/regressions-5.mjs
       # Every place and every sheet in Dutch, on a phone, on one with its text enlarged and on a
       # desktop, side by side (tests/e2e/walk.mjs).
       - name: The walk, in Dutch, in three settings

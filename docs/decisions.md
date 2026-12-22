@@ -224,6 +224,7 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-202](#f-202) | 2026-12-22 | The review of 3.27.0: a change to several books is of the copy each row shows | in force; *Remove* and *Replace* since [F-203](#f-203) |
 | [F-203](#f-203) | 2026-12-22 | *Remove* and *Replace* for several books take only the copy shown off a list | in force; also beside an e-book since [F-204](#f-204) |
 | [F-204](#f-204) | 2026-12-22 | The review of 3.27.2: a selection is of the copy selected, and a copy is gone or in a place | in force |
+| [F-205](#f-205) | 2026-12-22 | The review of 3.27.3: every form saves only what was changed in it | in force |
 
 ---
 
@@ -2327,3 +2328,12 @@ An outside review of 3.27.2 found three bugs left in what [F-202](#f-202) and [F
 
 - **Kept:** with the e-book selected, a place (*None* too), *This copy*, and what is added under *Lists* still go to the paper copy, as a shelf holds paper. The review left that open ("where appropriate").
 - **Sources:** the outside review of 3.27.2; [F-202](#f-202), [F-203](#f-203)
+
+### F-205 · 2026-12-22 · The review of 3.27.3: every form saves only what was changed in it
+**Status:** in force · **Version:** 3.27.4
+
+An outside review of 3.27.3 found that *Edit details* wrote every field it showed, changed or not, so that a title corrected in one tab undid what another tab had done to the book meanwhile: a read begun, a read ended, a tag. Claude reproduced all three. Followed as proposed: a form is compared with itself as it opened, and only the difference is written on the record as it is by now; the reading status is left alone unless it was changed; where both changed the same field, the form wins, as before. The review's rule, that every editable form preserves the fields left untouched, is Folio's now. Michel passed the review on without choosing among its proposals.
+
+*Claude's call:* it covers the forms of a book, an edition, *Add to* the booklog, lists, saved searches, roles, tags, categories and the public library; tags and categories are put together word by word rather than the form's list winning; pages typed for a paper book bring *paper* along when another tab made it an audiobook meanwhile, as the two go together; an edition deleted meanwhile is said to be, instead of coming back.
+
+- **Sources:** the outside review of 3.27.3; [F-204](#f-204)

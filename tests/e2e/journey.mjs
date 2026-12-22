@@ -404,6 +404,25 @@ try {
     editions: [{ id: 'e1', format: 'paper', pages: 300, language: 'en', added: stamp(-9e5) }],
     reads: [{ id: 'g', ed: 'e1', state: 'reading', started: '2026-12-10', date: '', listed: { at: stamp(-9e5) }, progress: { pagesRead: 91 } }] };
   const syncNow = () => a.eval(`window.dispatchEvent(new Event('online'))`);
+  // A role's form open on A while B gives it another English name: A's Dutch one goes beside it (forms.js).
+  const role = { id: 'role-waver', kind: 'role', nl: 'zwaaier', en: 'waver', aliases: [] };
+  const sendRole = (term, modified) => b.eval(`fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ${csrf} },
+    body: JSON.stringify({ schema: 5, since: null, changes: [], lists: [], terms: [{ id: 'role-waver', modified: '${modified}', deleted: false, term: ${JSON.stringify(term)} }] }) }).then((r) => { if (!r.ok) throw new Error('B could not save: ' + r.status); })`);
+  const roleOnA = () => a.eval(`new Promise((ok) => { const q = indexedDB.open('bookscan-terms'); q.onsuccess = () => { const r = q.result.transaction('terms').objectStore('terms').get('role-waver'); r.onsuccess = () => { q.result.close(); ok(r.result || null); }; }; })`);
+  await sendRole(role, stamp(-6e5));
+  await until('[A] the role', async () => { await syncNow(); return roleOnA(); });
+  await a.click('#settingsBtn');
+  await a.click('#sheet button', 'Words');
+  await a.click('#sheet button', 'Roles');
+  await a.click('#sheet .list-name', 'waver');
+  await a.eval(`(() => { const x = document.querySelector('#sheet input[name="nl"]'); x.value = 'wuiver'; x.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await sendRole({ ...role, en: 'signaller' }, stamp(-3e5));
+  await until('[A] B’s name on the device', async () => { await syncNow(); return (await roleOnA())?.en === 'signaller'; });
+  await a.click('#sheet button[type="submit"]');
+  await until('[A] both names', async () => { const now = await roleOnA(); return now.nl === 'wuiver' && now.en === 'signaller'; });
+  log('A: a role’s form saved the name changed in it, and kept the one B gave');
+  await a.load();
+
   await send(going, stamp(-6e5));
   await syncNow();
   await a.click('.book-title', 'Typed Over');

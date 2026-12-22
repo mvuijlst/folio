@@ -660,7 +660,9 @@ With more than one edition:
   being read.
 - **Edit details** holds what is the book's: title, writers (and whoever is on every
   edition), series, categories, tags and reading status. Changing the writers changes them on
-  every edition; a voice or translator of one edition stays.
+  every edition; a voice or translator of one edition stays. A form saves only what you changed
+  in it: what you did to the book in another tab, or on another device, while it was open stays.
+  Where you changed the same thing in both, the form's is kept.
 - **An edition's sheet** (tap its row) has its facts: format, publisher, year, pages or
   length, ISBN, language, cover, everyone on it, a title of its own when it has one (a
   translation), and the lists of where that copy is. Where publisher, year and pages can't say
