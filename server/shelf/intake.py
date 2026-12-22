@@ -849,7 +849,7 @@ def classify(proposal, categories):
     said = '\n'.join(filter(None, [
         f'Titel: {proposal["title"]}',
         writers and 'Auteur: ' + ', '.join(writers),
-        series and f'Reeks: {series}' + (f' #{number}' if number else ''),
+        series and f'Reeks: {series}' + (f' #{number}' if number is not None else ''),
         proposal.get('year') and f'Jaar: {proposal["year"]}',
         proposal.get('duration') and 'Audioboek',
         proposal.get('genres') and 'Genres (Goodreads): ' + ', '.join(proposal['genres']),

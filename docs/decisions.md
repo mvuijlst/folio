@@ -228,6 +228,7 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-206](#f-206) | 2026-12-22 | The review of 3.27.4: a book deleted for good comes back only on purpose | in force |
 | [F-207](#f-207) | 2026-12-22 | The review of 3.27.5: its two findings mended now, not left on the list | in force |
 | [F-208](#f-208) | 2026-12-22 | Two books combined: the number in a series and its label come from one of them | in force |
+| [F-209](#f-209) | 2026-12-22 | The review of 3.27.7: its three small cases mended together, and the rules of a series tested over every combination | in force |
 
 ---
 
@@ -2373,3 +2374,14 @@ What [F-207](#f-207) had left. Michel: "fix the label mismatch when combining bo
 - **Not changed:** a book in a series without a number still takes the number of the other book, also where that one names the series otherwise (a translation).
 - **Still left:** the public library's title in two languages ([F-206](#f-206)).
 - **Sources:** [F-207](#f-207)
+
+### F-209 · 2026-12-22 · The review of 3.27.7: its three small cases mended together, and the rules of a series tested over every combination
+**Status:** in force · **Version:** 3.27.8
+
+An outside review of 3.27.7 found three small cases and advised to mend them together. *Claude's call,* following that advice: a series taken off a single selected book takes its number and label along (`works.js setSeries`; it was done only for two books or more); number 0 is a number when a change to several books is taken back; and combining tells number 0 from no number, as the server already did.
+
+Its other advice, to test what must always be so over combinations of a few values, is taken up for a book's place in a series: combining, two devices, a change taken back, and the app against the server.
+
+- **Not undertaken:** such tests for the other rules it names (a deleted book, a copy that is gone), which have examples of their own; and, as it advises, another general review.
+- **Still left:** the public library's title in two languages ([F-206](#f-206)).
+- **Sources:** the outside review of 3.27.7; [F-208](#f-208)

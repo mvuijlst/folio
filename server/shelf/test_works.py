@@ -1,6 +1,9 @@
 """works.py against the fixtures the app's works.js is tested with (tests/fixtures/works/)."""
 import copy
 import json
+import shutil
+import subprocess
+import unittest
 from pathlib import Path
 
 from django.test import SimpleTestCase
@@ -87,6 +90,19 @@ class UpgradeTests(SimpleTestCase):
                 self.assertEqual([filled.get(k) for k in keys], case['filled'])
                 over = works.combine(book('Een', case['work']), book('One', case['from']), title='theirs')
                 self.assertEqual([over.get(k) for k in keys], case['over'])
+
+    @unittest.skipUnless(shutil.which('node'), 'node is not here')
+    def test_the_app_says_the_same_of_every_pair_of_places_in_a_series(self):
+        script = FIXTURES.parents[1] / 'series-cases.mjs'
+        cases = json.loads(subprocess.run(['node', str(script)], capture_output=True, check=True, timeout=60).stdout)
+        self.assertGreater(len(cases), 10000)
+        keys = ('series', 'seriesNumber', 'seriesLabel')
+        differ = []
+        for case in cases:
+            made = works.series_from(dict(case['work']), case['from'], over=case['over'])
+            if [made.get(k) for k in keys] != [case['made'].get(k) for k in keys]:
+                differ.append((case, made))
+        self.assertEqual(differ[:3], [])
 
     def test_combine_keeps_what_both_were_said_not_to_be(self):
         survivor = {'id': 'z', 'title': 'Channel Zero', 'lists': {}, 'apart': ['j', 'o'], 'editions': [{'id': 'e1'}]}

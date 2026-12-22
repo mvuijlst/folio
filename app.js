@@ -30,7 +30,7 @@ import * as P from './places.js';
 import * as F from './forms.js';
 import * as X from './exports.js';
 
-const APP_VERSION = '3.27.7'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.27.8'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -5744,6 +5744,7 @@ function openBulkEdit(selected) {
       set: (book, v) => { const e = placeIn(book); if (isPaper(book, e)) setHave(e, v); },
     }),
     oneText(t('Series|one'), 'series', {
+      set: W.setSeries,
       suggest: h('datalist', { id: 'bulkSeries' }, [...seriesMap().keys()].sort().map((value) => h('option', { value }))),
       // Books of one series, selected in the order they are shown, can be numbered in that order.
       extra: (input, cleared) => {
@@ -5755,10 +5756,7 @@ function openBulkEdit(selected) {
         sync();
         return {
           el, changed: () => box.checked,
-          apply: (book, i, name) => {
-            if (!name) Object.assign(book, { seriesNumber: null, seriesLabel: '' });
-            else if (box.checked) Object.assign(book, { seriesNumber: i + 1, seriesLabel: '' });
-          },
+          apply: (book, i, name) => { if (name && box.checked) Object.assign(book, { seriesNumber: i + 1, seriesLabel: '' }); },
         };
       },
     }),

@@ -725,6 +725,18 @@ export function twins(books) {
 const PROGRESS = ['pagesRead', 'durationLeft', 'percentRead', 'progressUnit'];
 
 /**
+ * `book` in the series `name`, or in none (''). The number and the label go with the series: those of the one taken
+ * off, or left of one before, are not the next one's. Another name for the series it is in leaves them.
+ */
+export function setSeries(book, name) {
+  if (!name || empty(book.series)) {
+    if (!empty(book.seriesNumber)) book.seriesNumber = null;
+    if (!empty(book.seriesLabel)) book.seriesLabel = '';
+  }
+  book.series = name;
+}
+
+/**
  * The place in a series of `from`, on `work` (in place) where it says none itself, or `over` what it says. The number
  * sorts the book and the label is shown instead of it ("4/5"): the two come from one book, never one of each. A label
  * of the same number does come along. A number left of no series goes when the series comes. As works.py series_from.
@@ -733,7 +745,8 @@ export function seriesFrom(work, from, { over = false } = {}) {
   const says = (b) => !empty(b.seriesNumber) || !empty(b.seriesLabel);
   const newly = empty(work.series) && !empty(from.series);
   if (!empty(from.series) && (over || newly)) work.series = clone(from.series);
-  if (!newly && !empty(work.seriesNumber) && Number(work.seriesNumber) === Number(from.seriesNumber)) {
+  const n = number(work.seriesNumber);   // null where it says none, which is not number 0
+  if (!newly && n != null && n === number(from.seriesNumber)) {
     if (!empty(from.seriesLabel) && (over || empty(work.seriesLabel))) work.seriesLabel = clone(from.seriesLabel);
   } else if (newly || (says(from) && (over || !says(work)))) {
     for (const key of ['seriesNumber', 'seriesLabel']) if (empty(from[key])) delete work[key]; else work[key] = clone(from[key]);

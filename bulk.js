@@ -38,7 +38,7 @@ export function takenBack(before, after, now, { groups = [] } = {}) {
   const moved = !same(own(after), own(now)) || !same(listed(after), listed(now))
     || (!same(before.reads, after.reads) && !same(after.reads, now.reads));
   // A series and the number in it are one fact, where the change was of the series: numbered since, it stays.
-  const series = (book) => SERIES.map((key) => book[key] || null);
+  const series = (book) => SERIES.map((key) => (book[key] === '' ? null : book[key] ?? null));   // 0 is a number
   const numbered = !same(before.series || null, after.series || null) && !same(series(after), series(now));
   // So are the number and the label shown instead of it, where the change was of those (review of 3.27.5).
   const number = (book) => series(book).slice(1);

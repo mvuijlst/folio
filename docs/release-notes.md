@@ -12,6 +12,13 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.27.8 · 2026-12-22
+
+- **A series taken off one selected book takes its number along.** With *Select* and a single book, the number stayed behind unseen, and came
+  back in the next series you gave the book. A number left behind like that goes when the book gets a series there.
+- **Number 0 in a series counts as a number.** Give several books a series, make one of them number 0 and take the change back: the series
+  went and the 0 stayed. Now both stay, as with any other number. Combining number 0 with a book without a number no longer takes that book's label.
+
 ## 3.27.7 · 2026-12-22
 
 - **Combining two books keeps a number in a series with its own label.** Number 6 combined with *4/5* gave a book that showed *4/5* and stood

@@ -16,6 +16,7 @@
 // 57. The number in a series corrected here, the series taken off there: never a number of no series.
 // 58. From the review of 3.27.5: the book restored from a backup after that; its form still doesn't save, a review goes on the book restored, and the book opened again can be changed.
 // 59. Michel, on what F-207 left: two books combined, or an edition added, take the number in a series and its label from one book.
+// 60. From the review of 3.27.7: one book selected, its series taken off; the number stayed, and came back in the next series.
 //
 // Needs Chrome (CHROME=path, else the usual places): chrome.mjs serves the app and drives it.
 import { start, seeding, log, until, check, sleep } from './chrome.mjs';
@@ -41,6 +42,7 @@ const BOOKS = [
   book('label1', 'Label Here', [paper('e1')], { series: 'Hainish', seriesNumber: 6 }),
   book('label2', 'Label Here', [paper('e1', { format: 'ebook', lists: {} })], { series: 'Hainish', seriesNumber: 4.5, seriesLabel: '4/5' }),
   book('label3', 'Label Only', [paper('e1')], { series: 'Hainish', seriesLabel: 'special' }),
+  book('only', 'Only One', [paper('e1')], { series: 'Hainish', seriesNumber: 4.5, seriesLabel: '4/5' }),
   book('hain', 'The Dispossessed', [paper('e1')], { series: 'Hainish', seriesNumber: 4 }),
   book('status', 'Status Changed', [paper('e1')], { tags: ['old'], series: 'A Series', seriesNumber: 3, reads: reading() }),
 ];
@@ -328,6 +330,25 @@ try {
   const three = await a.stored('label3');
   check(three.seriesNumber == null && three.seriesLabel === 'special', `[A] the book keeps its label: ${JSON.stringify([three.seriesNumber, three.seriesLabel])}`);
   log('59. two books made one: the number in the series and its label are one book’s');
+
+  // 60.
+  const inSeries = async (name) => {
+    await a.load(`${ORIGIN}/#/`);
+    await a.click('#pickBtn');
+    await a.click('#library [data-id="only"]');
+    await a.click('#pickBar .btn-primary');
+    await until('[A] the sheet for the selection', () => a.eval(`!!document.querySelector('#sheet.open input[list="bulkSeries"]')`));
+    if (name) await a.type('#sheet input[list="bulkSeries"]', name, { replace: true });
+    else await a.eval(`document.querySelector('#sheet input[list="bulkSeries"]').closest('.bulk-text').querySelector('.bulk-clear').click()`);
+    await a.click('#sheet .bulk button[type="submit"]');
+    await stored('only', `the series ${name}`, (y) => (y.series || '') === name);
+    return a.stored('only');
+  };
+  const off = await inSeries('');
+  check(off.seriesNumber == null && !off.seriesLabel, `[A] no number of no series: ${JSON.stringify([off.seriesNumber, off.seriesLabel])}`);
+  const next = await inSeries('Next Series');
+  check(next.seriesNumber == null && !next.seriesLabel, `[A] the next series starts without: ${JSON.stringify([next.seriesNumber, next.seriesLabel])}`);
+  log('60. one book selected: its series taken off takes the number along');
 
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
   console.log('ok: and what a form didn’t touch stays');
