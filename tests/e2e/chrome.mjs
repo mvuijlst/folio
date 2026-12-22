@@ -127,7 +127,14 @@ export async function start(name, { ms, libraries = {} }) {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
       return r.result.value;
     };
+    // Goes elsewhere once the page is at rest. A save goes a step back to the book's page just after the book
+    // is stored, and a step back in the middle of a load cancels it (the deploy of 3.27.0 stopped on that).
+    const atRest = () => t.eval(`(async () => {
+      const now = () => location.href + JSON.stringify(history.state) + document.body?.className + (document.getElementById('sheet')?.className || '');
+      for (let was = '', same = 0, i = 0; same < 5 && i < 80; i++) { const is = now(); same = is === was ? same + 1 : 0; was = is; await new Promise((ok) => setTimeout(ok, 25)); }
+    })()`);
     t.load = async (url) => {
+      await atRest();
       const loaded = new Promise((ok) => listeners.push((m) => { if (m.method === 'Page.loadEventFired' && m.sessionId === sessionId) ok(); }));
       // A query of its own each time: a change of the hash alone loads nothing.
       if (url) await send('Page.navigate', { url: url.replace('/#', `/?load=${++loads}#`) }); else await send('Page.reload', {});
