@@ -20,7 +20,7 @@ const byId = (xs) => Array.isArray(xs) && xs.every((x) => isObj(x) && x.id);
 /** The lists of the set `ids` in a {listId: entry} map. */
 const among = (on, ids) => Object.fromEntries(Object.entries(on || {}).filter(([id]) => ids.includes(id)));
 const STATUS = ['to-read', 'reading', 'read', 'abandoned'];
-const SERIES = ['series', 'seriesNumber', 'seriesLabel'];
+const NUMBER = ['seriesNumber', 'seriesLabel'], SERIES = ['series', ...NUMBER];
 
 /**
  * `now` without what changed it from `before` to `after`. Facts are looked at one by one, those of
@@ -40,8 +40,11 @@ export function takenBack(before, after, now, { groups = [] } = {}) {
   // A series and the number in it are one fact, where the change was of the series: numbered since, it stays.
   const series = (book) => SERIES.map((key) => book[key] || null);
   const numbered = !same(before.series || null, after.series || null) && !same(series(after), series(now));
+  // So are the number and the label shown instead of it, where the change was of those (review of 3.27.5).
+  const number = (book) => series(book).slice(1);
+  const renumbered = !same(number(before), number(after)) && !same(number(after), number(now));
   return facts(before, after, now, (key) => {
-    if (numbered && SERIES.includes(key)) return copy(now[key]);
+    if ((numbered && SERIES.includes(key)) || (renumbered && NUMBER.includes(key))) return copy(now[key]);
     if (key === 'reads' && moved) return copy(now.reads);
     if (key === 'lists') return listsBack(before.lists, after.lists, now.lists, groups, (set) => set === status && moved);
     if (key === 'editions' && byId(before.editions) && byId(after.editions) && byId(now.editions)) {

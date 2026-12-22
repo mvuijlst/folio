@@ -12,6 +12,14 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.27.6 · 2026-12-22
+
+- **A book you restored isn't overwritten by an old form.** A form that couldn't save, as its book was deleted for good, saved after all once you
+  restored the book from a backup: the old title and tags were back, and the book was in the Trash. Such a form never saves now;
+  it says to open the book again. A review you were writing does go on the restored book, so no words are lost.
+- **The number in a series and what is shown instead of it (*4/5*) stay together.** Changed to 6 on one device and to *4/5* on the other, a book
+  showed *4/5* and stood at 6. Folio asks which one was right now, and *Undo* of numbering several books leaves both as you made them since.
+
 ## 3.27.5 · 2026-12-22
 
 - **A book deleted for good stays deleted.** With its form, the sheet of one of its editions or a review still open in another tab,

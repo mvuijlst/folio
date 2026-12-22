@@ -213,3 +213,21 @@ test('a book deleted for good comes back only on purpose (review of 3.27.4)', ()
   assert.ok(!comesBack(row, { known: true }) && !comesBack(row, { erased: true }), 'it is there');
   assert.ok(!comesBack(undefined, { known: true, erased: true, back: true }), 'a restore, a sync');
 });
+
+test('the number in a series and the label shown instead of it: both one side’s (review of 3.27.5)', () => {
+  const was = { ...copy(base), series: 'Hainish', seriesNumber: 4 };
+  const six = { ...copy(was), seriesNumber: 6 }, label = { ...copy(was), seriesLabel: '4/5' };
+  for (const [mine, theirs] of [[six, label], [label, six]]) for (const prefer of ['mine', 'theirs']) {
+    const { book, conflicts } = merge3(was, mine, theirs, { groups: [STATUS], prefer });
+    const side = prefer === 'mine' ? mine : theirs;
+    assert.deepEqual([book.series, book.seriesNumber, book.seriesLabel || ''], ['Hainish', side.seriesNumber, side.seriesLabel || '']);
+    assert.deepEqual(conflicts, ['seriesNumber'], 'asked');
+  }
+  const { book, conflicts } = merge3(was, { ...copy(was), seriesNumber: 4.5, seriesLabel: '4/5' }, { ...copy(was), tags: ['x'] }, { groups: [STATUS] });
+  assert.deepEqual([book.seriesNumber, book.seriesLabel, conflicts], [4.5, '4/5', []], 'changed on one side only: nothing to ask');
+});
+
+test('the book as it was before it was deleted for good is never written again, restored or not (review of 3.27.5)', () => {
+  assert.ok(comesBack({ id: 'b1' }, { left: true }) && comesBack(undefined, { left: true }));
+  assert.ok(!comesBack({ id: 'b1' }, { left: true, back: true }), 'brought back on purpose');
+});

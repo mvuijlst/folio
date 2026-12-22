@@ -663,7 +663,8 @@ With more than one edition:
   every edition; a voice or translator of one edition stays. A form saves only what you changed
   in it: what you did to the book in another tab, or on another device, while it was open stays.
   Where you changed the same thing in both, the form's is kept. If the book itself was deleted for
-  good meanwhile, the form says so and saves nothing.
+  good meanwhile, the form says so and saves nothing, also when you restore the book after that: open the
+  book again to change it.
 - **An edition's sheet** (tap its row) has its facts: format, publisher, year, pages or
   length, ISBN, language, cover, everyone on it, a title of its own when it has one (a
   translation), and the lists of where that copy is. Where publisher, year and pages can't say

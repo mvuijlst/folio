@@ -45,6 +45,7 @@ export function merge3(base, mine, theirs, { prefer = 'theirs', groups = [] } = 
   draftEndedElsewhere(base, mine, theirs, book, prefer, conflicts);
   datesOfOneSide(mine, theirs, book, prefer, conflicts);
   seriesOfOneSide(mine, theirs, book, prefer, conflicts);
+  numberOfOneSide(mine, theirs, book, prefer, conflicts);
   oneListedRead(book, side, groups, conflicts);
   return { book, conflicts: [...new Set(conflicts)] };
 }
@@ -153,11 +154,26 @@ function seriesOfOneSide(mine, theirs, book, prefer, conflicts) {
 }
 
 /**
+ * The number in a series sorts the book, the label is shown instead of it ("4/5"): one fact in two fields. The number
+ * corrected on one device and the label on the other would show one place and sort at another (review of 3.27.5):
+ * both are then the one side's.
+ */
+function numberOfOneSide(mine, theirs, book, prefer, conflicts) {
+  const pair = (x) => [x.seriesNumber ?? '', x.seriesLabel || ''];
+  if (same(pair(book), pair(mine)) || same(pair(book), pair(theirs))) return;
+  const side = prefer === 'mine' ? mine : theirs;
+  for (const key of ['seriesNumber', 'seriesLabel']) if (side[key] === undefined) delete book[key]; else book[key] = side[key];
+  conflicts.push('seriesNumber');
+}
+
+/**
  * Whether a book being written was deleted for good since this tab had it, so that the write would bring it back
  * (review of 3.27.4). `stored`: what the device has of it now; `known`: this tab has read or written it; `erased`:
- * it is known to be deleted; `back`: it is brought back on purpose (a restore, a sync). A new book is none of these.
+ * it is known to be deleted; `left`: it is the book as it was before that, which a form may still hold, and is
+ * never written again, also where the book has been restored since (review of 3.27.5); `back`: it is brought back on
+ * purpose (a restore, a sync). A new book is none of these.
  */
-export const comesBack = (stored, { known = false, erased = false, back = false } = {}) => !stored && !back && (known || erased);
+export const comesBack = (stored, { known = false, erased = false, left = false, back = false } = {}) => !back && (left || (!stored && (known || erased)));
 
 /**
  * A book kept as reads (3.13.0) is on one reading list at most: the read that list speaks of (`listed`),

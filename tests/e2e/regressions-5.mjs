@@ -14,6 +14,7 @@
 // 55. The same for a button on its page, also when this tab wasn't told.
 // 56. What brings a book back on purpose still does: Undo of Combine, a restore.
 // 57. The number in a series corrected here, the series taken off there: never a number of no series.
+// 58. From the review of 3.27.5: the book restored from a backup after that; its form still doesn't save, a review goes on the book restored, and the book opened again can be changed.
 //
 // Needs Chrome (CHROME=path, else the usual places): chrome.mjs serves the app and drives it.
 import { start, seeding, log, until, check, sleep } from './chrome.mjs';
@@ -33,6 +34,7 @@ const BOOKS = [
   book('there', 'On the Booklog', [paper('e1')], { boeken: 'there', url: 'https://booklog.test/there/', categories: ['fiction'], reads: [{ id: 'r', ed: 'e1', state: 'finished', date: '2026-11-01', listed: { at } }] }),
   book('wanted', 'Wanted There', [paper('e1')], { tags: ['old'], categories: ['fiction'], reads: reading() }),
   ...['Details', 'Edition', 'Review', 'Button'].map((what) => book(`gone${what}`, `Gone ${what}`, [paper('e1'), ...(what === 'Edition' ? [paper('e2', { publisher: 'Second Press' })] : [])])),
+  ...['Details', 'Edition', 'Review'].map((what) => book(`back${what}`, `Back ${what}`, [paper('e1'), ...(what === 'Edition' ? [paper('e2', { publisher: 'Second Press' })] : [])])),
   book('twin1', 'Twice Here', [paper('e1')]),
   book('twin2', 'Twice Here', [paper('e1', { format: 'ebook', lists: {} })]),
   book('hain', 'The Dispossessed', [paper('e1')], { series: 'Hainish', seriesNumber: 4 }),
@@ -211,6 +213,14 @@ try {
   log('55. a button on the page of a deleted book says so too');
 
   // 56.
+  const restore = async (t, kept) => {
+    await settings(t, 'As a file', 'Restore');
+    await t.eval(`(() => { const file = new File([${JSON.stringify(JSON.stringify(makeBackup({ books: [kept], lists: [], terms: [], app: 'test', made: at })))}], 'b.json', { type: 'application/json' });
+      const to = new DataTransfer(); to.items.add(file); const input = document.querySelector('#sheet input[type="file"]'); input.files = to.files; input.dispatchEvent(new Event('change')); })()`);
+    await until(`[${t.name}] the preview`, () => t.eval(`!!document.querySelector('#sheet .restore-sum')`));
+    await t.eval(`document.querySelectorAll('#sheet .restore-page input[type="checkbox"]').forEach((x) => { if (!x.checked) x.click(); })`);
+    await t.click('#sheet .restore-page .btn-primary', 'Restore');
+  };
   await page(a, 'twin1');
   await a.click('#sheet .twin-actions button', 'Combine');
   await until('[A] combined', async () => !(await a.stored('twin1')) !== !(await a.stored('twin2')));
@@ -218,12 +228,7 @@ try {
   await until('[A] two books again', async () => (await a.stored('twin1'))?.editions.length === 1 && (await a.stored('twin2'))?.editions.length === 1);
   const kept = await a.stored('twin1');
   await forGood('twin1');
-  await settings(a, 'As a file', 'Restore');
-  await a.eval(`(() => { const file = new File([${JSON.stringify(JSON.stringify(makeBackup({ books: [kept], lists: [], terms: [], app: 'test', made: at })))}], 'b.json', { type: 'application/json' });
-    const to = new DataTransfer(); to.items.add(file); const input = document.querySelector('#sheet input[type="file"]'); input.files = to.files; input.dispatchEvent(new Event('change')); })()`);
-  await until('[A] the preview', () => a.eval(`!!document.querySelector('#sheet .restore-sum')`));
-  await a.eval(`document.querySelectorAll('#sheet .restore-page input[type="checkbox"]').forEach((x) => { if (!x.checked) x.click(); })`);
-  await a.click('#sheet .restore-page .btn-primary', 'Restore');
+  await restore(a, kept);
   await stored('twin1', 'restored', (y) => y?.title === 'Twice Here');
   log('56. Undo of Combine and a restore bring a book back');
 
@@ -246,6 +251,57 @@ try {
   const h = await a.stored('hain');
   check(!h.series && h.seriesNumber == null && !h.seriesLabel, `[A] no series, no number: ${JSON.stringify(h)}`);
   log('57. a series and its number go together');
+
+  // 58.
+  for (const [id, form] of Object.entries({
+    backDetails: async () => { await edit(a, 'backDetails'); await set(a, 'title', 'Corrected'); },
+    backEdition: async () => { await page(a, 'backEdition'); await a.click('#sheet .edition-row', 'Second Press'); await set(a, 'edtitle', 'Corrected'); },
+  })) {
+    const was = { ...(await a.stored(id)), title: `Restored ${id}`, tags: ['restored'] };
+    await form();
+    await forGood(id);
+    await restore(b, was);
+    await stored(id, 'restored', (y) => y?.title === was.title);
+    const now = JSON.stringify(await a.stored(id));
+    for (let times = 0; times < 2; times += 1) {
+      await a.click('#sheet button[type="submit"]');
+      await until(`[A] ${id}: it says why`, () => a.eval(`[...document.querySelectorAll('#sheet .sheet-actions .field-error')].some((x) => !x.hidden && x.innerText.includes('brought back meanwhile'))`));
+      await sleep(200);
+      check(JSON.stringify(await a.stored(id)) === now, `[A] ${id} should be as restored: ${JSON.stringify(await a.stored(id))}`);
+    }
+  }
+  // A review is written by the book's id: the words go on the book restored, and nothing else of the old one.
+  const before = { ...(await a.stored('backReview')), title: 'Restored backReview', tags: ['restored'] };
+  await page(a, 'backReview');
+  await a.click('#sheet button', 'Add review');
+  await a.type('#sheet textarea[name="text"]', 'Words typed');
+  await forGood('backReview');
+  await restore(b, before);
+  await stored('backReview', 'restored', (y) => y?.title === before.title);
+  await a.click('#sheet button[type="submit"]');
+  await stored('backReview', 'the review on the book restored', (y) => y.synopsis === 'Words typed' && y.title === before.title && y.tags[0] === 'restored' && !y.trashed);
+  // Left, and opened again: the book restored, which can be changed.
+  await edit(a, 'backDetails');
+  await set(a, 'title', 'Corrected');
+  const was58 = { ...(await a.stored('backDetails')), title: 'Restored twice' };
+  await forGood('backDetails');
+  await restore(b, was58);
+  await a.click('#sheet button[type="submit"]');
+  await a.see('brought back meanwhile');
+  await a.click('#sheet button[data-cancel]');
+  await a.click('.discard-ask button', 'Throw away');
+  await until('[A] the page of the book restored', () => a.eval(`document.querySelector('#sheet.open .book-page .sheet-title')?.textContent === 'Restored twice'`));
+  await a.click('#sheet button', 'Edit details');
+  await set(a, 'title', 'Corrected at last');
+  await save(a);
+  await stored('backDetails', 'the title', (y) => y.title === 'Corrected at last' && y.tags[0] === 'restored' && !y.trashed);
+  await a.click('#sheet button[aria-label="Close"]');
+  // Of the shelf alone: the page still has its title while it slides shut.
+  const onShelf = () => a.eval(`[...document.querySelectorAll('#library .book-title')].filter((x) => x.textContent === 'Corrected at last').length`);
+  await until('[A] the book on the shelf', async () => (await onShelf()) > 0);
+  await sleep(400);
+  check((await onShelf()) === 1, '[A] it is on the shelf once');
+  log('58. a form from before a deletion never writes the book restored since');
 
   for (const t of tabs) check(!t.errors.length, `[${t.name}] page errors: ${t.errors.join(' | ')}`);
   console.log('ok: and what a form didn’t touch stays');

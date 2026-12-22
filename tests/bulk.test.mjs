@@ -121,3 +121,11 @@ test('a series given to many, and numbered since by hand: it stays with its numb
   assert.ok(partly(was, made, back));
   assert.equal(takenBack(was, made, { ...made, title: 'U' }).series, '');
 });
+
+test('books numbered, and one given another number or label since: the two stay together (review of 3.27.5)', () => {
+  const was = { id: 'b', series: 'Dune', seriesNumber: 4, seriesLabel: '4/5' }, made = { ...was, seriesNumber: 1, seriesLabel: '' };
+  const number = (now) => { const back = takenBack(was, made, now); return [back.series, back.seriesNumber, back.seriesLabel, partly(was, made, back)]; };
+  assert.deepEqual(number({ ...made, seriesNumber: 6 }), ['Dune', 6, '', true]);
+  assert.deepEqual(number({ ...made, seriesLabel: '1/2' }), ['Dune', 1, '1/2', true]);
+  assert.deepEqual(number({ ...made, title: 'T' }), ['Dune', 4, '4/5', false]);
+});
