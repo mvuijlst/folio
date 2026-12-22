@@ -228,7 +228,8 @@ instead of opening it, and Shift-click takes in every book in between. A Ctrl-cl
 Mac) on a book, or a long press on a phone, starts selecting with that book. While you select,
 *Add a book* makes way for a bar: how many are selected, *All* (every book the view shows) or
 *None*, and *Edit*. What is selected stays selected while you search and filter, so books can
-be picked from all over the shelf. When the search or a filter hides some of what is selected,
+be picked from all over the shelf. Of a book with several copies, the one its row showed is selected, and stays
+the one selected: a row that shows another copy later isn't marked, and a tap on it selects that one instead. When the search or a filter hides some of what is selected,
 the bar says so (*2 not shown*, an eye and the number on a phone), and a tap on it shows only
 the selected books under a *Selected* chip; taking the chip off, or searching or filtering again,
 returns to the view as it was. Back, Escape or the × end it, and so does going elsewhere.
@@ -238,11 +239,12 @@ returns to the view as it was. Back, Escape or the × end it, and so does going 
 - **Reading status**, and every set of lists of your own (*Bureau*, *Bibliotheek*): choose one
   and they all go on it (and off the others of that set); a set of your own also has *None*.
   Reading status, series, authors, categories and tags change the book; lists of where a copy
-  is, publisher, format and language change the edition each selected row shows. Another copy of the
-  book stays where it is, and the counts beside such a set are of the copies shown.
+  is, publisher, format and language change the copy you selected. Another copy of the
+  book stays where it is, and the counts beside such a set are of the copies selected. Only a place and *This
+  copy* go to the paper copy when you selected the e-book or audiobook: a shelf holds paper.
 - **Lists** you keep by hand, **authors**, **categories** and **tags** can be *added* to what
-  each book has, *removed* from it, or *replace* it. For the lists that is the copy each row shows; the
-  book's other copies stay on theirs. (*Add* leaves a book alone that has another copy on the list, but
+  each book has, *removed* from it, or *replace* it. For the lists that is the copy you selected; the
+  book's other copies stay on theirs, the paper copy of an e-book too. (*Add* leaves a book alone that has another copy on the list, but
   for a list that asks for a note, such as *Lent out*.) *Replace* leaves translators, voices and
   others with a role where they are. Authors and tags are typed, a comma between them; those
   the selected books already have are offered beneath, to tap.
@@ -250,6 +252,8 @@ returns to the view as it was. Back, Escape or the × end it, and so does going 
   how ("Earthsea, on 2 of them"). ⊘ empties it for all of them. A series can number the books
   1, 2, 3… in the order they are shown.
 - **Format** and **language**: choose one for all of them.
+
+A book whose copy you selected isn't there any more (deleted in another tab, say) is left alone, and Folio says so.
 
 Each part starts out changing nothing and shows, with a count on each choice, how many of the
 books have it now. A part that would change something says so (its name lit, with *Reset*),
@@ -1040,7 +1044,7 @@ rename them.
   keeps it, see [Earlier versions](#earlier-versions)): a review written on the phone and a tag
   added on the computer are both kept, and Folio says so, with nothing to choose. Only when both
   changed the same thing (the same review, the reading status, a title; a review begun, finished
-  on one device while it went on on the other) does the copy stay aside: the book's page (and *Account*, for all of them) says what both changed, with *Use mine*,
+  on one device while it went on on the other; a copy marked gone on one and moved on the other) does the copy stay aside: the book's page (and *Account*, for all of them) says what both changed, with *Use mine*,
   which takes yours there and keeps the rest of both, and *Keep the newer one*; *Sign out &
   clear* waits until you have chosen. Lists and series, and a book whose first copy the server no
   longer has (after 30 days and 20 versions), are taken back whole.

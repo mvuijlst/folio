@@ -3,8 +3,9 @@
 // barcode scanned onto a place or a mark. Pure, no DOM and nothing saved: app.js does that around
 // these. `lists`: the user's lists, [{id, group}]. A reading list is the read's it speaks of
 // (reading.js); any other list is the copy's (the edition's `lists`).
-import { STATUS, OPEN, localDay, mainEdition, placeEdition } from './works.js';
+import { STATUS, OPEN, localDay, mainEdition, editionOf, placeEdition, setPlaces } from './works.js';
 import * as R from './reading.js';
+import { same } from './bulk.js';
 
 /** The set of the reading lists, by the name it is stored under. */
 export const READING = 'Reading status';
@@ -66,13 +67,26 @@ export function placesOf(book, shown, ids) {
   return Object.fromEntries([...of(shown), ...of(placeEdition(book, shown))]);
 }
 
-/** Takes the copy a row shows off the lists `ids`; the book's other copies stay on theirs. */
-function takeOff(book, shown, ids) {
-  for (const e of new Set([placeEdition(book, shown), shown])) {
-    if (!ids.some((l) => e.lists?.[l])) continue;
-    e.lists = Object.fromEntries(Object.entries(e.lists).filter(([l]) => !ids.includes(l)));
-    if (!Object.keys(e.lists).length) delete e.lists;
+/** Takes copy `e` off the lists `ids`. */
+function takeOff(e, ids) {
+  if (!ids.some((l) => e.lists?.[l])) return;
+  e.lists = Object.fromEntries(Object.entries(e.lists).filter(([l]) => !ids.includes(l)));
+  if (!Object.keys(e.lists).length) delete e.lists;
+}
+
+/**
+ * The books of a selection as the shelf (`books`) is now. `picks`: Map(book id → the id of the copy selected).
+ * → {there: the books that still have that copy, lost: the ids of the others}. What is done to a selection is
+ * done to `there` only: another copy never takes the place of the one selected (review of 3.27.2, 1).
+ */
+export function stillThere(picks, books) {
+  const byId = new Map(books.map((b) => [b.id, b]));
+  const there = [], lost = [];
+  for (const [id, copy] of picks) {
+    const book = byId.get(id);
+    if (book && editionOf(book, copy)) there.push(book); else lost.push(id);
   }
+  return { there, lost };
 }
 
 /**
@@ -81,7 +95,7 @@ function takeOff(book, shown, ids) {
  */
 export function moveCopy(book, shown, id, members, { lists, at }) {
   const copy = placeEdition(book, shown), kept = placesOf(book, shown, members)[id];
-  takeOff(book, shown, members);
+  for (const e of new Set([copy, shown])) takeOff(e, members);
   if (!id) return;
   copy.lists = { ...copy.lists };
   putOn(book, copy, id, { lists, at: kept?.at || at });
@@ -90,27 +104,30 @@ export function moveCopy(book, shown, id, members, { lists, at }) {
 
 /**
  * Whether a change to the lists that are in no set finds the book on list `id`, which is what is counted
- * beside it. Taking off and replacing are of the copy the row shows. So is adding to a list that asks for a
- * note (lent to whom), which speaks of one copy; any other list a copy of the book is on already has the book.
+ * beside it. Taking off and replacing are of the copy the row shows, and of that one only. Adding to a list
+ * that asks for a note (lent to whom) speaks of one copy too: that one, or the paper copy it would go on; any
+ * other list a copy of the book is on already has the book.
  */
 export function onList(book, shown, id, mode, { lists }) {
-  const one = mode !== 'add' || !!find(lists, id)?.noteLabel;
-  return one ? !!placesOf(book, shown, [id])[id] : (book.editions || []).some((e) => e.lists?.[id]);
+  if (mode !== 'add') return !!shown.lists?.[id];
+  return find(lists, id)?.noteLabel ? !!placesOf(book, shown, [id])[id] : (book.editions || []).some((e) => e.lists?.[id]);
 }
 
 /**
  * The lists `ids`, in no set, changed for the copy a row shows: `mode` 'add' or 'remove' the ones in `picked`
- * (a Set), or 'replace' what it is on by them. `notes`: {listId: note} for those put on. No other copy changes.
+ * (a Set), or 'replace' what it is on by them. `notes`: {listId: note} for those put on. No other copy changes,
+ * but for one thing: with an e-book or audiobook shown, what is added goes on the paper copy (works.js
+ * placeEdition). Taking off and replacing never touch that one (review of 3.27.2, 2).
  */
 export function changeLists(book, shown, ids, mode, picked, { lists, notes = {}, at }) {
-  takeOff(book, shown, ids.filter((id) => (mode === 'remove' ? picked.has(id) : mode === 'replace' && !picked.has(id))));
+  takeOff(shown, ids.filter((id) => (mode === 'remove' ? picked.has(id) : mode === 'replace' && !picked.has(id))));
   if (mode === 'remove') return;
-  const copy = placeEdition(book, shown);
+  const copy = mode === 'replace' ? shown : placeEdition(book, shown);
   for (const id of ids) {
     const note = notes[id];
     if (!picked.has(id) || (!note && onList(book, shown, id, mode, { lists }))) continue;
-    const kept = placesOf(book, shown, [id])[id];
-    takeOff(book, shown, [id]);   // on the e-book until now: on its paper copy from here
+    const kept = copy.lists?.[id] || shown.lists?.[id];
+    for (const e of new Set([copy, shown])) takeOff(e, [id]);   // on the e-book until now: on its paper copy from here
     copy.lists = place({ ...copy.lists }, id, { lists, at: kept?.at || at });
     if (note) copy.lists[id] = { ...copy.lists[id], note };
   }
@@ -122,6 +139,35 @@ export function setHave(e, have, { lists }) {
   if (have !== 'gone' || !e.lists) return;
   e.lists = Object.fromEntries(Object.entries(e.lists).filter(([id]) => !isPlace(id, lists)));
   if (!Object.keys(e.lists).length) delete e.lists;
+}
+
+/**
+ * What a form changed of copy `e`: `was` and `is`, each {on: {listId: {at, note}}, have}, as the form opened and as
+ * it is saved (`have` left out where the form doesn't ask). Only what was changed in it is written, each either-or
+ * set as one fact; what was changed elsewhere meanwhile stays. Put in a place, a copy that is gone is here again,
+ * and marked gone, it is in no place, as putOn and setHave have it (review of 3.27.2, 3).
+ * → whether it was gone, and is here again by the place chosen.
+ */
+export function changeCopy(e, was, is, { lists, at = new Date().toISOString() }) {
+  const gone = e.have === 'gone';
+  const [before, after] = [was, is].map(({ on }) => setPlaces({}, on, at).lists || {});
+  const sets = new Map();   // the facts: a set of places, or a list by itself
+  for (const id of new Set([...lists.map((l) => l.id), ...Object.keys(before), ...Object.keys(after)])) {
+    const key = isPlace(id, lists) ? `set ${find(lists, id).group}` : `list ${id}`;
+    sets.set(key, [...(sets.get(key) || []), id]);
+  }
+  const among = (on, ids) => Object.fromEntries(Object.entries(on).filter(([id]) => ids.includes(id)));
+  let back = false;
+  for (const ids of sets.values()) {
+    const chosen = among(after, ids);
+    if (same(among(before, ids), chosen)) continue;
+    takeOff(e, ids);
+    if (!Object.keys(chosen).length) continue;
+    e.lists = { ...e.lists, ...chosen };
+    if (gone && ids.some((id) => chosen[id] && isPlace(id, lists))) { delete e.have; back = true; }
+  }
+  if ((is.have || 'keep') !== (was.have || 'keep')) { setHave(e, is.have || 'keep', { lists }); back = false; }
+  return back;
 }
 
 /* ------------------------------------------------------------------ scanning */

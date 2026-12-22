@@ -1,5 +1,5 @@
 // What was wrong and stays right, in a real browser: goes on from regressions-3.mjs, with a shelf of
-// its own, so that the four can run side by side. From the review of 3.27.0: books with several copies.
+// its own, so that the four can run side by side. From the reviews of 3.27.0 and 3.27.2: books with several copies.
 //
 //   node tests/e2e/regressions-4.mjs
 //
@@ -7,6 +7,9 @@
 // 38. That change taken back: a copy moved again since is in one place, and it is said.
 // 39. Lent from a selection: the copy shown, and whoever has the other copy stays there.
 // 43. Taken off a list, or its lists replaced, from a selection: the copy shown only.
+// 44. A copy selected stays the one selected: hidden by a search, moved in another tab, or not there any more.
+// 45. The e-book shown, taken off a list or its lists replaced: the paper copy stays on its own.
+// 46. Marked gone in one tab while its place is open in another: gone, or in a place, never both.
 // 40. The start of a read corrected in one tab and its end in another: the form says so, both ways, and stays open.
 // 41. A phrase between quotes is found within one fact.
 // 42. An export says what goes in of each book, once it isn't of the whole shelf.
@@ -17,6 +20,7 @@ import { start, seeding, log, until, check } from './chrome.mjs';
 const at = '2026-12-10T08:00:00.000Z';
 const { ORIGIN, tab, tabs, finish } = await start('folio-regress4-', { ms: 100000 });
 const LISTS = [['home', 'Home'], ['study', 'Study'], ['out', 'Out on loan']].map(([id, name], i) => ({ id, name, group: 'Where', order: 10 + i, ...(id === 'out' && { noteLabel: 'Lent to' }) }));
+LISTS.push({ id: 'fav', name: 'Favourites', group: '', order: 20 });
 const paper = (id, on, more = {}) => ({ id, format: 'paper', language: 'en', added: at, ...(on && { lists: on }), ...more });
 const book = (id, title, editions, more = {}) => ({ id, v: 2, title, author: 'Al Tester', added: at, modified: at, lists: {}, editions, reads: [], ...more });
 const read = () => ({ id: 'r', ed: 'e1', state: 'finished', started: '2026-03-01', date: '2026-03-14', listed: { at }, review: { text: 'Lovely desert.', rating: 8 } });
@@ -24,6 +28,10 @@ const BOOKS = [
   book('two', 'Two Copies', [paper('e1', { home: { at } }), paper('e2', { out: { at, note: 'Jan' } })]),
   book('one', 'One Copy', [paper('e1', { home: { at } })]),
   book('lent', 'Lent Book', [paper('e1'), paper('e2', { lent: { at, note: 'Jan' } })]),
+  ...['spare', 'pair', 'split'].map((id) => book(id, `Spare ${id}`, [paper('e1', { out: { at, note: 'Jan' } }), paper('e2', { home: { at } }, { have: 'go' })])),
+  book('can', 'Another One', [paper('e1', { home: { at } }, { have: 'go' })]),
+  book('both', 'On Paper Too', [paper('e1', { lent: { at, note: 'Jan' }, fav: { at } }), { ...paper('e2', { fav: { at } }), format: 'ebook', language: 'nl' }]),
+  ...['shut', 'left'].map((id) => book(id, `Open ${id}`, [paper('e1', { home: { at } })])),
   ...['ab', 'ba'].map((id) => book(id, `Dated ${id}`, [paper('e1')], { author: 'Frank Herbert', reads: [read()] })),
 ];
 
@@ -96,8 +104,89 @@ try {
   await are('lent', [{ library: '' }, { lent: 'Jan' }], 'its lists replaced, the other still with Jan');
   log('43. removed and replaced for the copy shown only');
 
-  // 40.
+  // 44.
   const b = await tab('B');
+  const marks = async (id) => (await a.stored(id)).editions.map((e) => e.have || 'here').join(' ');
+  const gone = async () => { await a.click('#sheet .bulk-part .chip', 'Gone'); await apply(); };
+  const picked = (id) => a.eval(`document.querySelector('#library [data-id="${id}"]')?.classList.contains('picked')`);
+  await a.load(`${ORIGIN}/#/?have=go`);
+  await a.click('#pickBtn');
+  await a.click('#library [data-id="spare"]');
+  await a.type('#search', 'another');
+  await until('[A] the spare copy is hidden', () => a.eval(`document.querySelectorAll('#library [data-id]').length === 1`));
+  await a.click('#library [data-id="can"]');
+  await a.click('#pickBar button', 'Edit');
+  await a.see('Not in the view now: Spare spare');
+  await gone();
+  await are('spare', [{ out: 'Jan' }, {}], 'the copy lent stays lent');
+  check((await marks('spare')) === 'here gone' && (await marks('can')) === 'gone', `[A] the copies selected are gone: ${await marks('spare')}, ${await marks('can')}`);
+  // A row that shows another copy by now isn't marked: a tap selects that one.
+  await a.load(`${ORIGIN}/#/list/home`);
+  await a.click('#pickBtn');
+  await a.click('#library [data-id="pair"]');
+  check(await picked('pair'), '[A] the copy at home is selected');
+  // Moved in the other tab while the sheet is open.
+  await a.click('#pickBar button', 'Edit');
+  await until('[A] the sheet', () => a.eval(`!!document.querySelector('#sheet.open form.bulk')`));
+  const move = async (id, to) => {
+    await b.load(`${ORIGIN}/#/?book=${id}`);
+    await b.click('.page-title button.tag', 'Home');
+    await b.see('Where it is');
+    if (to) await b.click('#sheet .form-lists .chip', to);
+  };
+  await move('pair', 'Study');
+  await b.click('#sheet button[type="submit"]', 'Save');
+  await are('pair', [{ out: 'Jan' }, { study: '' }], 'moved in the other tab');
+  await until('[A] the shelf without it', () => a.eval(`!document.querySelector('#library [data-id="pair"]')`));
+  await gone();
+  await are('pair', [{ out: 'Jan' }, {}], 'the copy lent stays lent');
+  check((await marks('pair')) === 'here gone', `[A] the copy selected is gone: ${await marks('pair')}`);
+  // Not there any more, as another tab says it: left alone, and said.
+  await pick('split');
+  const before = await places('split');
+  await b.eval(`new Promise((ok, fail) => { const q = indexedDB.open('bookscan'); q.onerror = () => fail(q.error); q.onsuccess = () => {
+    const tx = q.result.transaction('books', 'readwrite'), all = tx.objectStore('books'), got = all.get('split'), modified = new Date().toISOString();
+    got.onsuccess = () => all.put({ ...got.result, editions: got.result.editions.slice(0, 1), modified });
+    tx.oncomplete = () => { q.result.close(); new BroadcastChannel('folio-shelf').postMessage({ id: 'split', modified }); ok(); };
+  }; })`);
+  await until('[A] the shelf without that copy', () => a.eval(`!document.querySelector('#library [data-id="split"]')`));
+  await a.click('#sheet .bulk-part .chip', 'Gone');
+  await a.click('#sheet button[type="submit"]');
+  await a.see('Not changed, as the copy you selected isn’t there any more: Spare split');
+  check(before === JSON.stringify([{ out: 'Jan' }, { home: '' }]) && (await places('split')) === JSON.stringify([{ out: 'Jan' }]) && (await marks('split')) === 'here', '[A] its other copy is left alone');
+  log('44. the copy selected is changed, or none');
+
+  // 45.
+  const loan = { lent: 'Jan', fav: '' };
+  await a.load(`${ORIGIN}/#/?language=nl`);
+  await pick('both');
+  await a.click('#sheet .bulk-mode button', 'Remove');
+  await a.click('#sheet .bulk-part .chip', 'Favourites');
+  await apply();
+  await are('both', [loan, {}], 'the e-book is off it, the paper copy still on');
+  await pick('both');
+  await a.click('#sheet .bulk-mode button', 'Replace');
+  await a.click('#sheet .bulk-part .chip', 'Library');
+  await apply();
+  await are('both', [loan, { library: '' }], 'the lists of the e-book replaced, the paper copy still with Jan');
+  log('45. the paper copy stays on its lists');
+
+  // 46.
+  for (const [id, to, want, mark] of [['shut', 'Study', [{ study: '' }], 'here'], ['left', '', [{}], 'gone']]) {
+    await move(id, to);
+    await a.load(`${ORIGIN}/#/`);
+    await pick(id);
+    await gone();
+    await are(id, [{}], 'gone, and in no place');
+    await b.click('#sheet button[type="submit"]', 'Save');
+    if (to) await b.see('Here again');
+    else await until('[B] back on its page', () => b.eval(`!!document.querySelector('#sheet.open .book-page')`));
+    await are(id, want, 'as the form says it');
+    check((await marks(id)) === mark, `[A] ${id}: ${await marks(id)}`);
+  }
+  log('46. a copy is gone or in a place, never both');
+
+  // 40.
   const openReview = async (t, id) => {
     await t.load(`${ORIGIN}/#/?book=${id}`);
     await until(`[${t.name}] the page of ${id}`, () => t.eval(`!!document.querySelector('#sheet.open .book-page')`));

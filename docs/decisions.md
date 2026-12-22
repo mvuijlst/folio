@@ -222,7 +222,8 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-200](#f-200) | 2026-12-22 | A book's own form doesn't say *Not a reference work* | in force |
 | [F-201](#f-201) | 2026-12-22 | The fresh look plan is closed | in force |
 | [F-202](#f-202) | 2026-12-22 | The review of 3.27.0: a change to several books is of the copy each row shows | in force; *Remove* and *Replace* since [F-203](#f-203) |
-| [F-203](#f-203) | 2026-12-22 | *Remove* and *Replace* for several books take only the copy shown off a list | in force |
+| [F-203](#f-203) | 2026-12-22 | *Remove* and *Replace* for several books take only the copy shown off a list | in force; also beside an e-book since [F-204](#f-204) |
+| [F-204](#f-204) | 2026-12-22 | The review of 3.27.2: a selection is of the copy selected, and a copy is gone or in a place | in force |
 
 ---
 
@@ -2306,7 +2307,7 @@ An outside review of 3.27.0 found four bugs; Claude reproduced them and found fo
 
 <a id="f-203"></a>
 ### F-203 · 2026-12-22 · *Remove* and *Replace* for several books take only the copy shown off a list
-**Status:** in force · **Version:** 3.27.2
+**Status:** in force; also beside an e-book since [F-204](#f-204) · **Version:** 3.27.2
 
 [F-202](#f-202) left one exception: for the lists outside an either-or set, *Remove* and *Replace* under *Select* → *Edit* still took every copy of a book off, so replacing the lists of the copy at home could end the loan of the other. Claude pointed it out and suggested the same rule as for places; he asked for it.
 
@@ -2315,3 +2316,14 @@ An outside review of 3.27.0 found four bugs; Claude reproduced them and found fo
 - **Rejected:** taking every copy off, as it was meant until now.
 - **In his words:** "Limit Remove and Replace to the copy shown"
 - **Sources:** [F-202](#f-202)
+
+<a id="f-204"></a>
+### F-204 · 2026-12-22 · The review of 3.27.2: a selection is of the copy selected, and a copy is gone or in a place
+**Status:** in force · **Version:** 3.27.3
+
+An outside review of 3.27.2 found three bugs left in what [F-202](#f-202) and [F-203](#f-203) set out to do; Claude reproduced all three. Its three rules are followed: a selection keeps the identity of the copy selected; what is done to one copy doesn't change another without saying so; a copy that is gone is in no place, however the change arrived. Michel passed the review on without choosing among its proposals.
+
+*Claude's call:* a row that shows another copy than the one selected isn't marked, and a tap on it selects that one instead; a book whose copy selected isn't there any more is left alone whole, its tags and reading status too, and named; *Replace* with the e-book selected puts what is chosen on the e-book; a form saves only what was changed in it, so a place chosen there makes a copy marked gone meanwhile here again, and a form saved without choosing one leaves it gone; between two devices it is a conflict, as the review proposed, unless only one of them changed where the copy is.
+
+- **Kept:** with the e-book selected, a place (*None* too), *This copy*, and what is added under *Lists* still go to the paper copy, as a shelf holds paper. The review left that open ("where appropriate").
+- **Sources:** the outside review of 3.27.2; [F-202](#f-202), [F-203](#f-203)

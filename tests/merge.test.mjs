@@ -165,3 +165,30 @@ test('merge3: the two days of a read never end before it began', () => {
   const odd = read({ started: '2026-04-01' });
   assert.deepEqual(merge3(odd, { ...odd, tags: ['a'] }, { ...odd, tags: ['b'] }).conflicts, []);
 });
+
+// The outside review of 3.27.2, 3: a copy moved here and gone there.
+test('merge3: a copy is never gone and in a place at once', () => {
+  const PLACES = ['study', 'kitchen', 'out'], groups = [STATUS, PLACES], day = { at: '2026-12-01' };
+  const make = (on, have) => ({ id: 'b', editions: [{ id: 'e1', format: 'paper', ...(on && { lists: on }), ...(have && { have }) }] });
+  const start = make({ study: day }), moved = make({ kitchen: day }), gone = make(null, 'gone');
+  for (const [mine, theirs] of [[moved, gone], [gone, moved]]) for (const prefer of ['mine', 'theirs']) {
+    const { book, conflicts } = merge3(start, mine, theirs, { prefer, groups });
+    assert.deepEqual(book, prefer === 'mine' ? mine : theirs, 'one side’s, whole');
+    assert.deepEqual(conflicts, ['editions.e1.have'], 'and you choose');
+  }
+  // Only one of them said where it is: nothing to ask, and a list in no set stays.
+  const wished = make({ study: day, wish: day });
+  for (const [mine, theirs] of [[wished, gone], [gone, wished]]) {
+    assert.deepEqual(merge3(start, mine, theirs, { groups }), { book: make({ wish: day }, 'gone'), conflicts: [] });
+  }
+  // Every pair of changes, from every start.
+  const states = [start, moved, gone, wished, make(), make({ study: day }, 'go'), make({ out: { ...day, note: 'Jan' } }), make({ wish: day }, 'gone'), make(null, 'go')];
+  for (const from of states) for (const mine of states) for (const theirs of states) for (const prefer of ['mine', 'theirs']) {
+    const [e] = merge3(from, mine, theirs, { prefer, groups }).book.editions;
+    const on = PLACES.filter((id) => e.lists?.[id]);
+    assert.ok(on.length <= 1 && !(e.have === 'gone' && on.length), JSON.stringify({ from, mine, theirs, prefer, e }));
+  }
+  // Stored so before: a tag is no reason to change it.
+  const odd = make({ study: day }, 'gone');
+  assert.deepEqual(merge3(odd, { ...odd, tags: ['a'] }, { ...odd, tags: ['b'] }, { groups }).conflicts, []);
+});

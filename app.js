@@ -29,7 +29,7 @@ import { takenBack, partly } from './bulk.js';
 import * as P from './places.js';
 import * as X from './exports.js';
 
-const APP_VERSION = '3.27.2'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.27.3'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -727,6 +727,7 @@ const putLists = (book, ed, on) => P.putLists(book, ed, on, { lists });
 const putOn = (book, ed, id, at) => P.putOn(book, ed, id, { lists, at });
 const place = (on, id, at) => P.place(on, id, { lists, at });
 const setHave = (e, have) => P.setHave(e, have, { lists });
+const changeCopy = (e, was, is) => P.changeCopy(e, was, is, { lists });
 
 /** A fresh {listId: …} map holding the given lists. */
 const placed = (ids) => ids.reduce((on, id) => place(on, id), {});
@@ -1474,6 +1475,7 @@ function conflictWords(paths) {
     if (top === 'synopsis' || top === 'synopsisRef') return t('review');   // the book's note, a review as kept before
     if (top === 'reads') return field === 'date' ? t('reading date') : field === 'review' ? (part === 'rating' ? t('rating') : t('review'))
       : ['state', 'listed'].includes(field) ? t('reading status or lists') : t('review');
+    if (top === 'editions' && field === 'have') return t('whether a copy is gone, or where it is');
     return { lists: t('reading status or lists'), editions: t('editions'), title: t('title or writers'), author: t('title or writers'),
       categories: t('categories or tags'), tags: t('categories or tags') }[top] || t('other details');
   });
@@ -2726,12 +2728,14 @@ function listTags(book, current, onMove) {
 /** Where the copy of `book` that is on `list` is, to change without the whole form: the lists that aren't about reading. With several copies there, each has its own. */
 function openPlaces(book, list, back) {
   const there = editionsOf(book).filter((e) => e.lists?.[list.id]);
-  const copies = (there.length ? there : [W.mainEdition(book)]).map((e) => ({ e, on: structuredClone(e.lists || {}) }));
+  const copies = (there.length ? there : [W.mainEdition(book)]).map((e) => ({ e, was: structuredClone(e.lists || {}), on: structuredClone(e.lists || {}) }));
   sheet.open(h('form', { novalidate: true, onsubmit: async (e) => {
     e.preventDefault();
-    for (const copy of copies) W.setPlaces(copy.e, copy.on);
+    // What was changed here, on top of what the copy is by now: gone meanwhile in another tab, it is here again (places.js).
+    const again = copies.filter(({ e: copy, was, on }) => changeCopy(copy, { on: was }, { on })).length > 0;
     await saveBook(book);
     back();
+    if (again) toast(t('Here again'));
   } },
     sheetHead(t('Where it is'), displayTitle(book)),
     copies.map(({ e, on }) => h('div', { class: 'sheet-section form-lists' },
@@ -4131,8 +4135,8 @@ function appendRows(upTo = shown.next + PAGE) {
     const mark = h('span', { class: 'pick-mark', 'aria-hidden': 'true' }, icon('check'));
     if (view.mode === 'list') el.prepend(mark);
     else (el.querySelector('.cover-stack > .cover:last-child') || el.querySelector('.cover')).append(mark);
-    if (picking.ids.has(b.id)) el.classList.add('picked');
-    if (picking.on) el.setAttribute('aria-pressed', String(picking.ids.has(b.id)));
+    if (isPicked(b)) el.classList.add('picked');
+    if (picking.on) el.setAttribute('aria-pressed', String(isPicked(b)));
     frag.append(el);
   }
   shown.next = end;
@@ -4201,9 +4205,9 @@ function renderLibrary() {
 
   const since = (b) => (current ? shelves(b)[current.id].at || b.added : b.added);
   const { inScope, facets, faces, filtered } = placeBooks(current);
-  // Showing only the selected books: whatever the search and the filters say, as they are.
+  // Showing only the selected books: whatever the search and the filters say, each as the copy selected.
   const only = picking.on && picking.only;
-  if (only) for (const b of inScope) if (picking.ids.has(b.id) && !faces.get(b)) faces.set(b, W.mainEdition(b));
+  if (only) for (const b of inScope) if (picking.ids.has(b.id)) faces.set(b, W.editionOf(b, picking.ids.get(b.id)) || W.mainEdition(b));
   drawActiveFilters(facets, only);
   $('filterBtn').onclick = () => openFilterSheet(inScope);
   const found = only ? inScope.filter((b) => picking.ids.has(b.id))
@@ -5349,13 +5353,19 @@ async function openYear(year) {
    all of them. Selecting is a step in history, so Back ends it, and going elsewhere does too.
    What is selected stays selected while you search or filter, to pick books from all over;
    the bar says how many of them the view hides, and shows just the selected books on a click
-   (`only`: a lens over the view, gone again when you search or filter). */
+   (`only`: a lens over the view, gone again when you search or filter).
+   Selected is the copy the row showed then (`ids`: book id → edition id), whatever the view shows of the
+   book later: a row that shows another copy of it isn't marked, and a tap on it selects that one instead. */
 
-const picking = { on: false, ids: new Set(), anchor: null, only: false };
+const picking = { on: false, ids: new Map(), anchor: null, only: false };
 
-/** The selected books the view doesn't show now: searched or filtered away. */
+/** Whether the copy the row of `b` shows is selected; selecting it. */
+const isPicked = (b) => picking.ids.has(b.id) && picking.ids.get(b.id) === rowEdition(b)?.id;
+const pick = (b) => picking.ids.set(b.id, rowEdition(b)?.id);
+
+/** The selected books the view doesn't show now, or not as the copy selected: searched or filtered away. */
 function hiddenPicks() {
-  const visible = new Set(shown.rows.map((b) => b.id));
+  const visible = new Set(shown.rows.filter(isPicked).map((b) => b.id));
   return books.filter((b) => picking.ids.has(b.id) && !visible.has(b.id));
 }
 
@@ -5369,16 +5379,16 @@ function pickedBooks() {
 function startPicking(first) {
   if (VISITING) return;
   if (!picking.on) {
-    Object.assign(picking, { on: true, ids: new Set(), anchor: null, only: false });
+    Object.assign(picking, { on: true, ids: new Map(), anchor: null, only: false });
     openLayer(endPicking, { scrolls: true });
   }
-  if (first) { picking.ids.add(first.id); picking.anchor = first; }
+  if (first) { pick(first); picking.anchor = first; }
   drawPicking();
 }
 
 function endPicking() {
   const lens = picking.only;
-  Object.assign(picking, { on: false, ids: new Set(), anchor: null, only: false });
+  Object.assign(picking, { on: false, ids: new Map(), anchor: null, only: false });
   history.replaceState(history.state, '', addressOf());   // filtered or ordered meanwhile: the address says so
   if (lens) renderLibrary(); else drawPicking();   // the view as it was before showing only the selected
 }
@@ -5392,23 +5402,25 @@ function showPicked(on) {
 function togglePick(book, e) {
   const at = shown.rows.indexOf(book), from = picking.anchor ? shown.rows.indexOf(picking.anchor) : -1;
   if (e?.shiftKey && at >= 0 && from >= 0) {
-    for (const b of shown.rows.slice(Math.min(at, from), Math.max(at, from) + 1)) picking.ids.add(b.id);
-  } else if (!picking.ids.delete(book.id)) picking.ids.add(book.id);
+    for (const b of shown.rows.slice(Math.min(at, from), Math.max(at, from) + 1)) pick(b);
+  } else if (isPicked(book)) picking.ids.delete(book.id);
+  else pick(book);
   picking.anchor = book;
   drawPicking();
 }
 
 function pickAll() {
-  const all = shown.rows.length > 0 && shown.rows.every((b) => picking.ids.has(b.id));
-  for (const b of shown.rows) if (all) picking.ids.delete(b.id); else picking.ids.add(b.id);
+  const all = shown.rows.length > 0 && shown.rows.every(isPicked);
+  for (const b of shown.rows) if (all) picking.ids.delete(b.id); else pick(b);
   drawPicking();
 }
 
 /** The marks on the books, and the bar of what to do with them. */
 function drawPicking() {
   $('library').classList.toggle('picking', picking.on);
+  const marked = new Set(picking.on ? shown.rows.filter(isPicked).map((b) => b.id) : []);
   for (const el of $('library').querySelectorAll('[data-id]')) {
-    const on = picking.ids.has(el.dataset.id);
+    const on = marked.has(el.dataset.id);
     el.classList.toggle('picked', on);
     if (picking.on) el.setAttribute('aria-pressed', String(on)); else el.removeAttribute('aria-pressed');
   }
@@ -5418,8 +5430,10 @@ function drawPicking() {
   for (const el of document.querySelectorAll('.side-add')) el.classList.toggle('idle', picking.on);
   $('pickBar').hidden = !picking.on;
   if (!picking.on) return;
+  const here = new Set(books.map((b) => b.id));
+  for (const id of [...picking.ids.keys()]) if (!here.has(id)) picking.ids.delete(id);   // deleted meanwhile, in another tab or by a sync
   const n = picking.ids.size;
-  const all = shown.rows.length > 0 && shown.rows.every((b) => picking.ids.has(b.id));
+  const all = shown.rows.length > 0 && shown.rows.every(isPicked);
   const hidden = n ? hiddenPicks().length : 0;
   const photos = n ? pickedBooks().filter((b) => photoEditions(b).length) : [];
   // Categories can be proposed for any of them: those with none first, the others beside what they have.
@@ -5513,13 +5527,22 @@ function initPicking() {
  * One sheet for all the books selected. Each part of it starts out changing nothing (it shows
  * how the books are now) and says when it would change something; only those parts are
  * applied. Lists, authors, categories and tags can be added to what the books have, taken
- * from it, or replace it. Undo puts every book back as it was.
+ * from it, or replace it. Undo puts every book back as it was. A book whose copy selected isn't there any
+ * more (deleted, or made a book of its own, here or elsewhere) is left alone, and said to be.
  */
-function openBulkEdit(chosen) {
+function openBulkEdit(selected) {
+  const picks = new Map(selected.map((b) => [b.id, picking.ids.get(b.id)]));
+  const names = new Map(selected.map((b) => [b.id, displayTitle(b)]));
+  const leftAlone = (lost) => lost.length > 0 && t('Not changed, as the copy you selected isn’t there any more: {titles}', {
+    titles: lost.length > 3 ? t('{titles} and {n} more', { titles: lost.slice(0, 3).map((id) => names.get(id)).join(', '), n: statNumber(lost.length - 3) }) : lost.map((id) => names.get(id)).join(', ') });
+  const { there: chosen, lost: already } = P.stillThere(picks, books);
+  if (!chosen.length) { if (already.length) toast(leftAlone(already)); return; }
+  for (const id of already) picks.delete(id);
   const n = chosen.length;
   // Reading status, series, authors, categories and tags are the book's; lists of where a copy is,
-  // publisher, format and language are of the edition each selected row shows.
-  const faceIn = (b) => shown.faces?.get(b) || W.mainEdition(b);
+  // publisher, format and language are of the copy that was selected, whatever its row shows by now. (The main
+  // one only while the sheet is drawn after that copy went: submit leaves such a book alone.)
+  const faceIn = (b) => W.editionOf(b, picks.get(b.id)) || W.mainEdition(b);
   // A list of where a copy is goes on the paper copy, where the row shows the e-book or audiobook (places.js moveCopy).
   const placeIn = (b) => W.placeEdition(b, faceIn(b));
   const count = (test) => chosen.filter(test).length;
@@ -5768,13 +5791,14 @@ function openBulkEdit(chosen) {
   fill(apply, icon('check'), t('Change {books}', { books: plural(n, 'book') }));
 
   const titles = chosen.slice(0, 3).map(displayTitle).join(', ');
-  const visible = new Set(shown.rows.map((b) => b.id)), away = chosen.filter((b) => !visible.has(b.id));
+  const visible = new Set(shown.rows.filter(isPicked).map((b) => b.id)), away = chosen.filter((b) => !visible.has(b.id));
   const form = h('form', {
     class: 'bulk', novalidate: true, onsubmit: submit,
     // Every control redraws itself first; then the parts say whether they change anything.
     onclick: () => refresh(), oninput: () => refresh(),
   },
     sheetHead(t('Edit {books}', { books: plural(n, 'book') }), n > 3 ? t('{titles} and {n} more', { titles, n: n - 3 }) : titles),
+    already.length > 0 && h('p', { class: 'sheet-note bulk-lost', text: leftAlone(already) }),
     // Selected, but searched or filtered out of sight: the last place to notice them.
     away.length > 0 && h('p', { class: 'sheet-note bulk-away', text: t('Not in the view now: {titles}', {
       titles: away.length > 5 ? t('{titles} and {n} more', { titles: away.slice(0, 5).map(displayTitle).join(', '), n: statNumber(away.length - 5) }) : away.map(displayTitle).join(', '),
@@ -5792,17 +5816,17 @@ function openBulkEdit(chosen) {
     e.preventDefault();
     const active = parts.filter((p) => p.changed());
     if (!active.length) return;
-    const before = new Map(chosen.map((b) => [b, structuredClone(b)]));
-    chosen.forEach((book, i) => { for (const p of active) p.apply(book, i); });
-    const changed = chosen.filter((b) => JSON.stringify(b) !== JSON.stringify(before.get(b)));
+    // Another tab or a sync may have taken a copy away while the sheet was open.
+    const { there, lost } = P.stillThere(picks, books);
+    const before = new Map(there.map((b) => [b, structuredClone(b)]));
+    there.forEach((book, i) => { for (const p of active) p.apply(book, i); });
+    const changed = there.filter((b) => JSON.stringify(b) !== JSON.stringify(before.get(b)));
     const unwanted = changed.length ? await saveBooks(changed) : 0;
-    const said = changed.length
-      ? [t('{books} changed', { books: plural(changed.length, 'book') }),
-        unwanted > 0 && t('{n} won’t be added to {host}: no reading status.', { n: unwanted, host })].filter(Boolean).join(' · ')
-      : t('Nothing to change: they already were like that.');
+    const said = [changed.length ? t('{books} changed', { books: plural(changed.length, 'book') }) : there.length > 0 && t('Nothing to change: they already were like that.'),
+      unwanted > 0 && t('{n} won’t be added to {host}: no reading status.', { n: unwanted, host }), leftAlone(lost)].filter(Boolean).join(' · ');
     // Done: the sheet closes, and so does selecting.
     const undo = changed.length > 0 && keepMany(changed, before);
-    closeLayersThen(() => toast(said, undo ? { action: t('Undo'), ms: 8000, onAction: undo } : {}));
+    closeLayersThen(() => toast(said, undo ? { action: t('Undo'), ms: 8000, onAction: undo } : lost.length ? { ms: 8000 } : {}));
   }
 
   sheet.open(form);
@@ -6874,12 +6898,15 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
   const originalTitle = h('input', { name: 'originalTitle', value: book.originalTitle || '', placeholder: t('Only if it differs'), autocomplete: 'off', autocapitalize: 'sentences' });
   // Whether the paper copy is still here (one copy: here; several: on each copy's sheet).
   const ownership = !isNew && whole && formatOf(src) === 'paper' ? oneChip(HAVE, haveOf(src), (v) => HAVE_NAME[v]()) : null;
+  const stood = ownership?.value;
   const error = errorLine();
   // The lists the book is on, edited as a copy until the form is saved. With several editions,
   // only its reading status: where each copy is, is on its own sheet.
   const on = {};
   const listed = isNew ? Object.entries(book.lists || {}).map(([id, entry]) => ({ list: { id }, ...entry })) : listsOf(book, whole ? ed : {});
   for (const { list, at, note } of listed) on[list.id] = note ? { at, note } : { at };
+  const opened = structuredClone(on);   // to tell what was changed here from what was changed elsewhere meanwhile
+  const ofCopy = (lists) => Object.fromEntries(Object.entries(lists).filter(([id]) => !isStatus(id)));
 
   // A book that came from the booklog: where to read about it, and who has the last word.
   const source = sourceNote(book, true);
@@ -6985,8 +7012,9 @@ function openBookForm({ book, isNew = false, heading, subheading, onSaved, onClo
       if (copy) {
         setFacts(ed, copy);
         if (!copy.people) delete ed.people;
-        putLists(book, ed, listed);
-        if (ownership) setHave(ed, ownership.value || 'keep');
+        // The reading status is the book's; of the copy, what was changed in the form.
+        putLists(book, null, listed);
+        changeCopy(ed, { on: ofCopy(opened), have: stood }, { on: ofCopy(listed), have: ownership ? ownership.value : stood });
       } else {
         // The writers, and those on every edition, change on every edition; who is on only one stays.
         for (const e of editionsOf(book)) {
@@ -7028,10 +7056,12 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
   const language = oneChip(languageCodes(), src.language, languageName);
   // Whether a paper copy is still here; nothing chosen is Keep.
   const ownership = !isNew && formatOf(view) === 'paper' ? oneChip(HAVE, haveOf(view), (v) => HAVE_NAME[v]()) : null;
+  const stood = ownership?.value;
   const who = peopleEditor(peopleOf({ author: book.author, people: src.people }));
   const error = errorLine();
   const on = {};
   for (const [id, entry] of Object.entries(src.lists || {})) on[id] = { ...entry };
+  const opened = structuredClone(on);   // to tell what was changed here from what was changed elsewhere meanwhile
   const cover = coverControl(() => view, () => form, () => ({ isbn: codesOf(facts.f.isbn.value, src).isbn, title: title.value.trim() || book.title, author: book.author }));
   const again = () => openEditionForm(book, ed, { back, from, onSaved });
   const reads = isNew ? [] : R.reviewsOf(book).filter((r) => r.ed === ed.id);
@@ -7091,8 +7121,8 @@ function openEditionForm(book, ed, { back, from, onSaved } = {}) {
     const was = isNew ? src : { ...target };   // what it started with isn't typed by you
     setFacts(target, data);
     W.byHand(was, target, W.SOURCED);
-    W.setPlaces(target, on);
-    if (ownership) setHave(target, ownership.value || 'keep');
+    if (isNew) W.setPlaces(target, on);
+    else changeCopy(target, { on: opened, have: stood }, { on, have: ownership ? ownership.value : stood });
     await saveBook(book);
     if (cover.choice) keepCover(target, cover.choice, book);
     if (onSaved) onSaved(target);

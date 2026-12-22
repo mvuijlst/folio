@@ -1,7 +1,7 @@
 // Which lists a book and its copies are on, a copy's mark, and what a scan does to a copy you have (places.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { READING, place, putOn, putLists, moveCopy, changeLists, onList, placesOf, setHave, targetsOf, copyScanned, scanOnto, isStatus } from '../places.js';
+import { READING, place, putOn, putLists, moveCopy, changeLists, onList, placesOf, setHave, targetsOf, copyScanned, scanOnto, isStatus, stillThere, changeCopy } from '../places.js';
 import * as R from '../reading.js';
 import { newWork, addEdition, fillEdition, blankEdition } from '../works.js';
 
@@ -176,4 +176,42 @@ test('the e-book shown is on a list: off it there, and on the paper copy when it
   assert.deepEqual(change(make(), 0, 'remove', ['lent']), [undefined, undefined, day]);
   assert.deepEqual(change(make(), 0, 'add', ['lent'], { lent: 'Piet' }), [undefined, { lent: { at, note: 'Piet' } }, day]);
   assert.deepEqual(change(make(), 0, 'add', ['lent']), [day, undefined, day], 'as it is');
+});
+
+test('the e-book shown: taking off and replacing never touch the paper copy (review of 3.27.2, 2)', () => {
+  const make = () => { const b = book(copy('e1', { lent: 1, wish: 1 }), { ...copy('e2', { wish: 1 }), format: 'ebook' }); b.editions[0].lists.lent.note = 'Jan'; return b; };
+  assert.deepEqual(change(make(), 1, 'remove', ['wish']), [his, undefined]);
+  assert.deepEqual(change(make(), 1, 'remove', ['lent']), [his, { wish: { at } }]);
+  assert.deepEqual(change(make(), 1, 'replace', ['lent']), [his, { lent: { at: then } }], 'what is chosen is on the copy shown, in the paper copy’s stead nothing');
+  assert.deepEqual(change(make(), 1, 'replace', []), [his, undefined]);
+  assert.deepEqual(change(make(), 1, 'replace', ['wish']), [his, { wish: { at } }], 'on it already: its day stays');
+  const b = make(), on = (id, mode) => onList(b, b.editions[1], id, mode, { lists: asks });
+  assert.deepEqual(['add', 'remove', 'replace'].map((mode) => on('lent', mode)), [true, false, false], 'and that is what is counted');
+});
+
+test('a selection is of the copies selected: one that is no longer there is left alone (review of 3.27.2, 1)', () => {
+  const a = { ...book(copy('e1'), copy('e2')), id: 'a' }, b = { ...book(copy('e1')), id: 'b' };
+  const picks = new Map([['a', 'e2'], ['b', 'e1'], ['deleted', 'e1']]);
+  assert.deepEqual(stillThere(picks, [b, a]), { there: [a, b], lost: ['deleted'] }, 'in the order selected');
+  a.editions.pop();
+  assert.deepEqual(stillThere(picks, [b, a]), { there: [b], lost: ['a', 'deleted'] }, 'never its other copy instead');
+});
+
+test('a form writes what was changed in it, on what the copy is by now (review of 3.27.2, 3)', () => {
+  const day = { at }, was = { on: { study: day, lent: { at, note: 'Jan' } } };
+  const save = (e, is, from = was) => [changeCopy(e, from, is, { lists, at: then }), e.have, e.lists];
+  const gone = () => copy('e1', { wish: 1 }, 'gone');
+  // Marked gone in another tab while the form was open.
+  assert.deepEqual(save(gone(), { on: { kitchen: day, lent: was.on.lent } }), [true, undefined, { wish: day, kitchen: day }], 'put in a place: here again');
+  assert.deepEqual(save(gone(), was), [false, 'gone', { wish: day }], 'nothing changed in the form: gone it stays, in no place');
+  assert.deepEqual(save(gone(), { on: { study: day, lent: { at, note: 'Piet' } } }), [false, 'gone', { wish: day, lent: { at, note: 'Piet' } }], 'only a list in no set changed');
+  // Moved in another tab.
+  assert.deepEqual(save(copy('e1', { kitchen: 1 }), { on: { study: day } })[2], { kitchen: day }, 'lent no longer; where it stands by now stays');
+  assert.deepEqual(save(copy('e1', { kitchen: 1 }), { on: {} })[2], undefined, 'in no place, said in the form');
+  // The mark is asked in the same form.
+  const marked = (e, from, to, on = was.on) => save(e, { on, have: to }, { ...was, have: from });
+  assert.deepEqual(marked(copy('e1', { kitchen: 1 }), 'keep', 'gone'), [false, 'gone', undefined], 'gone, wherever it stands by now');
+  assert.deepEqual(marked(gone(), 'keep', 'keep'), [false, 'gone', { wish: day }], 'the mark of another tab stays');
+  assert.deepEqual(marked(copy('e1', { study: 1 }), 'keep', 'gone', { kitchen: day }), [false, 'gone', undefined], 'both in one form: gone');
+  assert.deepEqual(save(gone(), { on: { kitchen: day }, have: 'gone' }, { on: {}, have: 'gone' }), [true, undefined, { wish: day, kitchen: day }], 'a gone copy put in a place is here again');
 });

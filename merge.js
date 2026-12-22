@@ -41,6 +41,7 @@ export function merge3(base, mine, theirs, { prefer = 'theirs', groups = [] } = 
     const own = (side?.editions || []).find((x) => x?.id === e.id);
     oneOfEach(e.lists, own?.lists, groups, `editions.${e.id}.lists`, conflicts);
   }
+  goneOrInPlace(base, mine, theirs, book, groups, prefer, conflicts);
   draftEndedElsewhere(base, mine, theirs, book, prefer, conflicts);
   datesOfOneSide(mine, theirs, book, prefer, conflicts);
   oneListedRead(book, side, groups, conflicts);
@@ -159,6 +160,32 @@ function oneListedRead(book, side, groups, conflicts) {
   }
   if (keep) keep.listed = clone(theirs.listed);
   for (const id of others) if (id !== keepList) delete book.lists[id];
+}
+
+/**
+ * A copy marked gone on one device and put in a place (a list of an either-or set) on the other: gone, it is in no
+ * place, so whether it is gone and where it stands are one fact, of one side (review of 3.27.2, 3). Where only one
+ * of them changed that fact, it is theirs; where both did, you choose. The lists in no set stay as they were merged.
+ */
+function goneOrInPlace(base, mine, theirs, book, groups, prefer, conflicts) {
+  const places = new Set(groups.flat());
+  const find = (x, id) => (Array.isArray(x?.editions) ? x.editions.find((e) => e?.id === id) : undefined);
+  const standing = (e) => Object.fromEntries(Object.entries(e?.lists || {}).filter(([id]) => places.has(id)));
+  const fact = (e) => ({ gone: e?.have === 'gone', in: standing(e) });
+  const both = (e) => e?.have === 'gone' && Object.keys(standing(e)).length > 0;
+  for (const e of Array.isArray(book.editions) ? book.editions : []) {
+    // A mark is a paper copy's: left on one that is an e-book by now, it says nothing.
+    if (!both(e) || ['ebook', 'audiobook'].includes(e.format)) continue;
+    const b = find(base, e.id), m = find(mine, e.id), t = find(theirs, e.id);
+    if (!m || !t || both(m) || both(t)) continue;   // stored so before: no reason to change it
+    let side = prefer === 'mine' ? m : t;
+    if (b && same(fact(b), fact(m))) side = t;
+    else if (b && same(fact(b), fact(t))) side = m;
+    else conflicts.push(`editions.${e.id}.have`);
+    if (side.have) e.have = side.have; else delete e.have;
+    e.lists = { ...Object.fromEntries(Object.entries(e.lists).filter(([id]) => !places.has(id))), ...clone(standing(side)) };
+    if (!Object.keys(e.lists).length) delete e.lists;
+  }
 }
 
 function oneOfEach(lists, side, groups, path, conflicts) {

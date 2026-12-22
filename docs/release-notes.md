@@ -12,6 +12,21 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.27.3 · 2026-12-22
+
+Three fixes for books you have several copies of.
+
+- **Select remembers which copy you selected.** When a search, a filter or a change in another tab made the row show
+  another copy of the book, or hid it, *Edit* changed that other copy: marking a spare copy *Gone* could end the loan of the
+  one lent to Jan. A row that shows another copy than the one you selected is no longer marked as selected; tap it to
+  select that one instead. If the copy you selected isn't there any more, the book is left alone and Folio says so.
+- ***Remove* and *Replace* under *Lists* leave the paper copy alone when the row shows the e-book or audiobook.** What you
+  choose with *Replace* goes on the e-book too.
+- **A copy is no longer gone and in a place at once.** That happened when you marked it gone in one tab while a form
+  with its place was open in another, or did the one on your phone and the other on your computer. A form now saves only what you
+  changed in it: choose a place, and a copy marked gone meanwhile is here again; choose none, and it stays gone. For two
+  devices, Folio asks which one was right.
+
 ## 3.27.2 · 2026-12-22
 
 - ***Remove* and *Replace* under *Lists* (*Select* → *Edit*) change only the copy each row shows.** They took every copy
