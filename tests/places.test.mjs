@@ -1,7 +1,7 @@
 // Which lists a book and its copies are on, a copy's mark, and what a scan does to a copy you have (places.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { READING, place, putOn, putLists, setHave, targetsOf, copyScanned, scanOnto, isStatus } from '../places.js';
+import { READING, place, putOn, putLists, moveCopy, addToList, placesOf, setHave, targetsOf, copyScanned, scanOnto, isStatus } from '../places.js';
 import * as R from '../reading.js';
 import { newWork, addEdition, fillEdition, blankEdition } from '../works.js';
 
@@ -116,4 +116,43 @@ test('a book new to the shelf gets its mark on the copy', () => {
   const blank = { id: 'e9', format: 'paper' };
   assert.equal(fillEdition(work, blank, flat, { status: ['read'] }).have, 'go');
   assert.equal(blankEdition({ editions: [{ id: 'e1', format: 'paper', have: 'gone' }] }, 'paper'), undefined, 'a copy found isn’t the one that is gone');
+});
+
+test('moved from a selection: only the copy the row shows (review of 3.27.0, 1.1)', () => {
+  const set = ['study', 'kitchen'];
+  const make = () => { const b = book(copy('e1', { study: 1, lent: 1 }), copy('e2', { kitchen: 1 })); b.editions[1].lists.kitchen.note = 'Jan'; return b; };
+  let b = make();
+  moveCopy(b, b.editions[0], 'kitchen', set, { lists, at: then });
+  assert.deepEqual(b.editions.map((e) => e.lists), [{ lent: { at }, kitchen: { at: then } }, { kitchen: { at, note: 'Jan' } }]);
+  b = make();
+  moveCopy(b, b.editions[0], '', set, { lists });
+  assert.deepEqual(b.editions.map(onLists), [['lent'], ['kitchen']], 'none: that copy only');
+  b = make();
+  moveCopy(b, b.editions[1], 'kitchen', set, { lists, at: then });
+  assert.deepEqual(b.editions, make().editions, 'where it is already: its day and its note stay');
+  assert.deepEqual(Object.keys(placesOf(b, b.editions[0], set)), ['study']);
+});
+
+test('the e-book shown, a place goes on the paper copy, and comes off the e-book', () => {
+  const b = book({ ...copy('e1', { study: 1 }), format: 'ebook' }, copy('e2', {}, 'gone'), copy('e3', { kitchen: 1 }));
+  b.editions[0].lists.study.note = 'top';
+  assert.deepEqual(Object.keys(placesOf(b, b.editions[0], ['study', 'kitchen'])), ['study']);
+  moveCopy(b, b.editions[0], 'study', ['study', 'kitchen'], { lists, at: then });
+  assert.deepEqual(b.editions.map((e) => e.lists), [undefined, { study: { at, note: 'top' } }, { kitchen: { at } }]);
+  assert.equal(b.editions[1].have, undefined, 'in a place, it is here again');
+});
+
+test('lent from a selection: the copy shown, whatever another copy is on', () => {
+  const asks = lists.map((l) => (l.id === 'lent' ? { ...l, noteLabel: 'Lent to' } : l));
+  const make = () => { const b = book(copy('e1'), copy('e2', { lent: 1, wish: 1 })); b.editions[1].lists.lent.note = 'Jan'; return b; };
+  for (const note of ['Piet', '']) {
+    const b = make();
+    addToList(b, b.editions[0], 'lent', { lists: asks, note, at: then });
+    assert.deepEqual(b.editions.map((e) => e.lists.lent), [{ at: then, ...(note && { note }) }, { at, note: 'Jan' }]);
+  }
+  let b = make();
+  addToList(b, b.editions[0], 'wish', { lists: asks, at: then });
+  assert.deepEqual(b.editions, make().editions, 'a list that asks nothing already has the book');
+  addToList(b, b.editions[1], 'lent', { lists: asks, note: 'Piet', at: then });
+  assert.deepEqual(b.editions[1].lists.lent, { at, note: 'Piet' }, 'the copy shown is lent already: to someone else now');
 });

@@ -12,6 +12,25 @@ so under Settings and updates itself the next time it is opened. See [server.md]
 
 Add an entry here with each release (see [development.md](development.md#releasing)).
 
+## 3.27.1 · 2026-12-22
+
+Eight fixes, most of them for books you have several copies of.
+
+- **Moving books with *Select* → *Edit* moves only the copy each row shows.** It took every other copy of
+  the book out of its place too, with its note: a second copy lent to Jan was no longer lent to anyone.
+- **Lending from there lends the copy shown.** When another copy of the book was lent already, that one got
+  the new name instead.
+- **Undo of a change to several books leaves a copy in one place.** One you had moved again since ended up in
+  both, or gone and in a place at once; now it stays where you put it, and the message says so. The reading
+  status is treated the same way. A list you added since no longer keeps Undo from putting the copy back.
+- **The day a read started and the day it ended, corrected in two tabs**, could be stored the wrong way round, or one
+  was dropped without a word. The form now says what was changed meanwhile and stays open. When it happens on two
+  devices, Folio asks whose dates to keep.
+- **A phrase between quotes is found within one thing**: *"dune frank"* no longer finds *Dune* by Frank Herbert. A
+  phrase that runs over a line break in a review is now found.
+- **An export of part of the shelf says what goes in**: every edition of each book (JSON), or a row per read
+  with the edition that was read (Goodreads).
+
 ## 3.27.0 · 2026-12-22
 
 - **Scan a pile as *Can go* or *Gone*.** The pill at the top of the scanner now also asks about *This copy*.

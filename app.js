@@ -29,7 +29,7 @@ import { takenBack, partly } from './bulk.js';
 import * as P from './places.js';
 import * as X from './exports.js';
 
-const APP_VERSION = '3.27.0'; // shown under Settings, so you can tell which build is running
+const APP_VERSION = '3.27.1'; // shown under Settings, so you can tell which build is running
 
 /* ───────────────────────── Helpers ───────────────────────── */
 
@@ -512,7 +512,7 @@ async function undoMany(kept) {
   for (const { id, before, after } of kept) {
     const book = books.find((b) => b.id === id);
     if (!book) continue;   // deleted since: it stays deleted
-    const was = takenBack(before, after, book);
+    const was = takenBack(before, after, book, { groups: listGroups() });
     if (partly(before, after, was)) left += 1;
     W.intoPlace(book, was);
     back.push(book);
@@ -5520,7 +5520,7 @@ function openBulkEdit(chosen) {
   // Reading status, series, authors, categories and tags are the book's; lists of where a copy is,
   // publisher, format and language are of the edition each selected row shows.
   const faceIn = (b) => shown.faces?.get(b) || W.mainEdition(b);
-  // A list of where a copy is goes on the paper copy, where the row shows the e-book or audiobook.
+  // A list of where a copy is goes on the paper copy, where the row shows the e-book or audiobook (places.js moveCopy).
   const placeIn = (b) => W.placeEdition(b, faceIn(b));
   const offLists = (e, ids) => {
     if (!ids.some((id) => e.lists?.[id])) return;
@@ -5568,7 +5568,8 @@ function openBulkEdit(chosen) {
 
   // The lists of one either-or set: a book goes on the one chosen, and off the others.
   const setOfLists = (label, members, none) => oneOf(label, members.map((l) => l.id), {
-    name: (id) => listName(listById(id)), has: (b, id) => !!shelves(b)[id], none,
+    // A reading list is the book's; a place is of the copy the row shows, and so is what is counted.
+    name: (id) => listName(listById(id)), has: (b, id) => !!(isStatus(id) ? shelves(b) : P.placesOf(b, faceIn(b), [id]))[id], none,
     set: (book, id) => {
       if (isStatus(members[0].id)) {
         // A reading list is the read's it speaks of (reading.js, putOn); none of them: off them all.
@@ -5576,11 +5577,7 @@ function openBulkEdit(chosen) {
         else { R.leave(book, { group: readingGroup() }); for (const l of members) delete book.lists?.[l.id]; }
         return;
       }
-      // Where a copy is: off this set wherever it was, and on the paper copy where the row shows the e-book.
-      const target = placeIn(book);
-      const kept = id && editionsOf(book).find((e) => e.lists?.[id])?.lists[id];
-      for (const e of editionsOf(book)) offLists(e, members.map((l) => l.id));
-      if (id) { target.lists = { ...target.lists }; putOn(book, target, id, kept?.at); if (kept?.note) target.lists[id].note = kept.note; }
+      P.moveCopy(book, faceIn(book), id, members.map((l) => l.id), { lists });
     },
   });
 
@@ -5677,18 +5674,11 @@ function openBulkEdit(chosen) {
         return h('label', { class: 'field bulk-note' }, h('span', { text: show(l.noteLabel) }), input);
       }),
       apply: (book, mode, picked) => {
-        // Taken off: off every copy. Put on: on the paper copy where the row shows the e-book.
-        const copy = placeIn(book);
+        // Taken off: off every copy. Put on: the copy the row shows.
         for (const l of loose) {
           const wanted = picked.has(l.id);
           if (mode === 'remove' ? wanted : mode === 'replace' && !wanted) for (const e of editionsOf(book)) offLists(e, [l.id]);
-          else if (wanted && !editionsOf(book).some((e) => e !== copy && e.lists?.[l.id])) {
-            copy.lists = place({ ...copy.lists }, l.id);
-            if (notes[l.id]) copy.lists[l.id] = { ...copy.lists[l.id], note: notes[l.id] };
-          } else if (wanted && notes[l.id]) {
-            const on = editionsOf(book).find((e) => e.lists?.[l.id]);
-            on.lists = { ...on.lists, [l.id]: { ...on.lists[l.id], note: notes[l.id] } };
-          }
+          else if (wanted) P.addToList(book, faceIn(book), l.id, { lists, note: notes[l.id] });
         }
       },
     }),
@@ -8756,6 +8746,16 @@ function openReviewForm(book, review, back, { finish = false, draft = null, date
     // The review is written into the book as the shelf has it now, found by its id: never into a
     // copy this form was handed earlier that the shelf no longer holds.
     const live = books.find((b) => b.id === book.id) || book;
+    // The other of the two days was changed meanwhile (another tab), and doesn't go with this one: the form
+    // takes it over, so that both can be seen and either changed, and nothing is saved yet.
+    const clash = R.datesClash(live, all, opening, { review, goingId, midway, finish });
+    if (clash) {
+      if (clash.ended && !midway) { yearOnly = false; base.date = date.value = clash.date; drawDate(); }
+      if (!clash.ended) { base.started = started.value = clash.started; drawNotKnown(); }
+      keep();
+      return fail(clash.ended ? t('The day it was read was changed meanwhile, to {date}. It can’t have started after that.', { date: longDate(clash.date) })
+        : t('The day it started was changed meanwhile, to {date}. It can’t have been read before that.', { date: longDate(clash.started) }), clash.ended ? started : date);
+    }
     const { target, read, ended, fields: data } = R.saveReview(live, all, opening, { review, goingId, midway, finish, dateless, group: readingGroup(), id: newId() });
     // Refused by the storage: the book is as it was stored (writeBooks), the words stay in the form.
     const fine = await saveBook(live).then(() => true, () => false);
@@ -9104,8 +9104,9 @@ function exportGoodreads(src = books, { reviews = true, picked = null, drafts = 
 }
 
 const EXPORTS = {
-  json: { make: exportJson, type: 'application/json', ext: 'json', about: (n) => t('{n} as JSON, oldest first.', { n }), copied: () => t('JSON copied to clipboard') },
-  goodreads: { make: exportGoodreads, type: 'text/csv', ext: 'csv', about: (n) => t('{n} as a CSV file laid out like a Goodreads export, which StoryGraph, BookWyrm, Hardcover, LibraryThing and Goodreads can import. One row per read, with the edition that was read; ratings become stars, by halves: a 7 is 3.5.', { n }), copied: () => t('CSV copied to clipboard') },
+  // `holds`: what goes in of each book chosen, said once the choice is narrower than the whole shelf.
+  json: { make: exportJson, type: 'application/json', ext: 'json', holds: () => t('Each book goes in with all its editions, not only the one shown.'), about: (n) => t('{n} as JSON, oldest first.', { n }), copied: () => t('JSON copied to clipboard') },
+  goodreads: { make: exportGoodreads, type: 'text/csv', ext: 'csv', holds: () => t('One row per read, with the edition that was read. What you choose here decides which books go in, not which editions.'), about: (n) => t('{n} as a CSV file laid out like a Goodreads export, which StoryGraph, BookWyrm, Hardcover, LibraryThing and Goodreads can import. One row per read, with the edition that was read; ratings become stars, by halves: a 7 is 3.5.', { n }), copied: () => t('CSV copied to clipboard') },
   hugo: { site: 'hugo', about: (n) => t('{n} as a zip for a Hugo site: a Markdown page per read in content/books, its facts and rating in the front matter, the review below.', { n }) },
   eleventy: { site: 'eleventy', about: (n) => t('{n} as a zip for an Eleventy site: a Markdown page per read in books/, its facts and rating in the front matter, the review below.', { n }) },
   html: { site: 'html', about: (n) => t('{n} as a zip of a website to browse: pages of covers for all books and for each list, a page for every book, author and series. It needs nothing but a web server, or open index.html from the disk.', { n }) },
@@ -9316,7 +9317,7 @@ function openExport(kind = 'json') {
   let covers = 'include';   // a site: the pictures in the archive, or only their addresses
   const label = h('span', { text: t('Continue') });
   const go = h('button', { class: 'btn btn-primary btn-block', type: 'button' }, icon('download'), label);
-  const update = () => { go.disabled = scope === 'lists' && !picked.size; ticks.hidden = scope !== 'lists'; naming.hidden = scope === 'lists'; };
+  const update = () => { go.disabled = scope === 'lists' && !picked.size; ticks.hidden = scope !== 'lists'; naming.hidden = scope === 'lists'; if (holds) holds.hidden = scope === 'all'; };
   go.onclick = async () => {
     const chosen = X.booksIn(books, scope, { these: these[scope], picked });
     const may = X.listsNamed(scope, lists, { picked, named });
@@ -9353,6 +9354,7 @@ function openExport(kind = 'json') {
   const naming = h('label', { class: 'check-line' },
     h('input', { type: 'checkbox', checked: true, onchange: (e) => { named = e.target.checked; } }),
     h('span', { text: t('Say which lists they are on, with the notes') }));
+  const holds = how.holds && h('p', { class: 'sheet-note export-holds', text: how.holds() });
   update();
   sheet.open(h('div', null,
     sheetHead(t('Export'), t('Which books should go in the file?')),
@@ -9362,7 +9364,7 @@ function openExport(kind = 'json') {
         screen.length > 0 && which('screen', t('What is on screen now'), screen.length, screenName()),
         selected.length > 0 && which('picked', t('The selected books'), selected.length),
         which('lists', t('The books on these lists'))),
-      ticks, naming,
+      ticks, holds, naming,
       h('label', { class: 'check-line' },
         h('input', { type: 'checkbox', checked: true, onchange: (e) => { withReviews = e.target.checked; } }),
         h('span', { text: t('Include the text of reviews (ratings are always included)') })),

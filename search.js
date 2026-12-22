@@ -29,15 +29,17 @@ export const has = (parts, text) => parts.every((part) => text.includes(part));
 /**
  * All a search looks through in a book, folded once: `text` is everything, `shown` what its row
  * can show, and the rest what it can't: the original title, tags and categories
- * ([{slug, words}], `words` every way of writing it, in both languages), and the reviews.
+ * ([{slug, words}], `words` every way of writing it, in both languages), and the reviews. Between one
+ * fact and the next stands a line break, which nothing typed has (asked): a phrase is found within one
+ * fact, never from the end of the author into the review (review of 3.27.0, 1.4).
  */
 export function fields(book, { editions = [], notes = [], reviews = [], tags = [], categories = [] } = {}) {
-  const join = (list) => fold(list.filter((x) => x != null && x !== '').join(' '));
+  const join = (list) => list.filter((x) => x != null && x !== '').map((x) => fold(x).replace(/\s+/g, ' ')).join('\n');
   const head = join([book.title, book.author, book.series, ...notes]);
   const copies = join(editions.flatMap((e) => [e.title, e.publisher, e.publication, e.isbn, e.date, ...(e.people || []).map((person) => person.name)]));
   const words = (list) => list.map(({ slug, words }) => ({ slug, words: join(words) }));
-  const out = { shown: `${head} ${copies}`, original: join([book.originalTitle]), tags: words(tags), categories: words(categories), review: join(reviews) };
-  out.text = [head, out.review, copies, out.original, ...out.tags.map((x) => x.words), ...out.categories.map((x) => x.words)].join(' ');
+  const out = { shown: `${head}\n${copies}`, original: join([book.originalTitle]), tags: words(tags), categories: words(categories), review: join(reviews) };
+  out.text = [head, out.review, copies, out.original, ...out.tags.map((x) => x.words), ...out.categories.map((x) => x.words)].join('\n');
   return out;
 }
 

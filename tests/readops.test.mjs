@@ -135,6 +135,25 @@ test('the review form: what is wrong with what it says', () => {
   assert.equal(wrong({}, { started: '2026-12-01' }), null, 'taken off a read that is there');
 });
 
+test('a day changed elsewhere while the form was open, and one here that doesn’t go with it (review of 3.27.0, 1.3)', () => {
+  const stored = (started, date) => ({ id: 'b', v: 2, title: 'B', main: 'e1', lists: {}, editions: [{ id: 'e1' }],
+    reads: [{ id: 'r', ed: 'e1', state: 'finished', started, date, listed: { at: AT }, review: { text: 'Good.', rating: 8 } }] });
+  const opening = words({ text: 'Good.', rating: 8, started: '2026-03-01', date: '2026-03-14' });
+  const clash = (b, said, from = opening, how = { review: { id: 'r' } }) => R.datesClash(b, { ...from, ...said }, from, how);
+  assert.deepEqual(clash(stored('2026-03-01', '2026-03-06'), { started: '2026-03-11' }), { started: '2026-03-11', date: '2026-03-06', ended: true });
+  assert.deepEqual(clash(stored('2026-03-11', '2026-03-14'), { date: '2026-03-06' }), { started: '2026-03-11', date: '2026-03-06', ended: false });
+  assert.equal(clash(stored('2026-03-01', '2026-03-06'), { started: '2026-03-05' }), null);
+  assert.equal(clash(stored('2026-03-11', '2026-03-14'), { started: '2026-03-02', date: '2026-03-06' }), null, 'both given here');
+  assert.equal(clash(stored('2026-03-11', '2026-03-06'), { text: 'Better.' }), null, 'stored so before: the words can be corrected');
+  assert.equal(clash(stored('2026-03-11', '2026-03-14'), { date: '2026' }), null, 'a year says too little');
+  // The read going on, started later on another tab: finished here before that day, or ended there before the start given here.
+  const going = underWay(), now = words({ started: '2026-12-01' });
+  assert.deepEqual(clash(going, { date: '2026-12-05' }, now, { finish: true }), { started: '2026-12-10', date: '2026-12-05', ended: false });
+  assert.equal(clash(going, { started: '2026-12-12' }, now, { midway: true, goingId: 'b-open' }), null);
+  R.finishReading(going, { review: null, day: '2026-12-11' });
+  assert.deepEqual(clash(going, { started: '2026-12-12' }, now, { midway: true, goingId: 'b-open' }), { started: '2026-12-12', date: '2026-12-11', ended: true });
+});
+
 test('the start day of the read going on: corrected, taken off, and so when it ends', () => {
   for (const day of ['2026-12-05', '']) {
     const b = underWay();

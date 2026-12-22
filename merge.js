@@ -42,6 +42,7 @@ export function merge3(base, mine, theirs, { prefer = 'theirs', groups = [] } = 
     oneOfEach(e.lists, own?.lists, groups, `editions.${e.id}.lists`, conflicts);
   }
   draftEndedElsewhere(base, mine, theirs, book, prefer, conflicts);
+  datesOfOneSide(mine, theirs, book, prefer, conflicts);
   oneListedRead(book, side, groups, conflicts);
   return { book, conflicts: [...new Set(conflicts)] };
 }
@@ -113,6 +114,25 @@ function draftEndedElsewhere(base, mine, theirs, book, prefer, conflicts) {
     const i = book.reads.findIndex((r) => r?.id === was.id);
     const kept = clone(prefer === 'mine' ? m : t);
     if (i >= 0) book.reads[i] = kept; else book.reads.push(kept);
+  }
+}
+
+/**
+ * The start of a read corrected on one device and its end on the other: each fits the day the other still
+ * had, and together they can be a read that ended before it began (review of 3.27.0, 1.3). The two days then
+ * stay together, as the one side has them (the side preferred, unless it doesn't say when the read ended).
+ */
+function datesOfOneSide(mine, theirs, book, prefer, conflicts) {
+  const backwards = (r) => typeof r?.started === 'string' && /^\d{4}-\d\d-\d\d$/.test(r.date || '') && r.started.slice(0, 10) > r.date;
+  const find = (x, id) => (Array.isArray(x?.reads) ? x.reads.find((r) => r?.id === id) : undefined);
+  for (const read of Array.isArray(book.reads) ? book.reads : []) {
+    if (!backwards(read)) continue;
+    const m = find(mine, read.id), t = find(theirs, read.id);
+    if (!m || !t || backwards(m) || backwards(t)) continue;   // stored so before: not something the merge made
+    const [side, other] = prefer === 'mine' ? [m, t] : [t, m];
+    const from = side.date ? side : other;
+    for (const day of ['started', 'date']) if (from[day] === undefined) delete read[day]; else read[day] = from[day];
+    conflicts.push(`reads.${read.id}.date`);
   }
 }
 

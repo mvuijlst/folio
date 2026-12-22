@@ -141,3 +141,27 @@ test('merge3: a review begun, finished on one device and changed on the other, i
   // Finished on one, left alone on the other: no conflict.
   assert.deepEqual(merge3(begun, begun, finished, { groups: [STATUS] }).conflicts, []);
 });
+
+// The outside review of 3.27.0, 1.3: the start of a read corrected here and its end there.
+test('merge3: the two days of a read never end before it began', () => {
+  const read = (more) => ({ id: 'b', reads: [{ id: 'r', state: 'finished', started: '2026-03-01', date: '2026-03-14', review: { text: 'Good.', rating: 8 }, ...more }] });
+  const base = read(), start = read({ started: '2026-03-11' }), end = read({ date: '2026-03-06', review: { text: 'Better.', rating: 8 } });
+  for (const [mine, theirs] of [[start, end], [end, start]]) for (const prefer of ['mine', 'theirs']) {
+    const { book: { reads: [r] }, conflicts } = merge3(base, mine, theirs, { prefer });
+    const [side] = (prefer === 'mine' ? mine : theirs).reads;
+    assert.deepEqual([r.started, r.date, r.review.text], [side.started, side.date, 'Better.']);
+    assert.deepEqual(conflicts, ['reads.r.date']);
+  }
+  // Both fit: put together, nothing asked.
+  const fits = merge3(base, read({ started: '2026-03-03' }), end);
+  assert.deepEqual([fits.book.reads[0].started, fits.book.reads[0].date, fits.conflicts], ['2026-03-03', '2026-03-06', []]);
+  // Still going on where it is preferred: the days of the side that ended it.
+  const going = { id: 'b', reads: [{ id: 'r', state: 'reading', started: '2026-03-01', date: '' }] };
+  const later = structuredClone(going); later.reads[0].started = '2026-03-10';
+  const ended = structuredClone(going); Object.assign(ended.reads[0], { state: 'finished', date: '2026-03-06' });
+  const { started, date, state } = merge3(going, later, ended, { prefer: 'mine' }).book.reads[0];
+  assert.deepEqual([started, date, state], ['2026-03-01', '2026-03-06', 'finished']);
+  // Stored so before: a tag is no reason to change it.
+  const odd = read({ started: '2026-04-01' });
+  assert.deepEqual(merge3(odd, { ...odd, tags: ['a'] }, { ...odd, tags: ['b'] }).conflicts, []);
+});

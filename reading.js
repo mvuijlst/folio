@@ -707,6 +707,23 @@ export function reviewProblem(said, opening, { today = localDay(), yearOnly = fa
 }
 
 /**
+ * Whether what the form says fits the read as it is stored now, where that was changed since the form opened
+ * (another tab): saveReview keeps the day that wasn't changed here as it is there, and the two together may be
+ * a read that ended before it began (review of 3.27.0, 1.3). → null, or {started, date, ended}: the days it
+ * would get, and whether the day it ended is the stored one (else the day it started is).
+ */
+export function datesClash(book, said, opening, { review = null, goingId = null, midway = false, finish = false } = {}) {
+  const changed = (f) => (said[f] ?? '') !== (opening[f] ?? '');
+  const going = goingId ? readById(book, goingId) : null;
+  const ended = going && !OPEN.has(going.state) ? going : null;
+  const read = ended || (review && readById(book, review.id)) || (finish ? readGoingOn(book) : null);
+  if (!read || (midway && !ended) || !(finish || changed('started') || changed('date'))) return null;
+  const theirEnd = !!ended || !(finish || changed('date'));
+  const started = (changed('started') ? said.started : read.started) || '', date = (theirEnd ? read.date : said.date) || '';
+  return /^\d{4}-\d\d-\d\d$/.test(date) && started.slice(0, 10) > date ? { started, date, ended: theirEnd } : null;
+}
+
+/**
  * Save in the review form: what it says, into the book (one with reads, as the app keeps it).
  * `review`: the one edited, as the form got it, or null for a new one; `goingId`: the read going on as
  * the form opened. → {target, read, ended}: the review as the book now has it (null when nothing was

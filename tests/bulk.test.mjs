@@ -65,3 +65,51 @@ test('same: whatever the order of the keys', () => {
   assert.ok(same({ a: 1, b: [{ c: 1, d: 2 }] }, { b: [{ d: 2, c: 1 }], a: 1 }));
   assert.ok(!same({ a: 1 }, { a: 1, b: 0 }) && !same([1], [1, 2]) && !same([], {}));
 });
+
+/* Either-or sets (review of 3.27.0, 1.2): where a copy stands is one fact, and so is the reading list. */
+const at = { at: 'x' }, groups = [['to-read', 'reading', 'read', 'abandoned', 'shared'], ['home', 'study', 'lent']];
+const one = (lists, more = {}) => ({ id: 'b', lists: {}, reads: [], editions: [{ id: 'e1', ...(lists && { lists }), ...more }] });
+const undo = (b, a, n) => { const back = takenBack(b, a, n, { groups }); return { back, copy: back.editions[0], left: partly(b, a, back) }; };
+
+test('a copy moved again since stays where it is, and that is said', () => {
+  let { copy, left } = undo(one({ home: at }), one({ study: at }), one({ lent: { ...at, note: 'Jan' } }));
+  assert.deepEqual([copy.lists, left], [{ lent: { ...at, note: 'Jan' } }, true]);
+  ({ copy, left } = undo(one({ home: at }), one({ study: at }), one({ study: { ...at, note: 'top' } })));
+  assert.deepEqual([copy.lists, left], [{ study: { ...at, note: 'top' } }, true]);
+  ({ copy, left } = undo(one({ home: at }), one({ study: at }), one({ study: at })));
+  assert.deepEqual([copy.lists, left], [{ home: at }, false]);
+});
+
+test('put on another list since: that stays, the place goes back', () => {
+  for (const [was, made] of [[undefined, { study: at }], [{ home: at }, undefined], [{ home: at }, { study: at }]]) {
+    const { copy, left } = undo(one(was), one(made), one({ ...made, wish: at }));
+    assert.deepEqual([copy.lists, left], [{ ...was, wish: at }, false]);
+  }
+  assert.ok(!('lists' in undo(one(), one({ study: at }), one({ study: at })).copy), 'none before: none again');
+});
+
+test('never gone and in a place at once', () => {
+  const gone = { have: 'gone' };
+  // Gone, put in a place by the change, moved since.
+  assert.deepEqual(undo(one(null, gone), one({ study: at }), one({ lent: at })).copy, { id: 'e1', lists: { lent: at } });
+  // Marked gone by the change, back in a place since.
+  assert.deepEqual(undo(one({ home: at }), one(null, gone), one({ lent: at })).copy, { id: 'e1', lists: { lent: at } });
+  // Taken off its place by the change, gone since.
+  assert.deepEqual(undo(one({ home: at }), one(), one(null, gone)).copy, { id: 'e1', have: 'gone' });
+  // Nothing since: as it was, both ways.
+  assert.deepEqual(undo(one(null, gone), one({ study: at }), one({ study: at })).copy, { id: 'e1', have: 'gone' });
+  assert.deepEqual(undo(one({ home: at }), one(null, gone), one(null, gone)).copy, { id: 'e1', lists: { home: at } });
+});
+
+test('one reading list at most: one of your own, or the one its reads speak of', () => {
+  const book = (lists, ...reads) => ({ id: 'b', lists, reads, editions: [{ id: 'e1' }] });
+  const read = (id, state, listed = true) => ({ id, state, date: '', ...(listed && { listed: at }) });
+  const on = (b) => [...Object.keys(b.lists || {}), ...b.reads.filter((r) => r.listed).map((r) => r.state)];
+  const own = book({ shared: at }), finished = book({}, read('r', 'finished'));
+  assert.deepEqual(on(undo(own, finished, book({}, read('r2', 'reading'))).back), ['reading']);
+  const reviewed = structuredClone(finished); reviewed.reads[0].review = { text: 'Good.' };
+  assert.deepEqual(on(undo(own, finished, reviewed).back), ['finished']);
+  assert.deepEqual(on(undo(finished, book({ shared: at }, read('r', 'finished', false)), book({ shared: { at: 'y' } }, read('r', 'finished', false))).back), ['shared']);
+  assert.deepEqual(on(undo(own, finished, finished).back), ['shared']);
+  assert.deepEqual(on(undo(finished, own, own).back), ['finished']);
+});

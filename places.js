@@ -1,9 +1,9 @@
 // Which lists a book and its copies are on, and whether a copy is still here: putting a book on a list
-// (off the others of its set), the lists chosen in a form, a copy marked "can go" or "gone", and a
+// (off the others of its set), the lists chosen in a form or for a selection, a copy marked "can go" or "gone", and a
 // barcode scanned onto a place or a mark. Pure, no DOM and nothing saved: app.js does that around
 // these. `lists`: the user's lists, [{id, group}]. A reading list is the read's it speaks of
 // (reading.js); any other list is the copy's (the edition's `lists`).
-import { STATUS, OPEN, localDay, mainEdition } from './works.js';
+import { STATUS, OPEN, localDay, mainEdition, placeEdition } from './works.js';
 import * as R from './reading.js';
 
 /** The set of the reading lists, by the name it is stored under. */
@@ -58,6 +58,42 @@ export function putLists(book, ed, on, { lists, id } = {}) {
   else { book.lists = { ...custom, [fixed]: status[fixed] }; R.adopt(book, { group, ...(id && { id }) }); }
   if (!ed) return;
   if (Object.keys(rest).length) ed.lists = rest; else delete ed.lists;
+}
+
+/** The entries of the lists `ids` that the copy a row shows (`shown`) is on: its own, and those of the paper copy a list of where a copy is goes on (works.js placeEdition). */
+export function placesOf(book, shown, ids) {
+  const of = (e) => Object.entries(e?.lists || {}).filter(([id]) => ids.includes(id));
+  return Object.fromEntries([...of(shown), ...of(placeEdition(book, shown))]);
+}
+
+/**
+ * Moves the copy a row shows (`shown`) to list `id` of the either-or set `members`, or with no `id` to none
+ * of them. The other copies of the book stay where they are, with their notes (review of 3.27.0, 1.1).
+ */
+export function moveCopy(book, shown, id, members, { lists, at }) {
+  const copy = placeEdition(book, shown), kept = placesOf(book, shown, members)[id];
+  for (const e of new Set([copy, shown])) {
+    if (!members.some((l) => e.lists?.[l])) continue;
+    e.lists = Object.fromEntries(Object.entries(e.lists).filter(([l]) => !members.includes(l)));
+    if (!Object.keys(e.lists).length) delete e.lists;
+  }
+  if (!id) return;
+  copy.lists = { ...copy.lists };
+  putOn(book, copy, id, { lists, at: kept?.at || at });
+  if (kept?.note) copy.lists[id].note = kept.note;
+}
+
+/**
+ * Puts the copy a row shows on list `id`, one that is in no set. A list that asks for a note (lent to whom)
+ * speaks of one copy: this one gets it, whatever another copy of the book is on. Any other list a copy of the
+ * book is on already has the book.
+ */
+export function addToList(book, shown, id, { lists, note = '', at }) {
+  const copy = placeEdition(book, shown);
+  const elsewhere = (book.editions || []).some((e) => e !== copy && e.lists?.[id]);
+  if (elsewhere && !note && !find(lists, id)?.noteLabel) return;
+  copy.lists = place({ ...copy.lists }, id, { lists, at });
+  if (note) copy.lists[id] = { ...copy.lists[id], note };
 }
 
 /** Marks whether copy `e` is here; gone, it is taken off the lists of where it stands (any set but the reading lists). */

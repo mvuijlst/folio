@@ -183,7 +183,7 @@ Books scanned before lists existed count as being in the *Library* (their editio
 (the original one too), everyone on the book, series, publisher, year, ISBN, notes on lists,
 reviews, and tags and categories by their names in both languages. The words can come in any order
 and each has to occur somewhere (*pratchett guards*); between quotes they are one phrase
-(*"the last hero"*), which helps when the words are common. Capitals and accents don't matter. The
+(*"the last hero"*), found within one title, name or review, which helps when the words are common. Capitals and accents don't matter. The
 order stays the one you chose. A book found by something its row doesn't show says so first on its
 line: *in a review*, *tag: dragons*, *category: fantasy*, *original title: …*. How many were found
 stands under the search box, beside the chips. When nothing is found, a link says how many the
@@ -238,8 +238,9 @@ returns to the view as it was. Back, Escape or the × end it, and so does going 
 - **Reading status**, and every set of lists of your own (*Bureau*, *Bibliotheek*): choose one
   and they all go on it (and off the others of that set); a set of your own also has *None*.
   Reading status, series, authors, categories and tags change the book; lists of where a copy
-  is, publisher, format and language change the edition each selected row shows.
-- **Lists** you keep by hand, **authors**, **categories** and **tags** can be *added* to what
+  is, publisher, format and language change the edition each selected row shows. Another copy of the
+  book stays where it is, and the counts beside such a set are of the copies shown.
+- **Lists** you keep by hand (one that asks for a note, such as *Lent out*, takes the copy shown), **authors**, **categories** and **tags** can be *added* to what
   each book has, *removed* from it, or *replace* it. *Replace* leaves translators, voices and
   others with a role where they are. Authors and tags are typed, a comma between them; those
   the selected books already have are offered beneath, to tap.
@@ -253,7 +254,7 @@ books have it now. A part that would change something says so (its name lit, wit
 and only those parts are applied. *Undo* in the message afterwards puts every book back. The message
 goes, the Undo stays until you close Folio: tap *Select* again and, with nothing selected yet, the bar
 offers *Undo the last change* (on a phone an arrow and the number of books). What was changed in those
-books since stays, and the message says of how many. It is there for *Categories* (below) too.
+books since stays (a copy moved again stays where it is now), and the message says of how many. It is there for *Categories* (below) too.
 
 With books selected, the bar also has *Categories* (the sparkles). It looks up what kind of
 book each of them is and shows what it would get, the
@@ -529,6 +530,8 @@ it has, it says *As it is now*. *Undo* gives them back what they had.
   started and an optional rating from 0 to 10, written in Markdown (emphasis, links, quotes, lists, images). The rating
   shown in lists is that of the latest review that gives one. Reviews are searched too.
   A review with a day it was read puts a book that is on no reading list on *Read*.
+  When the other of its two days was changed in another tab meanwhile and the two don't go together, the form
+  says so, shows both and stays open.
   A review written while the book is still on *Reading* has no reading date: it stays with that
   read, *Mark as read* finishes it (dated today, with Undo) without asking again, and only then
   does it go to the booklog. The book's sentence (from the assistant, or typed when it was added
@@ -901,6 +904,9 @@ which books go in, and whether the text of reviews does; the file can then be sa
   can go, filter on *This copy: Can go* and export that. Offered when the view shows only part of the shelf;
 - **the selected books**, while you are selecting;
 - **the books on these lists**, which you tick.
+
+Your choice is of books, not of copies, and for part of the shelf the sheet says what goes in of each: in the
+JSON all its editions, in the Goodreads file a row per read with the edition that was read.
 
 The first three can also leave out which lists the books are on, with the notes: untick *Say which lists
 they are on*. With chosen lists only those are named. A list left out is left out of the file altogether: a book that goes

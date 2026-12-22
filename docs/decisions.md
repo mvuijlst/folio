@@ -221,6 +221,7 @@ When a decision is made, add an entry at the end with the next number. When a la
 | [F-199](#f-199) | 2026-12-22 | No review of the previous volume, no voice in Over the years | in force |
 | [F-200](#f-200) | 2026-12-22 | A book's own form doesn't say *Not a reference work* | in force |
 | [F-201](#f-201) | 2026-12-22 | The fresh look plan is closed | in force |
+| [F-202](#f-202) | 2026-12-22 | The review of 3.27.0: a change to several books is of the copy each row shows | in force |
 
 ---
 
@@ -2289,3 +2290,15 @@ The plan of [F-192](#f-192) ends at 3.27.0. Asked whether to build *Can go* on t
 - *Claude's call:* the moves of stage 4 not made (ISBN and dates, bulk edit's rules, a test for bringing back an earlier version) are no task of their own any more; each waits for the next change that touches its code, as the rule for new work asks ([F-194](#f-194)).
 - **In his words:** "Close the fresh look plan here"
 - **Sources:** plans/fresh-look-plan.md
+
+<a id="f-202"></a>
+### F-202 · 2026-12-22 · The review of 3.27.0: a change to several books is of the copy each row shows
+**Status:** in force · **Version:** 3.27.1
+
+An outside review of 3.27.0 found four bugs; Claude reproduced them and found four more nearby. He had all eight fixed, with a line in the export sheet saying what goes in of each book. A selection moved to a place, or lent, changes the copy each row shows and no other. *Undo* takes an either-or set, and the reading status, as one fact. The two days of a read are checked against what is stored when the form is saved, and a merge of two devices that would end a read before it began is a conflict. A phrase between quotes is found within one fact.
+
+*Claude's call:* the counts beside a set of places are of the copies shown, as the change is; a list that asks for a note (*Lent out*) takes the copy shown, while any other list a copy of the book is on already counts as having the book; *Remove* and *Replace* for lists outside a set still take every copy off; when the two days clash, the form takes over the day changed elsewhere, so that both can be seen and corrected; the line in the export sheet is only there for part of the shelf.
+
+- **Not taken up:** an export of the matching copies, until he needs one; only the matching copy's places on a filtered row, and a shorter name on the order button (*Toegevoegd* is still cut short on a phone with a filter on), neither of which was part of what he was asked.
+- **In his words:** "Fix them all"
+- **Sources:** the outside review of 3.27.0; [F-201](#f-201)

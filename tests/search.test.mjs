@@ -32,6 +32,13 @@ test('a phrase between quotes is letter for letter, one still being typed too', 
   assert.ok(!found('"pratchett terry"'));
 });
 
+test('a phrase is found within one fact, never over two (review of 3.27.0, 1.4)', () => {
+  const dune = S.fields({ title: 'Dune', author: 'Frank Herbert' }, { reviews: ['Prachtige\nwoestijn.', 'Nog eens.'], editions: [{ publisher: 'Ace', date: '1965' }], tags: [{ slug: 'zand', words: ['zand', 'sand'] }] });
+  const finds = (q) => S.finds(S.asked(q), dune);
+  for (const q of ['"dune frank"', '"herbert prachtige"', '"woestijn. nog"', '"ace 1965"', '"zand sand"']) assert.ok(!finds(q), q);
+  for (const q of ['"frank herbert"', '"prachtige woestijn"', 'woestijn frank', 'dune ace sand', '"frank herbert" "nog eens"']) assert.ok(finds(q), q);
+});
+
 test('tags, categories and the original title, in both languages and by a merged name', () => {
   for (const q of ['jeugd', 'young adult', 'young-adult', 'ya-fictie', 'pratchett draken', 'fantasy', 'guards pratchett']) assert.ok(found(q), q);
 });
@@ -52,7 +59,8 @@ test('why a book was found, only where its row can’t show it', () => {
 });
 
 test('whatever the old search found, one run of characters, is found still', () => {
-  // As it was up to 3.21.5, for the saved searches: the new one may only find more.
+  // As it was up to 3.21.5, for the saved searches: the new one may only find more, but for a phrase
+  // between quotes that ran from one fact into the next (the title into the author).
   const oldFold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const pieces = ['Jip', 'en', 'Janneke', '“Wat', 'nu?”', "'t", 'Hof', 'l’Été', '12"', 'sci-fi', 'a – b', '"De', 'Zee"', 'Çelik', '«Oui»', '5', '(2)'];
   let seed = 7;
@@ -63,6 +71,7 @@ test('whatever the old search found, one run of characters, is found still', () 
     const book = { title: text, author: pieces[pick(pieces.length)] };
     const whole = oldFold(`${book.title} ${book.author}`), from = pick(whole.length), q = whole.slice(from, from + 1 + pick(14));
     if (!whole.includes(q.trim())) continue;
+    if (S.asked(q).some((part) => part.includes(' ') && ![book.title, book.author].some((fact) => S.fold(fact).includes(part)))) continue;
     hits += 1;
     assert.ok(S.finds(S.asked(q), S.fields(book)), `“${q}” in “${whole}”`);
   }
