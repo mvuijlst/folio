@@ -113,7 +113,8 @@ themselves, `journalctl -u folio-<name>.service` what a run said.
 The site file holds three things the app counts on: `/server/` answers 404, so the sync server's
 source is never served; the admin's sign-in page (`/admin/login/`) takes ten requests at once and
 then one a minute per address (the app's own sign-in limits itself); and text is compressed at
-gzip level 6.
+gzip level 6. Under `/api/public/` it sets no `Cache-Control`: Django does (`no-cache`, with an ETag), so a
+visitor who comes back to an unchanged library gets a 304 and downloads nothing.
 
 A public library (`/u/<name>`, see [the plan](plans/public-library-plan.md)) is the app's page as
 Django sends it, with a `<base>` and a request not to be indexed, so nginx passes `/u/` on as

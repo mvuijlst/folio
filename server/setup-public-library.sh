@@ -10,7 +10,8 @@
 #      address, bursts of 20), in nginx's http block.
 #   2. In the site that serves folio.yusupov.cloud, next to `location /api/`, two copies of that
 #      block: `location /u/` (a public library's page) and `location /api/public/` (its data,
-#      with the limit). They proxy exactly as /api/ does, whatever that says.
+#      with the limit). They proxy as /api/ does, whatever that says; only a Cache-Control of the
+#      site's own is left out of the second: Folio says how long a library may be kept.
 #   3. nginx -t, then a reload; if the test fails, everything is put back as it was.
 #   4. With a username: a Library for that account, allowed (the owner turns it on in the app).
 # Running it again changes nothing that is already there.
@@ -86,7 +87,9 @@ for s_start, s_end, _ in blocks(text, r'(?m)^\s*server\s*\{'):
     if not has(server, '/u/'):
         add.append(f'{indent}location ^~ /u/ {{{body}}}')
     if not has(server, '/api/public/'):
-        add.append(f'{indent}location ^~ /api/public/ {{\n{indent}    limit_req zone=folio_public burst=20 nodelay;{body}}}')
+        # A no-store here would have every visitor fetch the whole library again on each visit.
+        kept = re.sub(r'(?m)^[ \t]*add_header\s+Cache-Control\b[^;]*;[ \t]*\n?', '', body)
+        add.append(f'{indent}location ^~ /api/public/ {{\n{indent}    limit_req zone=folio_public burst=20 nodelay;{kept}}}')
     if not add:
         continue
     new_server = server[:t_start] + '\n\n'.join(add) + '\n\n' + server[t_start:]

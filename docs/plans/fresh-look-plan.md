@@ -218,9 +218,10 @@ below, or found:
 - Buttons that don't fit beside one another go under one another (`.btn-row` wraps), which mended
   every overflow the walk knew but the Statistics tabs and the bulk sheet; those two wrap as well.
 - The booklog job on a quiet run: 4.1 → 1.1 s on 1,500 generated posts and 4,000 books.
-- **Still open, on the VPS:** nginx adds `Cache-Control: no-store` to `/api/public/`, so a browser
-  keeps no copy and never asks for a 304. The line has to go there and in `server/vps/`; the
-  view is ready for it. The five commands taken out also still stand there, as a deploy removes nothing.
+- **The two chores this left on the VPS are done, 2026-12-22** ("The two server chores"): nginx no longer adds
+  `Cache-Control: no-store` to `/api/public/`, so a second visit to an unchanged library is a 304 without a
+  body instead of 1.23 MB, and `setup-public-library.sh` leaves the line out too; the five commands taken out,
+  and the older `set_paper`, are gone from the server as well, as a deploy removes nothing.
 
 What follows is the stage as it was written.
 
